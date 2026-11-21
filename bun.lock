@@ -231,6 +231,10 @@
         "workbox-strategies": "7.3.0",
       },
     },
+    "orgnote-parser": {
+      "name": "orgnote-parser",
+      "version": "0.2.0",
+    },
   },
   "overrides": {
     "katex": "0.18.2",
@@ -2897,6 +2901,8 @@
     "orgnote-cli": ["orgnote-cli@workspace:orgnote-cli"],
 
     "orgnote-client": ["orgnote-client@workspace:orgnote-client"],
+
+    "orgnote-parser": ["orgnote-parser@workspace:orgnote-parser"],
 
     "os-filter-obj": ["os-filter-obj@2.0.0", "", { "dependencies": { "arch": "^2.1.0" } }, "sha512-uksVLsqG3pVdzzPvmAHpBK0wKxYItuzZr7SziusRPoz67tGV8rL1szZ6IdeUrbqLjGDwApBtN29eEE3IqGHOjg=="],
 
