@@ -1,6 +1,6 @@
 import type { ComputedRef, ShallowRef } from 'vue';
 import type { EditorView } from '@codemirror/view';
-import type { OrgNode } from 'org-mode-ast';
+import type { OrgNode } from '../parser';
 import type {
   InlineEmbeddedWidgets,
   MultilineEmbeddedWidgets,

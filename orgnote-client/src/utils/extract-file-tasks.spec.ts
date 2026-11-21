@@ -1,17 +1,17 @@
 import { expect, test } from 'vitest';
-import { parse, withMetaInfo } from 'org-mode-ast';
+import { parseOrgWithMeta } from 'orgnote-api/parser';
 import { extractFileTasks } from './extract-file-tasks';
 
 test('extractFileTasks_withNoTasks_returnsEmptyArray', () => {
   const content = '#+TITLE: Empty';
-  const root = withMetaInfo(parse(content));
+  const root = parseOrgWithMeta(content);
   const tasks = extractFileTasks(root, '/empty.org');
   expect(tasks).toEqual([]);
 });
 
 test('extractFileTasks_withCheckboxes_extractsCorrectStates', () => {
   const content = '- [ ] Task 1\n- [X] Task 2\n- [ ] Task 3';
-  const root = withMetaInfo(parse(content));
+  const root = parseOrgWithMeta(content);
   const tasks = extractFileTasks(root, '/checkboxes.org');
 
   expect(tasks).toHaveLength(3);
@@ -26,7 +26,7 @@ test('extractFileTasks_withCheckboxes_extractsCorrectStates', () => {
 
 test('extractFileTasks_withKeywords_extractsTodos', () => {
   const content = '* [ ] This is headline task\n*** [X] Another one done\n* DONE This is done task';
-  const root = withMetaInfo(parse(content));
+  const root = parseOrgWithMeta(content);
   const tasks = extractFileTasks(root, '/headlines.org');
 
   expect(tasks).toHaveLength(3);
@@ -45,7 +45,7 @@ test('extractFileTasks_withKeywords_extractsTodos', () => {
 
 test('extractFileTasks_withPriorityAndTags_extractsAgendaFields', () => {
   const content = '* TODO [#A] My task :work:home:';
-  const root = withMetaInfo(parse(content));
+  const root = parseOrgWithMeta(content);
   const tasks = extractFileTasks(root, '/agenda.org');
 
   expect(tasks).toHaveLength(1);
@@ -57,7 +57,7 @@ test('extractFileTasks_withPriorityAndTags_extractsAgendaFields', () => {
 
 test('extractFileTasks_withScheduledAndDeadline_extractsPlanningDates', () => {
   const content = '* TODO Task\nSCHEDULED: <2026-05-12 Mon> DEADLINE: <2026-05-20 Tue>';
-  const root = withMetaInfo(parse(content));
+  const root = parseOrgWithMeta(content);
   const tasks = extractFileTasks(root, '/planning.org');
 
   expect(tasks).toHaveLength(1);
@@ -68,7 +68,7 @@ test('extractFileTasks_withScheduledAndDeadline_extractsPlanningDates', () => {
 test('extractFileTasks_withHabitProperty_setsIsHabit', () => {
   const content =
     '* TODO Meditate\nSCHEDULED: <2026-05-12 Mon .+1d>\n:PROPERTIES:\n:STYLE: habit\n:END:';
-  const root = withMetaInfo(parse(content));
+  const root = parseOrgWithMeta(content);
   const tasks = extractFileTasks(root, '/habits.org');
 
   expect(tasks).toHaveLength(1);
@@ -78,7 +78,7 @@ test('extractFileTasks_withHabitProperty_setsIsHabit', () => {
 test('extractFileTasks_withClockInLogbook_extractsClocks', () => {
   const content =
     '* TODO Task\n:LOGBOOK:\nCLOCK: [2026-05-11 Mon 10:00]--[2026-05-11 Mon 10:45] =>  0:45\n:END:';
-  const root = withMetaInfo(parse(content));
+  const root = parseOrgWithMeta(content);
   const tasks = extractFileTasks(root, '/clocks.org');
 
   expect(tasks).toHaveLength(1);
@@ -88,7 +88,7 @@ test('extractFileTasks_withClockInLogbook_extractsClocks', () => {
 
 test('extractFileTasks_withClosedDate_extractsClosed', () => {
   const content = '* DONE Task\nCLOSED: [2026-05-10 Sun 22:00]';
-  const root = withMetaInfo(parse(content));
+  const root = parseOrgWithMeta(content);
   const tasks = extractFileTasks(root, '/closed.org');
 
   expect(tasks).toHaveLength(1);
@@ -98,7 +98,7 @@ test('extractFileTasks_withClosedDate_extractsClosed', () => {
 test('extractFileTasks_withDoneLogbookEntry_extractsLastDoneAt', () => {
   const content =
     '* TODO Task\n:LOGBOOK:\n- State "DONE" from "TODO" [2026-05-13 Wed 14:30]\n:END:\n';
-  const root = withMetaInfo(parse(content));
+  const root = parseOrgWithMeta(content);
   const tasks = extractFileTasks(root, '/done-log.org');
 
   expect(tasks).toHaveLength(1);
@@ -107,7 +107,7 @@ test('extractFileTasks_withDoneLogbookEntry_extractsLastDoneAt', () => {
 
 test('extractFileTasks_withoutLogbook_hasNoLastDoneAt', () => {
   const content = '* TODO Task\nBody\n';
-  const root = withMetaInfo(parse(content));
+  const root = parseOrgWithMeta(content);
   const tasks = extractFileTasks(root, '/no-log.org');
 
   expect(tasks).toHaveLength(1);
@@ -117,7 +117,7 @@ test('extractFileTasks_withoutLogbook_hasNoLastDoneAt', () => {
 test('extractFileTasks_withLogbookWithoutDone_hasNoLastDoneAt', () => {
   const content =
     '* TODO Task\n:LOGBOOK:\n- State "TODO" from "DONE" [2026-05-13 Wed 14:30]\n:END:\n';
-  const root = withMetaInfo(parse(content));
+  const root = parseOrgWithMeta(content);
   const tasks = extractFileTasks(root, '/todo-log.org');
 
   expect(tasks).toHaveLength(1);
@@ -127,7 +127,7 @@ test('extractFileTasks_withLogbookWithoutDone_hasNoLastDoneAt', () => {
 test('extractFileTasks_withMultipleDoneLogbookEntries_extractsLatestDoneAt', () => {
   const content =
     '* TODO Task\n:LOGBOOK:\n- State "DONE" from "TODO" [2026-05-12 Tue 09:00]\n- State "DONE" from "TODO" [2026-05-14 Thu 10:00]\n:END:\n';
-  const root = withMetaInfo(parse(content));
+  const root = parseOrgWithMeta(content);
   const tasks = extractFileTasks(root, '/multi-log.org');
 
   expect(tasks).toHaveLength(1);
@@ -144,7 +144,7 @@ SCHEDULED: <2026-05-16 Sat +1d>
 - State "DONE" from "TODO" [2026-05-13 Wed 22:00]
 :END:
 `;
-  const root = withMetaInfo(parse(content));
+  const root = parseOrgWithMeta(content);
   const tasks = extractFileTasks(root, '/real-log.org');
   const silentTask = tasks.find((task) => task.text.includes('10 minutes'));
 
@@ -159,7 +159,7 @@ SCHEDULED: <2026-05-14 Thu +1d>
 - State "DONE" from "TODO" [2026-05-14 Thu 12:00]
 :END:
 `;
-  const root = withMetaInfo(parse(content));
+  const root = parseOrgWithMeta(content);
   const tasks = extractFileTasks(root, '/root-log.org');
 
   expect(tasks[0]?.lastDoneAt).toBe('2026-05-14');
@@ -172,7 +172,7 @@ test('extractFileTasks_levelTwoTaskWithoutTags_parsesLogbook', () => {
 - State "DONE" from "TODO" [2026-05-14 Thu 12:00]
 :END:
 `;
-  const root = withMetaInfo(parse(content));
+  const root = parseOrgWithMeta(content);
   const tasks = extractFileTasks(root, '/subtask-log.org');
   const subtask = tasks.find((task) => task.text.includes('Subtask'));
 
@@ -186,7 +186,7 @@ test('extractFileTasks_logbookMultipleDoneEntries_returnsAllDoneDates', () => {
 - State "DONE" from "TODO" [2026-05-12 Tue 09:00]
 :END:
 `;
-  const root = withMetaInfo(parse(content));
+  const root = parseOrgWithMeta(content);
   const tasks = extractFileTasks(root, '/done-dates.org');
 
   expect(tasks[0]?.doneDates).toContain('2026-05-14');
@@ -196,7 +196,7 @@ test('extractFileTasks_logbookMultipleDoneEntries_returnsAllDoneDates', () => {
 
 test('extractFileTasks_noLogbook_doneDatesEmpty', () => {
   const content = '* TODO Task\n';
-  const root = withMetaInfo(parse(content));
+  const root = parseOrgWithMeta(content);
   const tasks = extractFileTasks(root, '/empty-done-dates.org');
 
   expect(tasks[0]?.doneDates ?? []).toEqual([]);
@@ -204,7 +204,7 @@ test('extractFileTasks_noLogbook_doneDatesEmpty', () => {
 
 test('extractFileTasks_listCheckbox_hasNoAgendaFields', () => {
   const content = '- [ ] Simple list task';
-  const root = withMetaInfo(parse(content));
+  const root = parseOrgWithMeta(content);
   const tasks = extractFileTasks(root, '/list.org');
 
   expect(tasks).toHaveLength(1);
@@ -219,7 +219,7 @@ test('extractFileTasks_listCheckbox_hasNoAgendaFields', () => {
 
 test('extractFileTasks_setsStartEndOffsets', () => {
   const content = '- [ ] First\n- [ ] Middle\n- [ ] Last';
-  const root = withMetaInfo(parse(content));
+  const root = parseOrgWithMeta(content);
   const tasks = extractFileTasks(root, '/lines.org');
 
   expect(tasks).toHaveLength(3);
@@ -232,7 +232,7 @@ test('extractFileTasks_setsStartEndOffsets', () => {
 
 test('extractFileTasks_headlineTaskStart_matchesHeadlineStart', () => {
   const content = '#+TITLE: Notes\n\n* TODO Headline task';
-  const root = withMetaInfo(parse(content));
+  const root = parseOrgWithMeta(content);
   const tasks = extractFileTasks(root, '/headline.org');
 
   expect(tasks).toHaveLength(1);

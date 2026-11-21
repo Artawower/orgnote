@@ -20,10 +20,14 @@ export interface ParserConfig {
   imgExtensions: string[];
 }
 
+/** Repeater marks (`+`, `++`, `.+`) and warning marks (`-`, `--`). */
+export type RepeaterType = '+' | '++' | '.+' | '-' | '--';
+export type TimeUnit = 'h' | 'd' | 'w' | 'm' | 'y';
+
 export interface OrgRepeater {
-  type: string;
+  type: RepeaterType;
   value: number;
-  unit: string;
+  unit: TimeUnit;
 }
 
 export interface OrgDate {

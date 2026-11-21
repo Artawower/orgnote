@@ -6,8 +6,7 @@ import {
   getParentDir,
   join,
 } from 'orgnote-api';
-import type { OrgNode } from 'org-mode-ast';
-import { NodeType } from 'org-mode-ast';
+import { NodeType, type OrgNode } from 'orgnote-api/parser';
 import { openInternalLinkCompletion } from 'src/composables/internal-link-completion';
 import { editOrgDocument, to } from 'orgnote-api/utils';
 import { cursorLineDown, cursorLineUp, redo, undo } from '@codemirror/commands';

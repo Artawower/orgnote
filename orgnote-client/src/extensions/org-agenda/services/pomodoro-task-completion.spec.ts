@@ -1,7 +1,7 @@
 import { beforeEach, expect, test, vi } from 'vitest';
 import type { FileMeta, OrgNoteApi } from 'orgnote-api';
 import { createAtomicFileContent } from '../../../../test/mocks/atomic-file-content';
-import { parse, withMetaInfo } from 'org-mode-ast';
+import { parseOrgWithMeta } from 'orgnote-api/parser';
 import { extractFileTasks } from 'src/utils/extract-file-tasks';
 import { completePomodoroTaskAfterConfirmation } from './pomodoro-task-completion';
 
@@ -33,7 +33,7 @@ const HABIT_CONTENT =
   ':END:\n';
 
 const parseTasks = (content: string) =>
-  extractFileTasks(withMetaInfo(parse(content)), '/habits.org');
+  extractFileTasks(parseOrgWithMeta(content), '/habits.org');
 
 const api = {
   core: {

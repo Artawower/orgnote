@@ -1,5 +1,5 @@
-import type { OrgNode, OrgRepeater } from 'org-mode-ast';
-import { NodeType, findNextSibling, parse } from 'org-mode-ast';
+import type { OrgNode, OrgRepeater } from '../../../parser';
+import { NodeType, findNextSibling, parseOrg } from '../../../parser';
 import type { OrgPlanningSlot } from '../types';
 import { formatOrgStamp } from '../shared/format-org-timestamp';
 import { parseOrgPlanningDate } from '../shared/parse-org-stamp';
@@ -49,9 +49,7 @@ const findKeywordNode = (
   );
 
 const findDateAfterKeyword = (keywordNode: OrgNode): OrgNode | undefined =>
-  findNextSibling(keywordNode, (n) =>
-    n.is(NodeType.Date, NodeType.DateRange)
-  ) ?? undefined;
+  findNextSibling(keywordNode, (n) => n.is(NodeType.Date, NodeType.DateRange));
 
 const setDateStamp = (dateNode: OrgNode, stamp: string): void => {
   const children = dateNode.childrenList;
@@ -85,7 +83,7 @@ const buildPlanningNode = (
   const body = entries
     .map((e) => `${KEYWORD_BY_KIND[e.kind]} ${e.stamp}`)
     .join(' ');
-  const root = parse(`* X\n${body}\n`);
+  const root = parseOrg(`* X\n${body}\n`);
   const headline = root.childrenList.find((n) => n.is(NodeType.Headline));
   const planning = headline?.section?.childrenList.find((n) =>
     n.is(NodeType.Planning)
@@ -140,7 +138,7 @@ const insertPlanningAtSectionStart = (
 };
 
 const buildNewLineNode = (): OrgNode => {
-  const root = parse('\n');
+  const root = parseOrg('\n');
   const newLine = root.childrenList.find((n) => n.is(NodeType.NewLine));
   if (!newLine) {
     throw new Error('buildNewLineNode: failed to parse a NewLine');

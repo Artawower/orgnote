@@ -1,5 +1,5 @@
-import type { OrgNode } from 'org-mode-ast';
-import { NodeType, parse } from 'org-mode-ast';
+import type { OrgNode } from '../../../parser';
+import { NodeType, parseOrg } from '../../../parser';
 import type { OrgLogbook, OrgLogbookEntry } from '../types';
 import { formatInactiveTimestamp } from '../shared/format-org-timestamp';
 import { detachNode } from '../shared/detach-node';
@@ -89,7 +89,7 @@ interface ParsedSnippet {
 }
 
 const parseSectionSnippet = (snippet: string): ParsedSnippet => {
-  const root = parse(`* X\n${snippet}`);
+  const root = parseOrg(`* X\n${snippet}`);
   const headline = root.childrenList.find((n) => n.is(NodeType.Headline));
   const section = headline?.section;
   if (!section) {
@@ -170,7 +170,7 @@ const readListItemStateChange = (
 ): { fromKeyword: string; toKeyword: string } | undefined => {
   const textNode = findChildOfType(listItem.title, NodeType.Text);
   if (!textNode) return undefined;
-  const match = STATE_CHANGE_PREFIX_RE.exec(textNode.value.trim());
+  const match = STATE_CHANGE_PREFIX_RE.exec((textNode.value ?? '').trim());
   if (!match) return undefined;
   const [, toKeyword, fromKeyword] = match;
   if (!toKeyword || !fromKeyword) return undefined;
