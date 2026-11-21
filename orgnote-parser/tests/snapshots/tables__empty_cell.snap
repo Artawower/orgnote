@@ -1,0 +1,14 @@
+---
+source: tests/tables.rs
+expression: "parse(\"| a |  | c |\")"
+---
+(root [0-12]
+  (table [0-12]
+    (tableRow [0-12]
+      (operator [0-1] "|")
+      (tableCell [1-4] (text [1-4] " a "))
+      (operator [4-5] "|")
+      (tableCell [5-7] (text [5-7] "  "))
+      (operator [7-8] "|")
+      (tableCell [8-11] (text [8-11] " c "))
+      (operator [11-12] "|"))))

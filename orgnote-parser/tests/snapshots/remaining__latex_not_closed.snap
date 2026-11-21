@@ -1,0 +1,10 @@
+---
+source: tests/remaining.rs
+expression: "parse(\"\\\\begin{align*}\\n2x = 4\")"
+---
+(root [0-21]
+  (paragraph [0-21]
+    (latexFragment [0-14] "\\begin{align*}"
+      (text [0-14] "\\begin{align*}"))
+    (newLine [14-15] "\n")
+    (text [15-21] "2x = 4")))

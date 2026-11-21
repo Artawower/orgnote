@@ -1,0 +1,8 @@
+---
+source: tests/spec_compliance.rs
+assertion_line: 26
+expression: "parse(\"#+CALL: func(arg)\\n\")"
+---
+(root [0-18]
+  (babelCall [0-17] (text [0-8] "#+CALL: ") (text [8-17] "func(arg)"))
+  (newLine [17-18] "\n"))

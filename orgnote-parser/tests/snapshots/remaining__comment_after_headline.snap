@@ -1,0 +1,12 @@
+---
+source: tests/remaining.rs
+assertion_line: 17
+expression: "parse(\"* H\\n# comment\\ntext\")"
+---
+(root [0-18]
+  (headline [0-18] :level 1
+    (title [0-4] (operator [0-2] "* ") (text [2-3] "H") (newLine [3-4] "\n"))
+    (section [4-18]
+      (comment [4-13] (operator [4-5] "#") (text [5-13] " comment"))
+      (newLine [13-14] "\n")
+      (paragraph [14-18] (text [14-18] "text")))))

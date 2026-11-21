@@ -1,0 +1,8 @@
+---
+source: tests/lists.rs
+expression: "parse(\"- term :: definition\")"
+---
+(root [0-20]
+  (list [0-20] :level 0 :ordered false
+    (listItem [0-20] :level 0
+      (title [0-20] (operator [0-2] "- ") (listTag [2-7] "term ") (operator [7-9] "::") (text [9-20] " definition")))))

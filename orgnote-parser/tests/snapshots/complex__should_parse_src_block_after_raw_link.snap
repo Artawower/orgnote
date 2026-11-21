@@ -1,0 +1,17 @@
+---
+source: tests/complex.rs
+assertion_line: 1263
+expression: "parse(r\"https://google.com/qwe/qwe/\n\n#+BEGIN_SRC js\nconsole.log(1)\n#+END_SRC\")"
+---
+(root [0-68]
+  (paragraph [0-27] (rawLink [0-27] "https://google.com/qwe/qwe/"))
+  (newLine [27-28] "\n")
+  (newLine [28-29] "\n")
+  (srcBlock [29-68] :language "js"
+    (blockHeader [29-43]
+      (keyword [29-43] :language "js" (text [29-41] "#+BEGIN_SRC ") (srcLanguage [41-43] "js")))
+    (newLine [43-44] "\n")
+    (blockBody [44-58] (text [44-58] "console.log(1)"))
+    (newLine [58-59] "\n")
+    (blockFooter [59-68]
+      (keyword [59-68] (text [59-68] "#+END_SRC")))))

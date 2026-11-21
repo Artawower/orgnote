@@ -1,0 +1,7 @@
+---
+source: tests/headlines.rs
+expression: "parse(\"* TODO\")"
+---
+(root [0-6]
+  (headline [0-6] :level 1
+    (title [0-6] (operator [0-2] "* ") (todoKeyword [2-6] "TODO"))))

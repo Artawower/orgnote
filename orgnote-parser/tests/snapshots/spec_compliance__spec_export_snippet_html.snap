@@ -1,0 +1,8 @@
+---
+source: tests/spec_compliance.rs
+expression: "parse(\"@@html:<b>bold</b>@@\\n\")"
+---
+(root [0-21]
+  (paragraph [0-20]
+    (exportSnippet [0-20] (operator [0-2] "@@") (text [2-6] "html") (operator [6-7] ":") (text [7-18] "<b>bold</b>") (operator [18-20] "@@")))
+  (newLine [20-21] "\n"))

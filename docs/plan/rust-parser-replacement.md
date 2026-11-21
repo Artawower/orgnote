@@ -20,11 +20,11 @@ Paths below are relative to the monorepo root. The two parser directories are se
 
 | Existing work | Reuse |
 | --- | --- |
-| [Original Rust migration plan](../../rust-org-mode-ast/docs/plans/rust-migration.md) | Arena, handlers, WASM bindings and existing phases; update its completion claim when implementing this plan. |
+| [Original Rust migration plan](../../orgnote-parser/docs/rust-migration.md) | Arena, handlers, WASM bindings and existing phases; update its completion claim when implementing this plan. |
 | [Agenda lag investigation](../plans/agenda-lag-root-cause.md) | CLOCK scaling cases and the requirement to avoid repeated full parses on the UI thread. |
 | [Org editor API plan](../plans/orgnote-api-org-editor.md) and `orgnote-api/src/utils/org-edit/` | Existing document operations and their integration tests. |
 | `org-mode-ast/src/parser/`, `src/models/`, `src/tree-walker/` tests | Historical regressions, mutable AST behavior, metadata and traversal contracts. |
-| `rust-org-mode-ast/tests/`, `scripts/validate_complex.mjs`, `scripts/smoke_wasm.mjs` | Extend the current suites and comparison driver instead of adding another competing harness. |
+| `orgnote-parser/tests/`, `scripts/validate_complex.mjs`, `scripts/smoke_wasm.mjs` | Extend the current suites and comparison driver instead of adding another competing harness. |
 | `orgnote-client/src/utils/org-editor/parser/` | Replace the existing language adapter while preserving highlighting, folding and nested languages. |
 | `orgnote-client/src/workers/`, `src/stores/worker.ts`, `orgnote-api/src/models/worker-store.ts` | Existing worker lifecycle and RPC; client features access it through `api.core.useWorkers()`. |
 

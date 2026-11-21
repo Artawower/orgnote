@@ -1,0 +1,11 @@
+---
+source: tests/properties.rs
+assertion_line: 21
+expression: "parse(\":LOGBOOK:\\nSome log entry\\n:END:\")"
+---
+(root [0-30]
+  (property [0-9] (text [0-9] ":LOGBOOK:"))
+  (newLine [9-10] "\n")
+  (paragraph [10-24] (text [10-24] "Some log entry"))
+  (newLine [24-25] "\n")
+  (property [25-30] (text [25-30] ":END:")))

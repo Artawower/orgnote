@@ -1,0 +1,6 @@
+---
+source: tests/links_dates.rs
+expression: "parse(\"[  ]\")"
+---
+(root [0-4]
+  (paragraph [0-4] (text [0-4] "[  ]")))

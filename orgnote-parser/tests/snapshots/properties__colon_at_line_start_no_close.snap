@@ -1,0 +1,6 @@
+---
+source: tests/properties.rs
+expression: "parse(\":notclosed text\")"
+---
+(root [0-15]
+  (paragraph [0-15] (text [0-15] ":notclosed text")))

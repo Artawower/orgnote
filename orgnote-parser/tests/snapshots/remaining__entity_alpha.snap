@@ -1,0 +1,6 @@
+---
+source: tests/remaining.rs
+expression: "parse(\"Some \\\\alpha text\")"
+---
+(root [0-16]
+  (paragraph [0-16] (text [0-5] "Some ") (entity [5-11] "\\alpha") (text [11-16] " text")))

@@ -1,0 +1,11 @@
+---
+source: tests/lists.rs
+assertion_line: 46
+expression: "parse(\"- item\\n\\nNot a list\")"
+---
+(root [0-18]
+  (list [0-7] :level 0 :ordered false
+    (listItem [0-7] :level 0
+      (title [0-7] (operator [0-2] "- ") (text [2-6] "item") (newLine [6-7] "\n"))))
+  (newLine [7-8] "\n")
+  (paragraph [8-18] (text [8-18] "Not a list")))

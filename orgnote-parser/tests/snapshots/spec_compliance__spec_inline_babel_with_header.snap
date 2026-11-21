@@ -1,0 +1,9 @@
+---
+source: tests/spec_compliance.rs
+expression: "parse(\"See call_func[export :results value](x)[inside]\\n\")"
+---
+(root [0-48]
+  (paragraph [0-47]
+    (text [0-4] "See ")
+    (inlineBabelCall [4-47] (operator [4-9] "call_") (text [9-13] "func") (operator [13-14] "[") (text [14-35] "export :results value") (operator [35-36] "]") (operator [36-37] "(") (text [37-38] "x") (operator [38-39] ")") (operator [39-40] "[") (text [40-46] "inside") (operator [46-47] "]")))
+  (newLine [47-48] "\n"))

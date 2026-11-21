@@ -1,0 +1,12 @@
+---
+source: tests/remaining.rs
+expression: "parse(\"[[https://example.com][Link text]]\\n\")"
+---
+(root [0-35]
+  (paragraph [0-34]
+    (link [0-34]
+      (operator [0-1] "[")
+      (linkUrl [1-22] (operator [1-2] "[") (text [2-21] "https://example.com") (operator [21-22] "]"))
+      (linkName [22-33] (operator [22-23] "[") (text [23-32] "Link text") (operator [32-33] "]"))
+      (operator [33-34] "]")))
+  (newLine [34-35] "\n"))

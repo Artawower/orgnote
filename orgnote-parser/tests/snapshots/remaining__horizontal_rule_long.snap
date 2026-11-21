@@ -1,0 +1,5 @@
+---
+source: tests/remaining.rs
+expression: "parse(\"----------\")"
+---
+(root [0-10] (horizontalRule [0-10] "----------"))

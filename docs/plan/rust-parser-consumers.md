@@ -14,7 +14,7 @@ What the replacement facade must keep working. Counts come from `rg` over `orgno
 | `orgnote-cli` | `0.11.7` | None: no imports, only `types` in `tsconfig.json`. Parsing reaches the CLI only through `orgnote-api`. |
 | `orgnote-extensions` | — | None: theme recipes only |
 
-Published `org-mode-ast@0.13.6` was built from `org-mode-ast` commit `900b772b`, the current master. The comparison driver in `rust-org-mode-ast/tests/compat` pins this version.
+Published `org-mode-ast@0.13.6` was built from `org-mode-ast` commit `900b772b`, the current master. The comparison driver in `orgnote-parser/tests/compat` pins this version.
 
 ## Public extension contract
 
@@ -84,7 +84,7 @@ No worker parses Org today (`orgnote-client/src/workers` has no parser import). 
 
 ## Behaviour that consumers depend on
 
-Gaps from the comparison ledger (`rust-org-mode-ast/tests/compat/README.md`) mapped to the code that would break:
+Gaps from the comparison ledger (`orgnote-parser/tests/compat/README.md`) mapped to the code that would break:
 
 | Ledger id | Consumer |
 | --- | --- |

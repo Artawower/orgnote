@@ -1,0 +1,14 @@
+---
+source: tests/spec_compliance.rs
+expression: "parse(\"#+BEGIN_VERSE\\ngreat wide world\\n#+END_VERSE\\n\")"
+---
+(root [0-43]
+  (verseBlock [0-42]
+    (blockHeader [0-13]
+      (keyword [0-13] (text [0-13] "#+BEGIN_VERSE")))
+    (newLine [13-14] "\n")
+    (blockBody [14-30] (text [14-30] "great wide world"))
+    (newLine [30-31] "\n")
+    (blockFooter [31-42]
+      (keyword [31-42] (text [31-42] "#+END_VERSE"))))
+  (newLine [42-43] "\n"))

@@ -1,0 +1,7 @@
+---
+source: tests/markup.rs
+expression: "parse(\"~code *not bold* here~\")"
+---
+(root [0-22]
+  (paragraph [0-22]
+    (inlineCode [0-22] (operator [0-1] "~") (text [1-21] "code *not bold* here") (operator [21-22] "~"))))

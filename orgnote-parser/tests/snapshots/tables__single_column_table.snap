@@ -1,0 +1,10 @@
+---
+source: tests/tables.rs
+expression: "parse(\"| only |\")"
+---
+(root [0-8]
+  (table [0-8]
+    (tableRow [0-8]
+      (operator [0-1] "|")
+      (tableCell [1-7] (text [1-7] " only "))
+      (operator [7-8] "|"))))

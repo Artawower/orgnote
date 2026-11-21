@@ -1,0 +1,9 @@
+---
+source: tests/headlines.rs
+expression: "parse(\"preamble\\n* Headline\")"
+---
+(root [0-19]
+  (paragraph [0-8] (text [0-8] "preamble"))
+  (newLine [8-9] "\n")
+  (headline [9-19] :level 1
+    (title [9-19] (operator [9-11] "* ") (text [11-19] "Headline"))))

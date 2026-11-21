@@ -1,0 +1,10 @@
+---
+source: tests/spec_compliance.rs
+assertion_line: 172
+expression: "parse(\"[fn:1] First line.\\nSecond line.\\n\\nNext paragraph.\\n\")"
+---
+(root [0-49]
+  (footnoteDefinition [0-32] :label "1" (operator [0-1] "[") (text [1-4] "fn:") (text [4-5] "1") (operator [5-6] "]") (text [6-18] " First line.") (newLine [18-19] "\n") (text [19-31] "Second line.") (newLine [31-32] "\n"))
+  (newLine [32-33] "\n")
+  (paragraph [33-48] (text [33-48] "Next paragraph."))
+  (newLine [48-49] "\n"))

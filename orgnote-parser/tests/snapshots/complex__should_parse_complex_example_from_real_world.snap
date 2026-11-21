@@ -1,0 +1,17 @@
+---
+source: tests/complex.rs
+assertion_line: 1222
+expression: "parse(r\"\n#+begin_src python\nreturn [f'{*}', '*']\n#+end_src\n\n\")"
+---
+(root [0-52]
+  (newLine [0-1] "\n")
+  (srcBlock [1-50] :language "python"
+    (blockHeader [1-19]
+      (keyword [1-19] :language "python" (text [1-13] "#+begin_src ") (srcLanguage [13-19] "python")))
+    (newLine [19-20] "\n")
+    (blockBody [20-40] (text [20-40] "return [f'{*}', '*']"))
+    (newLine [40-41] "\n")
+    (blockFooter [41-50]
+      (keyword [41-50] (text [41-50] "#+end_src"))))
+  (newLine [50-51] "\n")
+  (newLine [51-52] "\n"))

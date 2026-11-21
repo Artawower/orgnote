@@ -1,0 +1,9 @@
+---
+source: tests/spec_compliance.rs
+expression: "parse(\"[fn:1] Footnote text.\\n* Headline after\\n\")"
+---
+(root [0-39]
+  (footnoteDefinition [0-22] :label "1" (operator [0-1] "[") (text [1-4] "fn:") (text [4-5] "1") (operator [5-6] "]") (text [6-21] " Footnote text.") (newLine [21-22] "\n"))
+  (headline [22-39] :level 1
+    (title [22-39] (operator [22-24] "* ") (text [24-38] "Headline after") (newLine [38-39] "\n"))
+    (section [39-39])))

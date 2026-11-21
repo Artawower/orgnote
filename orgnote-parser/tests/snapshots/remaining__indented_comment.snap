@@ -1,0 +1,8 @@
+---
+source: tests/remaining.rs
+assertion_line: 106
+expression: "parse(\"  # indented comment\")"
+---
+(root [0-20]
+  (indent [0-2] "  ")
+  (comment [2-20] (operator [2-3] "#") (text [3-20] " indented comment")))

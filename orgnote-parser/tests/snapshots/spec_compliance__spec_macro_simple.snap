@@ -1,0 +1,8 @@
+---
+source: tests/spec_compliance.rs
+expression: "parse(\"{{{title}}}\\n\")"
+---
+(root [0-12]
+  (paragraph [0-11]
+    (macro [0-11] (operator [0-3] "{{{") (text [3-8] "title") (operator [8-11] "}}}")))
+  (newLine [11-12] "\n"))

@@ -1,0 +1,24 @@
+---
+source: tests/lists.rs
+assertion_line: 36
+expression: "parse(\"- [ ] unchecked\\n- [x] checked\")"
+---
+(root [0-29]
+  (list [0-29] :level 0 :ordered false
+    (listItem [0-16] :level 0
+      (title [0-16]
+        (operator [0-2] "- ")
+        (checkbox [2-5] :checked false "[ ]"
+          (operator [2-3] "[")
+          (text [3-4] " ")
+          (operator [4-5] "]"))
+        (text [5-15] " unchecked")
+        (newLine [15-16] "\n")))
+    (listItem [16-29] :level 0
+      (title [16-29]
+        (operator [16-18] "- ")
+        (checkbox [18-21] :checked true "[x]"
+          (operator [18-19] "[")
+          (text [19-20] "x")
+          (operator [20-21] "]"))
+        (text [21-29] " checked")))))

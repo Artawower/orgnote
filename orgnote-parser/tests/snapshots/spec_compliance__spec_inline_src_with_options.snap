@@ -1,0 +1,9 @@
+---
+source: tests/spec_compliance.rs
+expression: "parse(\"Result: src_emacs-lisp[:results value]{(+ 1 2)}\\n\")"
+---
+(root [0-48]
+  (paragraph [0-47]
+    (text [0-8] "Result: ")
+    (inlineSrcBlock [8-47] (operator [8-12] "src_") (text [12-22] "emacs-lisp") (operator [22-23] "[") (text [23-37] ":results value") (operator [37-38] "]") (operator [38-39] "{") (text [39-46] "(+ 1 2)") (operator [46-47] "}")))
+  (newLine [47-48] "\n"))

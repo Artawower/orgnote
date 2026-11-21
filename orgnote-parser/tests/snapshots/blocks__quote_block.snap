@@ -1,0 +1,13 @@
+---
+source: tests/blocks.rs
+expression: "parse(\"#+begin_quote\\nQuoted text\\n#+end_quote\")"
+---
+(root [0-37]
+  (quoteBlock [0-37]
+    (blockHeader [0-13]
+      (keyword [0-13] (text [0-13] "#+begin_quote")))
+    (newLine [13-14] "\n")
+    (blockBody [14-25] (text [14-25] "Quoted text"))
+    (newLine [25-26] "\n")
+    (blockFooter [26-37]
+      (keyword [26-37] (text [26-37] "#+end_quote")))))

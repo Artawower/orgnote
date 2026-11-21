@@ -1,0 +1,13 @@
+---
+source: tests/remaining.rs
+expression: "parse(\"* Task\\nSCHEDULED: <2024-01-15 Mon>\\n\")"
+---
+(root [0-35]
+  (headline [0-35] :level 1
+    (title [0-7] (operator [0-2] "* ") (text [2-6] "Task") (newLine [6-7] "\n"))
+    (section [7-35]
+      (planning [7-34]
+        (planningKeyword [7-17] "SCHEDULED:")
+        (text [17-18] " ")
+        (date [18-34] (operator [18-19] "<") (text [19-33] "2024-01-15 Mon") (operator [33-34] ">")))
+      (newLine [34-35] "\n"))))

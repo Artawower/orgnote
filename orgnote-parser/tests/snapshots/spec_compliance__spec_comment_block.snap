@@ -1,0 +1,14 @@
+---
+source: tests/spec_compliance.rs
+expression: "parse(\"#+BEGIN_COMMENT\\nhidden\\n#+END_COMMENT\\n\")"
+---
+(root [0-37]
+  (commentBlock [0-36]
+    (blockHeader [0-15]
+      (keyword [0-15] (text [0-15] "#+BEGIN_COMMENT")))
+    (newLine [15-16] "\n")
+    (blockBody [16-22] (text [16-22] "hidden"))
+    (newLine [22-23] "\n")
+    (blockFooter [23-36]
+      (keyword [23-36] (text [23-36] "#+END_COMMENT"))))
+  (newLine [36-37] "\n"))

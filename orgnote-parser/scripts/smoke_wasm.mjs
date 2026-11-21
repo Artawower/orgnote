@@ -1,0 +1,157 @@
+import { createRequire } from "node:module";
+
+const loadModule = createRequire(import.meta.url);
+const parser = loadModule("../pkg/orgnote_parser.js");
+
+const expect = (condition, message) => {
+	if (!condition) throw new TypeError(message);
+};
+
+const verifyFullParse = () => {
+	const text = "🙂 text\n";
+	const tree = parser.parse_with_meta(text);
+	expect(!(tree instanceof Map), "AST must be a plain object");
+	expect(tree.end === text.length, "AST ranges must use UTF-16 code units");
+};
+
+const advanceUntilStopped = (incremental, remaining = 10_000) => {
+	expect(remaining > 0, "Parser did not stop");
+	if (incremental.advance()) return;
+	advanceUntilStopped(incremental, remaining - 1);
+};
+
+const verifyPartialParse = () => {
+	const incremental = new parser.OrgParser("🙂 first\nsecond\n");
+	incremental.stop_at(3);
+	advanceUntilStopped(incremental);
+	expect(!incremental.is_done(), "Partial parse must not report complete");
+	expect(
+		incremental.parsed_pos() >= 3,
+		"Partial parse must reach its stop position",
+	);
+	expect(
+		!(incremental.finalize() instanceof Map),
+		"Partial AST must be a plain object",
+	);
+};
+
+const verifyMetaPositions = () => {
+	const incremental = new parser.OrgParser("🙂\n* Task\n");
+	advanceUntilStopped(incremental);
+	const meta = incremental.with_meta_info();
+	expect(
+		meta.headings[0].start === 3,
+		"Metadata ranges must use UTF-16 code units",
+	);
+};
+
+const verifyDiff = () => {
+	const text = "🙂 changed";
+	const diff = parser.get_diff(text, "🙂 original");
+	expect(Array.isArray(diff), "Diff must be a plain array");
+	expect(
+		diff.every((entry) => entry.end <= text.length),
+		"Diff ranges must use UTF-16 code units",
+	);
+};
+
+const verifyConfig = () => {
+	const config = {
+		todoKeywords: ["NEXT"],
+		imgExtensions: ["png"],
+		httpLinkRegexp: "ignored: removed option",
+	};
+	const tree = parser.parse_with_config("* NEXT Task\n", config);
+	expect(
+		tree.children[0].title.children[1].value === "NEXT",
+		"Config must reach parser",
+	);
+};
+
+const throws = (fn) => {
+	try {
+		fn();
+		return false;
+	} catch {
+		return true;
+	}
+};
+
+const parseToEof = (text) => {
+	const session = new parser.OrgParser(text);
+	advanceUntilStopped(session);
+	return session;
+};
+
+// B7: metadata after EOF but before finalize() must be final.
+const verifyMetaBeforeFinalize = () => {
+	const session = parseToEof("* Task\nbody\n");
+	const meta = session.with_meta_info();
+	expect(meta.headings[0].end === 12, "Metadata must use finalized ranges");
+	session.finalize();
+	expect(session.get_meta().headings[0].end === 12, "Finalize keeps final metadata");
+	session.free();
+};
+
+const verifyMetaRejectsPartialParse = () => {
+	const session = new parser.OrgParser("* A\n* B\n");
+	session.stop_at(2);
+	advanceUntilStopped(session);
+	expect(throws(() => session.with_meta_info()), "Partial parse must reject full metadata");
+	session.finalize();
+	expect(throws(() => session.with_meta_info()), "Partial finalize stays incomplete");
+	session.free();
+};
+
+const verifyFinalizeDropsStaleMeta = () => {
+	const session = parseToEof("#+TITLE: T\n* Task\nbody\n");
+	session.with_superficial_info();
+	session.finalize();
+	expect(Object.keys(session.get_meta()).length === 0, "Finalize must drop stale metadata");
+	session.free();
+};
+
+// B8: every node is visited once, title → section → children.
+const verifyFlatWalk = () => {
+	const session = parseToEof("* Task\nbody\n");
+	session.finalize();
+	const types = session.walk_tree_flat().map((node) => node.type);
+	expect(types.filter((type) => type === "title").length === 1, "Title is visited once");
+	expect(types.indexOf("title") < types.indexOf("section"), "Title precedes section");
+	session.free();
+};
+
+// Nested unclosed blocks are reparsed without recursion.
+const verifyNestedUnclosedBlocks = () => {
+	const text = "#+begin_src js\n".repeat(1000);
+	expect(parser.parse(text).end === text.length, "Nested unclosed blocks parse");
+};
+
+// Deep headline and list nesting is capped, so no call overflows the stack.
+const verifyDeepNesting = () => {
+	const headlines = Array.from({ length: 1000 }, (_, i) => `${"*".repeat(i + 1)} h\n`).join("");
+	const list = Array.from({ length: 1000 }, (_, i) => `${" ".repeat(i * 2)}- x\n`).join("");
+	const text = headlines + list;
+	const tree = parser.parse_with_meta(text);
+	expect(tree.end === text.length, "Deeply nested document parses");
+	expect(tree.meta.headings.length === 1000, "Deep headings keep their metadata");
+	const session = parseToEof(text);
+	session.finalize();
+	expect(session.walk_tree_flat().length > 0, "Deep document can be walked");
+	session.free();
+};
+
+verifyFullParse();
+verifyNestedUnclosedBlocks();
+verifyDeepNesting();
+verifyPartialParse();
+verifyMetaBeforeFinalize();
+verifyMetaRejectsPartialParse();
+verifyFinalizeDropsStaleMeta();
+verifyFlatWalk();
+verifyMetaPositions();
+verifyDiff();
+verifyConfig();
+const timestamp = parser.parse_org_timestamp("<2025-01-01 Wed>");
+expect(timestamp.date === "2025-01-01", "Timestamp parser must be exported");
+expect(!("start" in timestamp) && !("end" in timestamp), "Timestamp result has no positions");

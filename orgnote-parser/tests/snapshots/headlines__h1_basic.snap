@@ -1,0 +1,7 @@
+---
+source: tests/headlines.rs
+expression: "parse(\"* Hello\")"
+---
+(root [0-7]
+  (headline [0-7] :level 1
+    (title [0-7] (operator [0-2] "* ") (text [2-7] "Hello"))))

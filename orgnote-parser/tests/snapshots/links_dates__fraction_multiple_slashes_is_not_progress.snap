@@ -1,0 +1,6 @@
+---
+source: tests/links_dates.rs
+expression: "parse(\"[1/3/5]\")"
+---
+(root [0-7]
+  (paragraph [0-7] (text [0-7] "[1/3/5]")))

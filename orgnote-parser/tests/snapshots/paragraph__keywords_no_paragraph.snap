@@ -1,0 +1,9 @@
+---
+source: tests/paragraph.rs
+assertion_line: 61
+expression: "parse(\"#+title: Note\\n#+id: abc\")"
+---
+(root [0-23]
+  (keyword [0-13] (text [0-9] "#+title: ") (text [9-13] "Note"))
+  (newLine [13-14] "\n")
+  (keyword [14-23] (text [14-20] "#+id: ") (text [20-23] "abc")))

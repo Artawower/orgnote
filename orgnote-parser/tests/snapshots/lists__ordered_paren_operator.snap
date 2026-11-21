@@ -1,0 +1,8 @@
+---
+source: tests/lists.rs
+expression: "parse(\"1) item\")"
+---
+(root [0-7]
+  (list [0-7] :level 0 :ordered true
+    (listItem [0-7] :level 0
+      (title [0-7] (operator [0-3] "1) ") (text [3-7] "item")))))

@@ -1,0 +1,7 @@
+---
+source: tests/markup.rs
+expression: "parse(\"~code~\")"
+---
+(root [0-6]
+  (paragraph [0-6]
+    (inlineCode [0-6] (operator [0-1] "~") (text [1-5] "code") (operator [5-6] "~"))))

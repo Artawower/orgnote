@@ -1,0 +1,15 @@
+---
+source: tests/properties.rs
+assertion_line: 31
+expression: "parse(\"* Heading\\n:PROPERTIES:\\n:ID: abc\\n:END:\")"
+---
+(root [0-37]
+  (headline [0-37] :level 1 :id "abc"
+    (title [0-10] (operator [0-2] "* ") (text [2-9] "Heading") (newLine [9-10] "\n"))
+    (section [10-37]
+      (propertyDrawer [10-37]
+        (property [10-22] (text [10-22] ":PROPERTIES:"))
+        (newLine [22-23] "\n")
+        (property [23-31] :key "ID" :value "abc" (text [23-28] ":ID: ") (text [28-31] "abc"))
+        (newLine [31-32] "\n")
+        (property [32-37] (text [32-37] ":END:"))))))

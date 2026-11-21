@@ -1,0 +1,37 @@
+default:
+    just --choose
+
+run:
+    cargo run -- -v
+    
+build:
+    cargo build
+
+build-wasm:
+    ./scripts/build-wasm.sh web
+
+build-wasm-bundler:
+    ./scripts/build-wasm.sh bundler
+
+build-wasm-nodejs:
+    ./scripts/build-wasm.sh nodejs
+
+test-wasm:
+    ./scripts/build-wasm.sh nodejs
+    node scripts/smoke_wasm.mjs
+
+compat:
+    ./scripts/build-wasm.sh nodejs
+    npm ci --prefix scripts/compat
+    node scripts/validate_complex.mjs
+
+publish-local:
+    ./scripts/build-wasm.sh web
+    cd pkg && yalc publish
+
+
+test-update-snapshots:
+    cargo insta review
+
+test:
+    cargo test

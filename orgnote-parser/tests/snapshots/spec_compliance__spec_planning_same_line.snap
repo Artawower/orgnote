@@ -1,0 +1,17 @@
+---
+source: tests/spec_compliance.rs
+expression: "parse(\"* H\\nSCHEDULED: <2024-01-15 Mon> DEADLINE: <2024-01-20 Sat>\\n\")"
+---
+(root [0-59]
+  (headline [0-59] :level 1
+    (title [0-4] (operator [0-2] "* ") (text [2-3] "H") (newLine [3-4] "\n"))
+    (section [4-59]
+      (planning [4-58]
+        (planningKeyword [4-14] "SCHEDULED:")
+        (text [14-15] " ")
+        (date [15-31] (operator [15-16] "<") (text [16-30] "2024-01-15 Mon") (operator [30-31] ">"))
+        (text [31-32] " ")
+        (planningKeyword [32-41] "DEADLINE:")
+        (text [41-42] " ")
+        (date [42-58] (operator [42-43] "<") (text [43-57] "2024-01-20 Sat") (operator [57-58] ">")))
+      (newLine [58-59] "\n"))))

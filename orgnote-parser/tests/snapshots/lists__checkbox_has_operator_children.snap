@@ -1,0 +1,33 @@
+---
+source: tests/lists.rs
+expression: "parse(\"- [ ] x\\n- [X] y\\n- [-] z\\n\")"
+---
+(root [0-24]
+  (list [0-24] :level 0 :ordered false
+    (listItem [0-8] :level 0
+      (title [0-8]
+        (operator [0-2] "- ")
+        (checkbox [2-5] :checked false "[ ]"
+          (operator [2-3] "[")
+          (text [3-4] " ")
+          (operator [4-5] "]"))
+        (text [5-7] " x")
+        (newLine [7-8] "\n")))
+    (listItem [8-16] :level 0
+      (title [8-16]
+        (operator [8-10] "- ")
+        (checkbox [10-13] :checked true "[X]"
+          (operator [10-11] "[")
+          (text [11-12] "X")
+          (operator [12-13] "]"))
+        (text [13-15] " y")
+        (newLine [15-16] "\n")))
+    (listItem [16-24] :level 0
+      (title [16-24]
+        (operator [16-18] "- ")
+        (checkbox [18-21] :checked false "[-]"
+          (operator [18-19] "[")
+          (text [19-20] "-")
+          (operator [20-21] "]"))
+        (text [21-23] " z")
+        (newLine [23-24] "\n")))))

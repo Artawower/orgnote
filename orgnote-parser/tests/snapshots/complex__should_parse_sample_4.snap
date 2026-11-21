@@ -1,0 +1,6 @@
+---
+source: tests/complex.rs
+expression: "parse(r\"The consequence is that CLS dislocation grid can get denser only up to a certain point (strain\\approx{}b/2h). Larger strains will make N=2 pile-up more favourable than N=1 CLS\")"
+---
+(root [0-175]
+  (paragraph [0-175] (text [0-94] "The consequence is that CLS dislocation grid can get denser only up to a certain point (strain") (entity [94-103] "\\approx{}") (text [103-175] "b/2h). Larger strains will make N=2 pile-up more favourable than N=1 CLS")))

@@ -1,0 +1,7 @@
+---
+source: tests/blocks.rs
+assertion_line: 11
+expression: "parse(\"#+title: My Note\")"
+---
+(root [0-16]
+  (keyword [0-16] (text [0-9] "#+title: ") (text [9-16] "My Note")))

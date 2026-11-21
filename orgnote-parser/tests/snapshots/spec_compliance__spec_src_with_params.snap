@@ -1,0 +1,16 @@
+---
+source: tests/spec_compliance.rs
+assertion_line: 56
+expression: "parse(\"#+BEGIN_SRC emacs-lisp :results output\\n(msg)\\n#+END_SRC\\n\")"
+---
+(root [0-55]
+  (srcBlock [0-54] :language "emacs-lisp"
+    (blockHeader [0-38]
+      (keyword [0-23] :language "emacs-lisp" (text [0-12] "#+BEGIN_SRC ") (srcLanguage [12-23] "emacs-lisp "))
+      (blockProperty [23-38] (text [23-31] ":results") (text [31-38] " output")))
+    (newLine [38-39] "\n")
+    (blockBody [39-44] (text [39-44] "(msg)"))
+    (newLine [44-45] "\n")
+    (blockFooter [45-54]
+      (keyword [45-54] (text [45-54] "#+END_SRC"))))
+  (newLine [54-55] "\n"))

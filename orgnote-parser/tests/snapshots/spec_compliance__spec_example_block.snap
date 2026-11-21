@@ -1,0 +1,14 @@
+---
+source: tests/spec_compliance.rs
+expression: "parse(\"#+BEGIN_EXAMPLE -n\\nexact text\\n#+END_EXAMPLE\\n\")"
+---
+(root [0-44]
+  (exampleBlock [0-43]
+    (blockHeader [0-18]
+      (keyword [0-18] (text [0-18] "#+BEGIN_EXAMPLE -n")))
+    (newLine [18-19] "\n")
+    (blockBody [19-29] (text [19-29] "exact text"))
+    (newLine [29-30] "\n")
+    (blockFooter [30-43]
+      (keyword [30-43] (text [30-43] "#+END_EXAMPLE"))))
+  (newLine [43-44] "\n"))

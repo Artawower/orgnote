@@ -1,0 +1,10 @@
+---
+source: tests/spec_compliance.rs
+expression: "parse(\"Meeting <%%(diary-block 1 15 2024 1 20 2024)> confirmed.\\n\")"
+---
+(root [0-57]
+  (paragraph [0-56]
+    (text [0-8] "Meeting ")
+    (diarySexp [8-45] (operator [8-12] "<%%(") (text [12-43] "diary-block 1 15 2024 1 20 2024") (operator [43-45] ")>"))
+    (text [45-56] " confirmed."))
+  (newLine [56-57] "\n"))

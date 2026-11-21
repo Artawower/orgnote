@@ -1,0 +1,7 @@
+---
+source: tests/properties.rs
+assertion_line: 51
+expression: "parse(\":END:\")"
+---
+(root [0-5]
+  (property [0-5] (text [0-5] ":END:")))

@@ -1,0 +1,8 @@
+---
+source: tests/spec_compliance.rs
+expression: "parse(\"<%%(org-anniversary 1997 2 15)>\\n\")"
+---
+(root [0-32]
+  (paragraph [0-31]
+    (diarySexp [0-31] (operator [0-4] "<%%(") (text [4-29] "org-anniversary 1997 2 15") (operator [29-31] ")>")))
+  (newLine [31-32] "\n"))

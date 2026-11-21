@@ -1,0 +1,13 @@
+---
+source: tests/properties.rs
+assertion_line: 46
+expression: "parse(\":DRAWER:\\n:INNER:\\n:END:\\n:END:\")"
+---
+(root [0-28]
+  (property [0-8] (text [0-8] ":DRAWER:"))
+  (newLine [8-9] "\n")
+  (property [9-16] (text [9-16] ":INNER:"))
+  (newLine [16-17] "\n")
+  (property [17-22] (text [17-22] ":END:"))
+  (newLine [22-23] "\n")
+  (property [23-28] (text [23-28] ":END:")))

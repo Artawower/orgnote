@@ -1,0 +1,9 @@
+---
+source: tests/blocks.rs
+assertion_line: 61
+expression: "parse(\"#+begin_src python\\ncode without end\")"
+---
+(root [0-35]
+  (keyword [0-18] (text [0-12] "#+begin_src ") (text [12-18] "python"))
+  (newLine [18-19] "\n")
+  (paragraph [19-35] (text [19-35] "code without end")))

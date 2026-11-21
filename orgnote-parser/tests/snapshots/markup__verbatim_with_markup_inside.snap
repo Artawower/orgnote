@@ -1,0 +1,7 @@
+---
+source: tests/markup.rs
+expression: "parse(\"=code /not italic/ here=\")"
+---
+(root [0-24]
+  (paragraph [0-24]
+    (verbatim [0-24] (operator [0-1] "=") (text [1-23] "code /not italic/ here") (operator [23-24] "="))))

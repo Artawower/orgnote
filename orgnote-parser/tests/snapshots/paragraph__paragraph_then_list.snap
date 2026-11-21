@@ -1,0 +1,10 @@
+---
+source: tests/paragraph.rs
+expression: "parse(\"intro text\\n- item\")"
+---
+(root [0-17]
+  (paragraph [0-10] (text [0-10] "intro text"))
+  (newLine [10-11] "\n")
+  (list [11-17] :level 0 :ordered false
+    (listItem [11-17] :level 0
+      (title [11-17] (operator [11-13] "- ") (text [13-17] "item")))))

@@ -1,0 +1,16 @@
+---
+source: tests/tables.rs
+assertion_line: 31
+expression: "parse(\"| a | b |\\n\\nnot table\")"
+---
+(root [0-20]
+  (table [0-9]
+    (tableRow [0-9]
+      (operator [0-1] "|")
+      (tableCell [1-4] (text [1-4] " a "))
+      (operator [4-5] "|")
+      (tableCell [5-8] (text [5-8] " b "))
+      (operator [8-9] "|")))
+  (newLine [9-10] "\n")
+  (newLine [10-11] "\n")
+  (paragraph [11-20] (text [11-20] "not table")))

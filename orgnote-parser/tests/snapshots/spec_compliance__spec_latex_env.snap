@@ -1,0 +1,5 @@
+---
+source: tests/spec_compliance.rs
+expression: "parse(\"\\\\begin{equation}\\nx=y\\n\\\\end{equation}\\n\")"
+---
+(root [0-36] (latexEnvironment [0-35] "\\begin{equation}\nx=y\n\\end{equation}") (newLine [35-36] "\n"))

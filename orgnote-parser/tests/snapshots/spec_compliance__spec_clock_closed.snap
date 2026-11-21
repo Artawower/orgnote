@@ -1,0 +1,18 @@
+---
+source: tests/spec_compliance.rs
+assertion_line: 66
+expression: "parse(\"* H\\nCLOCK: [2024-01-01 Mon 09:00]--[2024-01-01 Mon 10:00] =>  1:00\\n\")"
+---
+(root [0-67]
+  (headline [0-67] :level 1
+    (title [0-4] (operator [0-2] "* ") (text [2-3] "H") (newLine [3-4] "\n"))
+    (section [4-67]
+      (clock [4-66]
+        (clockKeyword [4-10] "CLOCK:")
+        (text [10-11] " ")
+        (dateRange [11-57]
+          (date [11-33] (operator [11-12] "[") (text [12-32] "2024-01-01 Mon 09:00") (operator [32-33] "]"))
+          (operator [33-35] "--")
+          (date [35-57] (operator [35-36] "[") (text [36-56] "2024-01-01 Mon 10:00") (operator [56-57] "]")))
+        (clockDuration [57-66] (operator [57-62] " =>  ") (text [62-66] "1:00")))
+      (newLine [66-67] "\n"))))

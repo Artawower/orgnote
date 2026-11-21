@@ -1,0 +1,7 @@
+---
+source: tests/blocks.rs
+assertion_line: 16
+expression: "parse(\"#+id: abc-123\")"
+---
+(root [0-13]
+  (keyword [0-13] (text [0-6] "#+id: ") (text [6-13] "abc-123")))

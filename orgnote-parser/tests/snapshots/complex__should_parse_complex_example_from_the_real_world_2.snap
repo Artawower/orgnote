@@ -1,0 +1,31 @@
+---
+source: tests/complex.rs
+assertion_line: 1243
+expression: "parse(r\"**** Примеры\n#+BEGIN_SRC yaml\naffinity:\n  - matchExpression:\n #+END_SRC\n\n #+BEGIN_SRC yaml\naffinity:\n      - weight: 1\n#+END_SRC\n**** Пример\n\")"
+---
+(root [0-154]
+  (headline [0-136] :level 4
+    (title [0-20] (operator [0-5] "**** ") (text [5-19] "Примеры") (newLine [19-20] "\n"))
+    (section [20-136]
+      (srcBlock [20-78] :language "yaml"
+        (blockHeader [20-36]
+          (keyword [20-36] :language "yaml" (text [20-32] "#+BEGIN_SRC ") (srcLanguage [32-36] "yaml")))
+        (newLine [36-37] "\n")
+        (blockBody [37-68] (text [37-68] "affinity:\n  - matchExpression:\n"))
+        (blockFooter [68-78]
+          (indent [68-69] " ")
+          (keyword [69-78] (text [69-78] "#+END_SRC"))))
+      (newLine [78-79] "\n")
+      (newLine [79-80] "\n")
+      (srcBlock [80-135] :language "yaml"
+        (blockHeader [80-97]
+          (indent [80-81] " ")
+          (keyword [81-97] :language "yaml" (text [81-93] "#+BEGIN_SRC ") (srcLanguage [93-97] "yaml")))
+        (newLine [97-98] "\n")
+        (blockBody [98-126] (text [98-126] "affinity:\n      - weight: 1\n"))
+        (blockFooter [126-135]
+          (keyword [126-135] (text [126-135] "#+END_SRC"))))
+      (newLine [135-136] "\n")))
+  (headline [136-154] :level 4
+    (title [136-154] (operator [136-141] "**** ") (text [141-153] "Пример") (newLine [153-154] "\n"))
+    (section [154-154])))

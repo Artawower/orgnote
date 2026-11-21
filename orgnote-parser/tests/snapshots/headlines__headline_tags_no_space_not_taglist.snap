@@ -1,0 +1,8 @@
+---
+source: tests/headlines.rs
+expression: "parse(\"* Headline:tag1:tag2:\\n\")"
+---
+(root [0-22]
+  (headline [0-22] :level 1
+    (title [0-22] (operator [0-2] "* ") (text [2-21] "Headline:tag1:tag2:") (newLine [21-22] "\n"))
+    (section [22-22])))

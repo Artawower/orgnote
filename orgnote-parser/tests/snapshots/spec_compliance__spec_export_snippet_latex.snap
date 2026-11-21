@@ -1,0 +1,8 @@
+---
+source: tests/spec_compliance.rs
+expression: "parse(\"@@latex:\\\\emph{x}@@\\n\")"
+---
+(root [0-19]
+  (paragraph [0-18]
+    (exportSnippet [0-18] (operator [0-2] "@@") (text [2-7] "latex") (operator [7-8] ":") (text [8-16] "\\emph{x}") (operator [16-18] "@@")))
+  (newLine [18-19] "\n"))

@@ -1,0 +1,6 @@
+---
+source: tests/markup.rs
+expression: "parse(\"*unclosed\\nstill here*\")"
+---
+(root [0-21]
+  (paragraph [0-21] (text [0-9] "*unclosed") (newLine [9-10] "\n") (text [10-21] "still here*")))

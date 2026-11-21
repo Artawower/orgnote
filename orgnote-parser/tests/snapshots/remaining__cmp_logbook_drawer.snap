@@ -1,0 +1,12 @@
+---
+source: tests/remaining.rs
+assertion_line: 173
+expression: "parse(\":LOGBOOK:\\nsome log\\n:END:\\n\")"
+---
+(root [0-25]
+  (property [0-9] (text [0-9] ":LOGBOOK:"))
+  (newLine [9-10] "\n")
+  (paragraph [10-18] (text [10-18] "some log"))
+  (newLine [18-19] "\n")
+  (property [19-24] (text [19-24] ":END:"))
+  (newLine [24-25] "\n"))

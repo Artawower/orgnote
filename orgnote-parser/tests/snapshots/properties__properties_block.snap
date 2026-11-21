@@ -1,0 +1,14 @@
+---
+source: tests/properties.rs
+assertion_line: 11
+expression: "parse(\":PROPERTIES:\\n:ID: abc-123\\n:TITLE: My Note\\n:END:\")"
+---
+(root [0-47] :id "abc-123" :title "My Note"
+  (propertyDrawer [0-47]
+    (property [0-12] (text [0-12] ":PROPERTIES:"))
+    (newLine [12-13] "\n")
+    (property [13-25] :key "ID" :value "abc-123" (text [13-18] ":ID: ") (text [18-25] "abc-123"))
+    (newLine [25-26] "\n")
+    (property [26-41] :key "TITLE" :value "My Note" (text [26-34] ":TITLE: ") (text [34-41] "My Note"))
+    (newLine [41-42] "\n")
+    (property [42-47] (text [42-47] ":END:"))))

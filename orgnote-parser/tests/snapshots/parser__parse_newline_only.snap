@@ -1,0 +1,5 @@
+---
+source: tests/parser.rs
+expression: arena.to_sexp()
+---
+(root [0-1] (newLine [0-1] "\n"))

@@ -1,0 +1,5 @@
+---
+source: tests/remaining.rs
+expression: "parse(\"\\\\begin{align*}\\n2x = 4\\n\\\\end{align*}\")"
+---
+(root [0-34] (latexEnvironment [0-34] "\\begin{align*}\n2x = 4\n\\end{align*}"))

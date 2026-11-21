@@ -1,0 +1,9 @@
+---
+source: tests/spec_compliance.rs
+expression: "parse(\"E^{mc2}\\n\")"
+---
+(root [0-8]
+  (paragraph [0-7]
+    (text [0-1] "E")
+    (superscript [1-7] (operator [1-2] "^") (operator [2-3] "{") (text [3-6] "mc2") (operator [6-7] "}")))
+  (newLine [7-8] "\n"))

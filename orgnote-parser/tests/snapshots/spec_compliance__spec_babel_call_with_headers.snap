@@ -1,0 +1,8 @@
+---
+source: tests/spec_compliance.rs
+assertion_line: 228
+expression: "parse(\"#+CALL: func[:exports results](arg)[:results value]\\n\")"
+---
+(root [0-52]
+  (babelCall [0-51] (text [0-8] "#+CALL: ") (text [8-51] "func[:exports results](arg)[:results value]"))
+  (newLine [51-52] "\n"))

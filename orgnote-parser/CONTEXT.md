@@ -1,0 +1,51 @@
+# orgnote-parser — Domain Glossary
+
+## Core Terms
+
+**Arena** — single `Vec<OrgNode>` holding all AST nodes. Nodes reference each other by `NodeId(usize)` index. Node 0 is always `Root`.
+
+**NodeId** — `usize` index into the Arena. Replaces JS pointer/reference.
+
+**OrgNode** — single AST node. Has `NodeType`, byte range (`start`/`end`), optional `value`, optional `children: Vec<NodeId>`, optional `parent: NodeId`, optional `title: NodeId`, optional `section: NodeId`.
+
+**OrgParser** — the main WASM-exposed struct. Wraps `Arena` + `ParseContext` + `AstBuilder` + tokenizer. Implements incremental parse protocol.
+
+**ParseContext** — mutable parse state (nested lists, inside-headline flag, bracket stack, last section, block begin markers). Port of JS `AstContext`.
+
+**AstBuilder** — builds the Arena during parse. Owns parent-matching logic. Port of JS `AstBuilder`.
+
+**PartialParse** — CodeMirror 6 interface (`advance() → Tree | null`, `stopAt(pos)`, `parsedPos`). TypeScript adapter in `orgnote-client` wraps `OrgParser` to implement this interface.
+
+**stop_at** — position, in UTF-16 code units like every public range, where the parser should stop (set by CodeMirror for viewport optimization). The parser stops once `parsed_pos >= stop_at`, after finishing the current token or construct.
+
+**Paragraph** — NEW node type. Wraps consecutive non-structural content (Text, markup, links) within a Section or Root. Ends at blank line (`\n\n`) or structural element (Headline, List, SrcBlock, Table).
+
+**StrikeThrough** — the Rust name of JS `Crossed`. Represents `+...+` markup. It still serializes as `crossed`, so the JS API keeps every TS node type name.
+
+**withMetaInfo** — second pass over completed Arena that collects `MetaInfo` (id, title, tags, headings, images, connected notes) into Root node. Requires `is_done() == true`.
+
+**withSuperficialInfo** — fast partial pass collecting only top-level keywords. Works on incomplete Arena.
+
+**Unresolved** — parse-recovery node type. Unknown/incomplete token sequences become `Unresolved` so parser never panics. May appear in final tree for unclosed markup.
+
+**to_sexp()** — S-expression pretty printer on Arena. Used for snapshot testing with `insta`.
+
+**S-expression format**:
+```
+(root
+  (headline :level 1
+    (title (operator "* ") (text "Hello"))
+    (section (paragraph (text "world")))))
+```
+
+## Node Categories
+
+- **Structural**: Root, Headline, Section, Title, Paragraph
+- **Inline markup**: Text, Bold, Italic, Underline, StrikeThrough, InlineCode, Verbatim, Entity, LatexFragment, LatexEnvironment
+- **Structural tokens**: Operator, Indent, NewLine, Unresolved, Checkbox, HorizontalRule
+- **Headlines**: TodoKeyword, Priority, TagList, Planning, PlanningKeyword, Date, DateRange, Clock, ClockKeyword, ClockDuration
+- **Links**: Link, RawLink, LinkUrl, LinkName
+- **Lists**: List, ListItem, ListTag, Progress
+- **Keywords/Properties**: Keyword, Comment, FixedWidth, PropertyDrawer, Property, BlockProperty, InlineHtml
+- **Blocks**: SrcBlock, QuoteBlock, ExampleBlock, HtmlBlock, ExportBlock, CommentBlock, BlockHeader, BlockBody, BlockFooter, SrcLanguage, HeaderArg
+- **Tables**: Table, TableRow, TableCell, TableDelimiter

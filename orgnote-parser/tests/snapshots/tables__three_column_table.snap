@@ -1,0 +1,25 @@
+---
+source: tests/tables.rs
+expression: "parse(\"| Name | Age | City |\\n|------+-----+------|\\n| Alice | 30 | NY |\")"
+---
+(root [0-63]
+  (table [0-63]
+    (tableRow [0-21]
+      (operator [0-1] "|")
+      (tableCell [1-7] (text [1-7] " Name "))
+      (operator [7-8] "|")
+      (tableCell [8-13] (text [8-13] " Age "))
+      (operator [13-14] "|")
+      (tableCell [14-20] (text [14-20] " City "))
+      (operator [20-21] "|"))
+    (newLine [21-22] "\n")
+    (tableDelimiter [22-43] "|------+-----+------|")
+    (newLine [43-44] "\n")
+    (tableRow [44-63]
+      (operator [44-45] "|")
+      (tableCell [45-52] (text [45-52] " Alice "))
+      (operator [52-53] "|")
+      (tableCell [53-57] (text [53-57] " 30 "))
+      (operator [57-58] "|")
+      (tableCell [58-62] (text [58-62] " NY "))
+      (operator [62-63] "|"))))

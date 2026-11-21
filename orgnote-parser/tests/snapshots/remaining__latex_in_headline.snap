@@ -1,0 +1,8 @@
+---
+source: tests/remaining.rs
+expression: "parse(\"* H\\n\\\\begin{eq}\\nx=1\\n\\\\end{eq}\")"
+---
+(root [0-27]
+  (headline [0-27] :level 1
+    (title [0-4] (operator [0-2] "* ") (text [2-3] "H") (newLine [3-4] "\n"))
+    (section [4-27] (latexEnvironment [4-27] "\\begin{eq}\nx=1\n\\end{eq}"))))

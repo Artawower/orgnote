@@ -1,0 +1,11 @@
+---
+source: tests/lists.rs
+assertion_line: 81
+expression: "parse(\"- unordered\\n1. ordered\")"
+---
+(root [0-22]
+  (list [0-22] :level 0 :ordered false
+    (listItem [0-12] :level 0
+      (title [0-12] (operator [0-2] "- ") (text [2-11] "unordered") (newLine [11-12] "\n")))
+    (listItem [12-22] :level 0
+      (title [12-22] (operator [12-15] "1. ") (text [15-22] "ordered")))))

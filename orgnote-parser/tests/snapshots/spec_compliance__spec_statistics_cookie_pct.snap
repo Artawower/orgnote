@@ -1,0 +1,10 @@
+---
+source: tests/spec_compliance.rs
+assertion_line: 84
+expression: "parse(\"[50%] done\\n\")"
+---
+(root [0-11]
+  (paragraph [0-10]
+    (progress [0-5] (operator [0-1] "[") (text [1-3] "50") (operator [3-4] "%") (operator [4-5] "]"))
+    (text [5-10] " done"))
+  (newLine [10-11] "\n"))

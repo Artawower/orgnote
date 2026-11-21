@@ -1,0 +1,7 @@
+---
+source: tests/markup.rs
+expression: "parse(\"/italic/\")"
+---
+(root [0-8]
+  (paragraph [0-8]
+    (italic [0-8] (operator [0-1] "/") (text [1-7] "italic") (operator [7-8] "/"))))

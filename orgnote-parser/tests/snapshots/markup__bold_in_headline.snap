@@ -1,0 +1,11 @@
+---
+source: tests/markup.rs
+expression: "parse(\"* Headline *bold* text\")"
+---
+(root [0-22]
+  (headline [0-22] :level 1
+    (title [0-22]
+      (operator [0-2] "* ")
+      (text [2-11] "Headline ")
+      (bold [11-17] (operator [11-12] "*") (text [12-16] "bold") (operator [16-17] "*"))
+      (text [17-22] " text"))))

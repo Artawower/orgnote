@@ -1,0 +1,7 @@
+---
+source: tests/remaining.rs
+assertion_line: 12
+expression: "parse(\"# I am a comment\")"
+---
+(root [0-16]
+  (comment [0-16] (operator [0-1] "#") (text [1-16] " I am a comment")))

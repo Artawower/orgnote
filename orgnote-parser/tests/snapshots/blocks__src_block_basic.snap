@@ -1,0 +1,14 @@
+---
+source: tests/blocks.rs
+assertion_line: 26
+expression: "parse(\"#+begin_src python\\nprint('hello')\\n#+end_src\")"
+---
+(root [0-43]
+  (srcBlock [0-43] :language "python"
+    (blockHeader [0-18]
+      (keyword [0-18] :language "python" (text [0-12] "#+begin_src ") (srcLanguage [12-18] "python")))
+    (newLine [18-19] "\n")
+    (blockBody [19-33] (text [19-33] "print('hello')"))
+    (newLine [33-34] "\n")
+    (blockFooter [34-43]
+      (keyword [34-43] (text [34-43] "#+end_src")))))

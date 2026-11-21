@@ -1,0 +1,11 @@
+---
+source: tests/links_dates.rs
+expression: "parse(\"[[id:abc-123][Note name]]\")"
+---
+(root [0-25]
+  (paragraph [0-25]
+    (link [0-25]
+      (operator [0-1] "[")
+      (linkUrl [1-13] (operator [1-2] "[") (text [2-12] "id:abc-123") (operator [12-13] "]"))
+      (linkName [13-24] (operator [13-14] "[") (text [14-23] "Note name") (operator [23-24] "]"))
+      (operator [24-25] "]"))))

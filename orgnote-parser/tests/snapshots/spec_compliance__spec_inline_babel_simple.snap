@@ -1,0 +1,9 @@
+---
+source: tests/spec_compliance.rs
+expression: "parse(\"Result: call_myFunc(arg1, arg2)\\n\")"
+---
+(root [0-32]
+  (paragraph [0-31]
+    (text [0-8] "Result: ")
+    (inlineBabelCall [8-31] (operator [8-13] "call_") (text [13-19] "myFunc") (operator [19-20] "(") (text [20-30] "arg1, arg2") (operator [30-31] ")")))
+  (newLine [31-32] "\n"))

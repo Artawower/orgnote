@@ -1,0 +1,19 @@
+---
+source: tests/remaining.rs
+assertion_line: 148
+expression: "parse(\"* Task\\nSCHEDULED: <2024-01-15 Mon>\\nDEADLINE: <2024-01-20 Mon>\\n\")"
+---
+(root [0-62]
+  (headline [0-62] :level 1
+    (title [0-7] (operator [0-2] "* ") (text [2-6] "Task") (newLine [6-7] "\n"))
+    (section [7-62]
+      (planning [7-34]
+        (planningKeyword [7-17] "SCHEDULED:")
+        (text [17-18] " ")
+        (date [18-34] (operator [18-19] "<") (text [19-33] "2024-01-15 Mon") (operator [33-34] ">")))
+      (newLine [34-35] "\n")
+      (paragraph [35-61]
+        (planningKeyword [35-44] "DEADLINE:")
+        (text [44-45] " ")
+        (date [45-61] (operator [45-46] "<") (text [46-60] "2024-01-20 Mon") (operator [60-61] ">")))
+      (newLine [61-62] "\n"))))

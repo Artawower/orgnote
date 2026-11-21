@@ -1,0 +1,14 @@
+---
+source: tests/paragraph.rs
+assertion_line: 51
+expression: "parse(\"#+begin_src python\\ncode\\n#+end_src\")"
+---
+(root [0-33]
+  (srcBlock [0-33] :language "python"
+    (blockHeader [0-18]
+      (keyword [0-18] :language "python" (text [0-12] "#+begin_src ") (srcLanguage [12-18] "python")))
+    (newLine [18-19] "\n")
+    (blockBody [19-23] (text [19-23] "code"))
+    (newLine [23-24] "\n")
+    (blockFooter [24-33]
+      (keyword [24-33] (text [24-33] "#+end_src")))))

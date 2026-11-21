@@ -1,0 +1,12 @@
+---
+source: tests/tables.rs
+assertion_line: 58
+expression: "parse(\"| a |  \")"
+---
+(root [0-7]
+  (table [0-7]
+    (tableRow [0-7]
+      (operator [0-1] "|")
+      (tableCell [1-4] (text [1-4] " a "))
+      (operator [4-5] "|")
+      (tableCell [5-7] (text [5-7] "  ")))))

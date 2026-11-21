@@ -1,0 +1,25 @@
+---
+source: tests/lists.rs
+expression: "parse(\"- a\\n  - b\\n- [X] c\\n1. one\\n2. two\\n\")"
+---
+(root [0-32]
+  (list [0-32] :level 0 :ordered false
+    (listItem [0-10] :level 0
+      (title [0-4] (operator [0-2] "- ") (text [2-3] "a") (newLine [3-4] "\n"))
+      (section [4-10]
+        (list [4-10] :level 1 :ordered false
+          (listItem [4-10] :level 1
+            (title [4-10] (indent [4-6] "  ") (operator [6-8] "- ") (text [8-9] "b") (newLine [9-10] "\n"))))))
+    (listItem [10-18] :level 0
+      (title [10-18]
+        (operator [10-12] "- ")
+        (checkbox [12-15] :checked true "[X]"
+          (operator [12-13] "[")
+          (text [13-14] "X")
+          (operator [14-15] "]"))
+        (text [15-17] " c")
+        (newLine [17-18] "\n")))
+    (listItem [18-25] :level 0
+      (title [18-25] (operator [18-21] "1. ") (text [21-24] "one") (newLine [24-25] "\n")))
+    (listItem [25-32] :level 0
+      (title [25-32] (operator [25-28] "2. ") (text [28-31] "two") (newLine [31-32] "\n")))))

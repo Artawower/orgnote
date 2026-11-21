@@ -1,0 +1,17 @@
+---
+source: tests/remaining.rs
+expression: "parse(\"* TODO [#A] Headline :tag1:tag2:\\nContent\\n\")"
+---
+(root [0-41]
+  (headline [0-41] :level 1
+    (title [0-33]
+      (operator [0-2] "* ")
+      (todoKeyword [2-6] "TODO")
+      (text [6-7] " ")
+      (priority [7-11] (operator [7-8] "[") (text [8-10] "#A") (operator [10-11] "]"))
+      (text [11-21] " Headline ")
+      (tagList [21-32] (operator [21-22] ":") (text [22-26] "tag1") (operator [26-27] ":") (text [27-31] "tag2") (operator [31-32] ":"))
+      (newLine [32-33] "\n"))
+    (section [33-41]
+      (paragraph [33-40] (text [33-40] "Content"))
+      (newLine [40-41] "\n"))))

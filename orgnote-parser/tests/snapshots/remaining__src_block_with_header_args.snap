@@ -1,0 +1,14 @@
+---
+source: tests/remaining.rs
+assertion_line: 111
+expression: "parse(\"#+BEGIN_SRC python -n 5\\nprint('hello')\\n#+END_SRC\")"
+---
+(root [0-48]
+  (srcBlock [0-48] :language "python"
+    (blockHeader [0-23]
+      (keyword [0-23] :language "python" (text [0-12] "#+BEGIN_SRC ") (srcLanguage [12-23] "python -n 5")))
+    (newLine [23-24] "\n")
+    (blockBody [24-38] (text [24-38] "print('hello')"))
+    (newLine [38-39] "\n")
+    (blockFooter [39-48]
+      (keyword [39-48] (text [39-48] "#+END_SRC")))))

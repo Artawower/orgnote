@@ -1,0 +1,7 @@
+---
+source: tests/markup.rs
+expression: "parse(\"*bold*\")"
+---
+(root [0-6]
+  (paragraph [0-6]
+    (bold [0-6] (operator [0-1] "*") (text [1-5] "bold") (operator [5-6] "*"))))

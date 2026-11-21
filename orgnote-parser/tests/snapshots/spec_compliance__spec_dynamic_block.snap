@@ -1,0 +1,15 @@
+---
+source: tests/spec_compliance.rs
+assertion_line: 14
+expression: "parse(\"#+BEGIN: clocktable :scope file\\ncontent\\n#+END:\\n\")"
+---
+(root [0-47]
+  (dynamicBlock [0-46]
+    (blockHeader [0-31]
+      (keyword [0-31] (text [0-9] "#+BEGIN: ") (text [9-31] "clocktable :scope file")))
+    (newLine [31-32] "\n")
+    (blockBody [32-39] (text [32-39] "content"))
+    (newLine [39-40] "\n")
+    (blockFooter [40-46]
+      (keyword [40-46] (text [40-46] "#+END:"))))
+  (newLine [46-47] "\n"))

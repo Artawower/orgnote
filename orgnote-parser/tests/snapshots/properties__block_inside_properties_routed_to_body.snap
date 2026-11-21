@@ -1,0 +1,21 @@
+---
+source: tests/properties.rs
+assertion_line: 61
+expression: "parse(\":PROPERTIES:\\n#+begin_src python\\ncode\\n#+end_src\\n:ID: abc\\n:END:\")"
+---
+(root [0-61] :id "abc"
+  (propertyDrawer [0-61]
+    (property [0-12] (text [0-12] ":PROPERTIES:"))
+    (newLine [12-13] "\n")
+    (srcBlock [13-46] :language "python"
+      (blockHeader [13-31]
+        (keyword [13-31] :language "python" (text [13-25] "#+begin_src ") (srcLanguage [25-31] "python")))
+      (newLine [31-32] "\n")
+      (blockBody [32-36] (text [32-36] "code"))
+      (newLine [36-37] "\n")
+      (blockFooter [37-46]
+        (keyword [37-46] (text [37-46] "#+end_src"))))
+    (newLine [46-47] "\n")
+    (property [47-55] :key "ID" :value "abc" (text [47-52] ":ID: ") (text [52-55] "abc"))
+    (newLine [55-56] "\n")
+    (property [56-61] (text [56-61] ":END:"))))

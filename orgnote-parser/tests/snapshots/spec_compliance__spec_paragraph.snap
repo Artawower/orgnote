@@ -1,0 +1,7 @@
+---
+source: tests/spec_compliance.rs
+expression: "parse(\"First line\\nsecond line\\n\")"
+---
+(root [0-23]
+  (paragraph [0-22] (text [0-10] "First line") (newLine [10-11] "\n") (text [11-22] "second line"))
+  (newLine [22-23] "\n"))

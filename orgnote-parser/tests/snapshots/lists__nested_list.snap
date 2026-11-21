@@ -1,0 +1,17 @@
+---
+source: tests/lists.rs
+assertion_line: 31
+expression: "parse(\"- level1\\n  - level2\\n    - level3\")"
+---
+(root [0-32]
+  (list [0-32] :level 0 :ordered false
+    (listItem [0-32] :level 0
+      (title [0-9] (operator [0-2] "- ") (text [2-8] "level1") (newLine [8-9] "\n"))
+      (section [9-32]
+        (list [9-32] :level 1 :ordered false
+          (listItem [9-32] :level 1
+            (title [9-20] (indent [9-11] "  ") (operator [11-13] "- ") (text [13-19] "level2") (newLine [19-20] "\n"))
+            (section [20-32]
+              (list [20-32] :level 2 :ordered false
+                (listItem [20-32] :level 2
+                  (title [20-32] (indent [20-24] "    ") (operator [24-26] "- ") (text [26-32] "level3")))))))))))
