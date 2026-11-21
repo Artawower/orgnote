@@ -2,7 +2,7 @@
   "name": "orgnote",
   "private": true,
   "packageManager": "bun@1.4.4",
-  "workspaces": ["orgnote-api", "orgnote-client", "orgnote-cli"],
+  "workspaces": ["orgnote-parser", "orgnote-api", "orgnote-client", "orgnote-cli"],
   "overrides": {
     "katex": "0.18.2"
   }

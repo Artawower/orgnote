@@ -31,3 +31,6 @@ pkg/
 
 # Pinned TypeScript baseline for scripts/validate_complex.mjs
 node_modules/
+
+# Bun workspace build output (web target)
+dist/

@@ -1,7 +1,11 @@
 name: Setup workspace
-description: Install Bun workspace dependencies and build orgnote-api for its consumers
+description: Install Bun workspace dependencies, build the orgnote-parser WASM and orgnote-api for their consumers
 
 inputs:
+  build-parser:
+    description: Build the orgnote-parser WASM package after installing dependencies
+    required: false
+    default: 'true'
   build-api:
     description: Build orgnote-api after installing dependencies
     required: false
@@ -21,6 +25,27 @@ runs:
     - name: Install dependencies
       shell: bash
       run: bun install --frozen-lockfile
+    - uses: dtolnay/rust-toolchain@stable
+      if: inputs.build-parser == 'true'
+      with:
+        targets: wasm32-unknown-unknown
+    - uses: actions/cache@v4
+      if: inputs.build-parser == 'true'
+      with:
+        path: |
+          ~/.cargo/registry
+          ~/.cargo/git
+          ~/.cargo/bin/wasm-pack
+          orgnote-parser/target
+        key: ${{ runner.os }}-cargo-wasm-web-${{ hashFiles('orgnote-parser/Cargo.lock') }}
+        restore-keys: ${{ runner.os }}-cargo-wasm-web-
+    - name: Build orgnote-parser
+      if: inputs.build-parser == 'true'
+      shell: bash
+      working-directory: orgnote-parser
+      run: |
+        command -v wasm-pack || cargo install wasm-pack --locked --version 0.14.0
+        bun run build
     - name: Build orgnote-api
       if: inputs.build-api == 'true'
       shell: bash

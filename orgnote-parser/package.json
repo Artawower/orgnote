@@ -1,0 +1,21 @@
+{
+  "name": "orgnote-parser",
+  "version": "0.2.0",
+  "private": true,
+  "description": "Org mode parser compiled to WebAssembly",
+  "type": "module",
+  "main": "./dist/orgnote_parser.js",
+  "types": "./dist/orgnote_parser.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/orgnote_parser.d.ts",
+      "default": "./dist/orgnote_parser.js"
+    },
+    "./orgnote_parser_bg.wasm": "./dist/orgnote_parser_bg.wasm"
+  },
+  "files": ["dist"],
+  "scripts": {
+    "build": "./scripts/build-wasm.sh web --release --out-dir dist --no-pack"
+  },
+  "license": "MIT"
+}

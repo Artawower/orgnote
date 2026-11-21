@@ -9,6 +9,7 @@ on:
       - bun.lock
       - bunfig.toml
       - .github/actions/setup-workspace/**
+      - orgnote-parser/**
       - .github/workflows/ci-client.yml
   push:
     branches: [master, dev]
