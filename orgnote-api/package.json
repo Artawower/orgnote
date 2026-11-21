@@ -32,6 +32,7 @@
     "./encryption": "./dist/encryption/index.js",
     "./utils": "./dist/utils/index.js",
     "./mappers": "./dist/mappers/index.js",
+    "./parser": "./dist/parser/index.js",
     "./commands": "./dist/commands/index.js",
     "./constants": "./dist/constants/index.js",
     "./sync": "./dist/sync/index.js"
@@ -52,6 +53,7 @@
     "neverthrow": "^8.2.0",
     "openpgp": "6.3.0",
     "org-mode-ast": "0.13.6",
+    "orgnote-parser": "workspace:*",
     "partysocket": "1.1.6",
     "picomatch": "4.0.4",
     "smol-toml": "1.9.1"
