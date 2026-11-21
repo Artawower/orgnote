@@ -17,7 +17,9 @@ const loadModule = (source: InitInput | undefined) =>
  * they refuse to compile large modules synchronously on the main thread.
  * Without `source` the module is fetched next to the parser package.
  */
-export const initParser = (source?: InitInput | Promise<InitInput>): Promise<void> => {
+export const initParser = (
+  source?: InitInput | Promise<InitInput>
+): Promise<void> => {
   if (ready) return Promise.resolve();
   loading ??= Promise.resolve(source)
     .then(loadModule)
