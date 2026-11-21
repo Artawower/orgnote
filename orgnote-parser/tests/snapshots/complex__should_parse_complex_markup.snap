@@ -1,0 +1,7 @@
+---
+source: tests/complex.rs
+expression: "parse(r#\"~find . -name '*.mp3' | while read path; do mid3iconv -eCP1251 --remove-vl \"$path\"; done~\"#)"
+---
+(root [0-89]
+  (paragraph [0-89]
+    (inlineCode [0-89] (operator [0-1] "~") (text [1-88] "find . -name '*.mp3' | while read path; do mid3iconv -eCP1251 --remove-vl \"$path\"; done") (operator [88-89] "~"))))

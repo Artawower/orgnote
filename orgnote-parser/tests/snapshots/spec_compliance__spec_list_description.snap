@@ -1,0 +1,8 @@
+---
+source: tests/spec_compliance.rs
+expression: "parse(\"- term :: description\\n\")"
+---
+(root [0-22]
+  (list [0-22] :level 0 :ordered false
+    (listItem [0-22] :level 0
+      (title [0-22] (operator [0-2] "- ") (listTag [2-7] "term ") (operator [7-9] "::") (text [9-21] " description") (newLine [21-22] "\n")))))

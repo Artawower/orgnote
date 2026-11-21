@@ -1,0 +1,9 @@
+---
+source: tests/spec_compliance.rs
+expression: "parse(\"Value: src_python{x + 1}\\n\")"
+---
+(root [0-25]
+  (paragraph [0-24]
+    (text [0-7] "Value: ")
+    (inlineSrcBlock [7-24] (operator [7-11] "src_") (text [11-17] "python") (operator [17-18] "{") (text [18-23] "x + 1") (operator [23-24] "}")))
+  (newLine [24-25] "\n"))

@@ -1,0 +1,12 @@
+---
+source: tests/spec_compliance.rs
+assertion_line: 10
+expression: "parse(\":CUSTOM:\\ncontent\\n:END:\\n\")"
+---
+(root [0-23]
+  (property [0-8] (text [0-8] ":CUSTOM:"))
+  (newLine [8-9] "\n")
+  (paragraph [9-16] (text [9-16] "content"))
+  (newLine [16-17] "\n")
+  (property [17-22] (text [17-22] ":END:"))
+  (newLine [22-23] "\n"))

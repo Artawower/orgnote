@@ -1,0 +1,12 @@
+---
+source: tests/lists.rs
+expression: "parse(\"- first\\n- second\\n- third\")"
+---
+(root [0-24]
+  (list [0-24] :level 0 :ordered false
+    (listItem [0-8] :level 0
+      (title [0-8] (operator [0-2] "- ") (text [2-7] "first") (newLine [7-8] "\n")))
+    (listItem [8-17] :level 0
+      (title [8-17] (operator [8-10] "- ") (text [10-16] "second") (newLine [16-17] "\n")))
+    (listItem [17-24] :level 0
+      (title [17-24] (operator [17-19] "- ") (text [19-24] "third")))))

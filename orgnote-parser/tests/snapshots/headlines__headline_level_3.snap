@@ -1,0 +1,7 @@
+---
+source: tests/headlines.rs
+expression: "parse(\"*** Triple level\")"
+---
+(root [0-16]
+  (headline [0-16] :level 3
+    (title [0-16] (operator [0-4] "*** ") (text [4-16] "Triple level"))))

@@ -1,0 +1,8 @@
+---
+source: tests/paragraph.rs
+expression: "parse(\"- item\")"
+---
+(root [0-6]
+  (list [0-6] :level 0 :ordered false
+    (listItem [0-6] :level 0
+      (title [0-6] (operator [0-2] "- ") (text [2-6] "item")))))

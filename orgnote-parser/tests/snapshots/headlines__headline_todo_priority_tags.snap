@@ -1,0 +1,15 @@
+---
+source: tests/headlines.rs
+expression: "parse(\"* DONE [#A] Full example :tag1:\\n\")"
+---
+(root [0-32]
+  (headline [0-32] :level 1
+    (title [0-32]
+      (operator [0-2] "* ")
+      (todoKeyword [2-6] "DONE")
+      (text [6-7] " ")
+      (priority [7-11] (operator [7-8] "[") (text [8-10] "#A") (operator [10-11] "]"))
+      (text [11-25] " Full example ")
+      (tagList [25-31] (operator [25-26] ":") (text [26-30] "tag1") (operator [30-31] ":"))
+      (newLine [31-32] "\n"))
+    (section [32-32])))

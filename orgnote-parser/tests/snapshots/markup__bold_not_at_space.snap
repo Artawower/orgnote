@@ -1,0 +1,7 @@
+---
+source: tests/markup.rs
+expression: "parse(\"* not bold*\")"
+---
+(root [0-11]
+  (headline [0-11] :level 1
+    (title [0-11] (operator [0-2] "* ") (text [2-11] "not bold*"))))

@@ -1,0 +1,11 @@
+---
+source: tests/links_dates.rs
+assertion_line: 51
+expression: "parse(\"[ ]\")"
+---
+(root [0-3]
+  (paragraph [0-3]
+    (checkbox [0-3] :checked false "[ ]"
+      (operator [0-1] "[")
+      (text [1-2] " ")
+      (operator [2-3] "]"))))

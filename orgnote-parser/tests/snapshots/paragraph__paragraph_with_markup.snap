@@ -1,0 +1,9 @@
+---
+source: tests/paragraph.rs
+expression: "parse(\"text *bold* end\")"
+---
+(root [0-15]
+  (paragraph [0-15]
+    (text [0-5] "text ")
+    (bold [5-11] (operator [5-6] "*") (text [6-10] "bold") (operator [10-11] "*"))
+    (text [11-15] " end")))

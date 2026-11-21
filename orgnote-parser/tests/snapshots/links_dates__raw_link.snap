@@ -1,0 +1,7 @@
+---
+source: tests/links_dates.rs
+assertion_line: 16
+expression: "parse(\"Visit https://example.com/path now\")"
+---
+(root [0-34]
+  (paragraph [0-34] (text [0-6] "Visit ") (rawLink [6-30] "https://example.com/path") (text [30-34] " now")))

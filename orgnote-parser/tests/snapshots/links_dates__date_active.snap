@@ -1,0 +1,7 @@
+---
+source: tests/links_dates.rs
+expression: "parse(\"<2024-01-15 Mon>\")"
+---
+(root [0-16]
+  (paragraph [0-16]
+    (date [0-16] (operator [0-1] "<") (text [1-15] "2024-01-15 Mon") (operator [15-16] ">"))))

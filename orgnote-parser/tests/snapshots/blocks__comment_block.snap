@@ -1,0 +1,13 @@
+---
+source: tests/blocks.rs
+expression: "parse(\"#+begin_comment\\ncomment\\n#+end_comment\")"
+---
+(root [0-37]
+  (commentBlock [0-37]
+    (blockHeader [0-15]
+      (keyword [0-15] (text [0-15] "#+begin_comment")))
+    (newLine [15-16] "\n")
+    (blockBody [16-23] (text [16-23] "comment"))
+    (newLine [23-24] "\n")
+    (blockFooter [24-37]
+      (keyword [24-37] (text [24-37] "#+end_comment")))))

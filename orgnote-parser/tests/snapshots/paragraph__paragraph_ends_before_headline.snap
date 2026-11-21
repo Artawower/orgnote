@@ -1,0 +1,9 @@
+---
+source: tests/paragraph.rs
+expression: "parse(\"text\\n* H\")"
+---
+(root [0-8]
+  (paragraph [0-4] (text [0-4] "text"))
+  (newLine [4-5] "\n")
+  (headline [5-8] :level 1
+    (title [5-8] (operator [5-7] "* ") (text [7-8] "H"))))

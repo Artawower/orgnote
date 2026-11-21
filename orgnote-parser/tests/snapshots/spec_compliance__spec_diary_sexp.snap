@@ -1,0 +1,7 @@
+---
+source: tests/spec_compliance.rs
+expression: "parse(\"%%(org-anniversary 1997 2 15)\\n\")"
+---
+(root [0-30]
+  (paragraph [0-29] (text [0-29] "%%(org-anniversary 1997 2 15)"))
+  (newLine [29-30] "\n"))

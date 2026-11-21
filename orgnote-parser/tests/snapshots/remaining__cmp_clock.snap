@@ -1,0 +1,14 @@
+---
+source: tests/remaining.rs
+assertion_line: 187
+expression: "parse(\"CLOCK: [2024-01-15 Mon 10:00]--[2024-01-15 Mon 11:00]\\n\")"
+---
+(root [0-54]
+  (clock [0-53]
+    (clockKeyword [0-6] "CLOCK:")
+    (text [6-7] " ")
+    (dateRange [7-53]
+      (date [7-29] (operator [7-8] "[") (text [8-28] "2024-01-15 Mon 10:00") (operator [28-29] "]"))
+      (operator [29-31] "--")
+      (date [31-53] (operator [31-32] "[") (text [32-52] "2024-01-15 Mon 11:00") (operator [52-53] "]"))))
+  (newLine [53-54] "\n"))

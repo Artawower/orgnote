@@ -1,0 +1,10 @@
+---
+source: tests/spec_compliance.rs
+expression: "parse(\"Note [fn:: some definition].\\n\")"
+---
+(root [0-29]
+  (paragraph [0-28]
+    (text [0-5] "Note ")
+    (footnoteReference [5-27] (operator [5-6] "[") (text [6-9] "fn:") (operator [9-10] ":") (text [10-26] " some definition") (operator [26-27] "]"))
+    (text [27-28] "."))
+  (newLine [28-29] "\n"))

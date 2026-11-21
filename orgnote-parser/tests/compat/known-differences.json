@@ -1,0 +1,374 @@
+{
+	"ts-indented-src-in-headlines": {
+		"tracking": [
+			"T12"
+		],
+		"differences": [
+			"root.children[0].section.children[0].children[2]: ts=blockBody[30-62] \"\" rust=blockBody[30-61] \"\" (siblings from here: ts#23bb6dea54bc rust#b29e0462c877)"
+		]
+	},
+	"b2-property-names-with-separators": {
+		"tracking": [
+			"T1"
+		],
+		"differences": [
+			"root.children[0].section.children[0].children[4]: ts=property[33-47] \"\" rust=property[33-57] \"\" (siblings from here: ts#159f1a442d2c rust#d29aecc7558b)"
+		]
+	},
+	"b3-raw-link-trailing-period": {
+		"tracking": [
+			"T2"
+		],
+		"differences": [
+			"root.children[0]: ts=rawLink[0-29] \"https://example.invalid/path.\" rust=rawLink[0-28] \"https://example.invalid/path\" (siblings from here: ts#6ef736a13dbe rust#9eb0fbdb046d)"
+		]
+	},
+	"latex-fragments": {
+		"tracking": [
+			"T7"
+		],
+		"differences": [
+			"root.children[2]: ts=keyword[10-13] \"\" rust=latexFragment[10-15] \"\" (siblings from here: ts#cc10dc8aa4b7 rust#6539b6388808)"
+		]
+	},
+	"unclosed-block-with-drawer": {
+		"tracking": [
+			"T13"
+		],
+		"differences": [
+			"root.meta.begin_sr: ts=\"js\" rust=undefined"
+		]
+	},
+	"list-bullet-tab": {
+		"tracking": [
+			"T3"
+		],
+		"differences": [
+			"root.children[0]: ts=text[0-6] \"-\\titem\" rust=list[0-15] \"\" (siblings from here: ts#ce2add3ae73a rust#c470a552f38a)"
+		]
+	},
+	"export-snippet-multiline": {
+		"tracking": [
+			"T4"
+		],
+		"differences": [
+			"root.children[0]: ts=text[0-15] \"text @@html:<b>\" rust=text[0-5] \"text \" (siblings from here: ts#c3fb6df96800 rust#b2ff51e67d61)"
+		]
+	},
+	"horizontal-rule-trailing-space": {
+		"tracking": [
+			"T5"
+		],
+		"differences": [
+			"root.children[0]: ts=text[0-7] \"-----  \" rust=horizontalRule[0-7] \"-----  \" (siblings from here: ts#f75fc8fbc6d1 rust#fd91c060a513)"
+		]
+	},
+	"subscript-in-table-cell": {
+		"tracking": [
+			"T6"
+		],
+		"differences": [
+			"root.children[0].children[0].children[1].children[0]: ts=text[1-3] \"_c\" rust=subscript[1-3] \"\" (siblings from here: ts#933e4a8bc063 rust#528cc240cd25)"
+		]
+	},
+	"tsspec-latex-environment-3": {
+		"tracking": [
+			"T16"
+		],
+		"differences": [
+			"root.children[0]: ts=text[0-14] \"\\\\begin{align*}\" rust=latexFragment[0-14] \"\\\\begin{align*}\" (siblings from here: ts#f632627d0d1a rust#5ae46f4ccf08)"
+		]
+	},
+	"tsspec-latex-environment-4": {
+		"tracking": [
+			"T16"
+		],
+		"differences": [
+			"root.children[0]: ts=text[0-14] \"\\\\begin{align*}\" rust=latexFragment[0-14] \"\\\\begin{align*}\" (siblings from here: ts#e426f78f201a rust#df21ae8b2020)"
+		]
+	},
+	"tsspec-latex-environment-6": {
+		"tracking": [
+			"T16"
+		],
+		"differences": [
+			"root.children[0]: ts=text[0-16] \"Some text \\\\begin\" rust=text[0-10] \"Some text \" (siblings from here: ts#75fdad3670f9 rust#9c5b527d2b7a)"
+		]
+	},
+	"tsspec-block-4": {
+		"tracking": [
+			"T13"
+		],
+		"differences": [
+			"root.meta: ts={\"begin_sr\":\"\"} rust=undefined"
+		]
+	},
+	"tsspec-block-7": {
+		"tracking": [
+			"T11"
+		],
+		"differences": [
+			"root.children[0].children[2].children[0]: ts=indent[16-20] \"    \" rust=text[16-56] \"    This is my comment with *Bold* text!\" (siblings from here: ts#36b2e605ec0c rust#3aebc2c11a1b)"
+		]
+	},
+	"tsspec-block-9": {
+		"tracking": [
+			"T12"
+		],
+		"differences": [
+			"root.children[0].section.children[0].children[2]: ts=blockBody[39-161] \"\" rust=blockBody[39-160] \"\" (siblings from here: ts#393f2c2fe66a rust#8702011af0c3)"
+		]
+	},
+	"tsspec-block-11": {
+		"tracking": [
+			"T12"
+		],
+		"differences": [
+			"root.children[1].children[2]: ts=blockBody[18-123] \"\" rust=blockBody[18-122] \"\" (siblings from here: ts#99135adf796c rust#2d2eb4a650d6)",
+			"root.children[4].children[2]: ts=blockBody[151-187] \"\" rust=blockBody[151-186] \"\" (siblings from here: ts#88b0b0891a3a rust#8a64e28ee70d)"
+		]
+	},
+	"tsspec-properties-5": {
+		"tracking": [
+			"T14"
+		],
+		"differences": [
+			"root.children[0].children[1]: ts=text[12-24] \"header-args \" rust=text[12-34] \"header-args :tangle no\" (siblings from here: ts#ee72c9c8682a rust#c3dfb507fae5)"
+		]
+	},
+	"tsspec-properties-6": {
+		"tracking": [
+			"T14"
+		],
+		"differences": [
+			"root.children[0]: ts=keyword[0-72] \"\" rust=keyword[0-34] \"\" (siblings from here: ts#673767354908 rust#e1ea289651f2)"
+		]
+	},
+	"tsspec-tokenizer-11": {
+		"tracking": [
+			"T17"
+		],
+		"differences": [
+			"root.children[0]: ts=list[0-92] \"\" rust=list[0-93] \"\" (siblings from here: ts#8c7fb97c4ac2 rust#2f778cac47c1)"
+		]
+	},
+	"property-keyword-headline-owner": {
+		"tracking": [
+			"T14"
+		],
+		"differences": [
+			"root.children[0]: ts=keyword[0-68] \"\" rust=keyword[0-18] \"\" (siblings from here: ts#3727800dbab7 rust#a5a20111534e)"
+		]
+	},
+	"tsspec-tokenizer-37": {
+		"tracking": [
+			"T16"
+		],
+		"differences": [
+			"root.children[0]: ts=text[0-46] \"Some text that broken latex environment \\\\begin\" rust=text[0-40] \"Some text that broken latex environment \" (siblings from here: ts#23938feecbc2 rust#4ec64d1680b1)"
+		]
+	},
+	"list-tag-greedy": {
+		"tracking": [
+			"T15"
+		],
+		"differences": [
+			"root.children[0].children[0].title.children[1]: ts=listTag[2-4] \"x \" rust=listTag[2-9] \"x :: y \" (siblings from here: ts#72ccb5a7be13 rust#0931f7cc4000)"
+		]
+	},
+	"list-tag-line-end": {
+		"tracking": [
+			"T15"
+		],
+		"differences": [
+			"root.children[0].children[0].title.children[1]: ts=text[2-7] \"a ::\\r\" rust=listTag[2-4] \"a \" (siblings from here: ts#6bb795e13dce rust#f96c0588c410)"
+		]
+	},
+	"list-tag-no-whitespace-before": {
+		"tracking": [
+			"T15"
+		],
+		"differences": [
+			"root.children[0].children[0].title.children[0]: ts=listTag[0-2] \"- \" rust=operator[0-2] \"- \" (siblings from here: ts#be3ccf9b42fa rust#f66090c29843)"
+		]
+	},
+	"list-tag-ordered": {
+		"tracking": [
+			"T15"
+		],
+		"differences": [
+			"root.children[0].children[0].title.children[1]: ts=listTag[3-5] \"a \" rust=text[3-9] \"a :: b\" (siblings from here: ts#c9d18b45497f rust#61c03f99a38d)"
+		]
+	},
+	"list-tag-mixed-bullets": {
+		"tracking": [
+			"T15"
+		],
+		"differences": [
+			"root.children[0].children[1].title.children[1]: ts=listTag[7-9] \"b \" rust=text[7-13] \"b :: c\" (siblings from here: ts#cdf3debf7fb9 rust#220212c88974)"
+		]
+	},
+	"list-tag-blank-name": {
+		"tracking": [
+			"T15"
+		],
+		"differences": [
+			"root.children[0].children[0].title.children[1]: ts=listTag[2-4] \"  \" rust=text[2-8] \"  :: v\" (siblings from here: ts#b2dcc48e7996 rust#54c848d3a4db)",
+			"root.children[0].children[1].title.children[2]: ts=listTag[14-16] \"  \" rust=text[14-20] \"  :: w\" (siblings from here: ts#9e042ea3b1d7 rust#4cf8d10df554)"
+		]
+	},
+	"list-item-continues-after-blank-line": {
+		"tracking": [
+			"T17"
+		],
+		"differences": [
+			"root.children[0]: ts=list[0-4] \"\" rust=list[0-9] \"\" (siblings from here: ts#304a49fedeed rust#98f0b5b8c122)"
+		]
+	},
+	"list-blank-line-closes-nested-list": {
+		"tracking": [
+			"T17"
+		],
+		"differences": [
+			"root.children[0]: ts=list[0-14] \"\" rust=list[0-32] \"\" (siblings from here: ts#1c0818ff7134 rust#0a05d7f3a6d2)"
+		]
+	},
+	"list-blank-line-with-spaces-and-tabs": {
+		"tracking": [
+			"T17"
+		],
+		"differences": [
+			"root.children[0]: ts=list[0-16] \"\" rust=list[0-27] \"\" (siblings from here: ts#7d9137c4cfe3 rust#a659be2a44ba)"
+		]
+	},
+	"list-dedent-continues-outer-item": {
+		"tracking": [
+			"T20"
+		],
+		"differences": [
+			"root.children[0].children[0].section.children[0]: ts=list[4-20] \"\" rust=list[4-16] \"\" (siblings from here: ts#4b44363be781 rust#d42df50cd0f6)",
+			"root.children[0].children[1].section.children[0]: ts=list[24-37] \"\" rust=list[24-32] \"\" (siblings from here: ts#e624583df297 rust#9d490a063ee6)"
+		]
+	},
+	"list-dedent-to-bullet-column-ends-list": {
+		"tracking": [
+			"T20"
+		],
+		"differences": [
+			"root: ts=root[0-8] \"\" rust=root[0-10] \"\" (subtrees: ts#8940d4a437d8 rust#aab0f2819520)"
+		]
+	},
+	"list-block-body-at-column-zero": {
+		"tracking": [
+			"T20"
+		],
+		"differences": [
+			"root.children[0]: ts=list[0-31] \"\" rust=list[0-39] \"\" (siblings from here: ts#03680688f1d0 rust#05edaf756736)"
+		]
+	},
+	"tsspec-tokenizer-51": {
+		"tracking": [
+			"T2"
+		],
+		"differences": [
+			"root.children[0]: ts=rawLink[0-562] \"https://vc.ru/u/1213284-relocatus/451414-kak-poluchit-vnzh-gruzii-rossiyaninu-v…(564 chars, sha256:3de142b38ad6) rust=rawLink[0-561] \"https://vc.ru/u/1213284-relocatus/451414-kak-poluchit-vnzh-gruzii-rossiyaninu-v…(563 chars, sha256:1cfb157c901b) (siblings from here: ts#2fcfb0147a9f rust#ef79171cb34d)"
+		]
+	},
+	"tsspec-tokenizer-62": {
+		"tracking": [
+			"T7"
+		],
+		"differences": [
+			"root.meta: ts={\"e\":\"{i\",\"\":\"\"} rust=undefined",
+			"root.children[0]: ts=keyword[0-7] \"\" rust=latexFragment[0-13] \"\" (siblings from here: ts#11b0c3fdd2af rust#3a1202880302)"
+		]
+	},
+	"tsspec-headline-11": {
+		"tracking": [
+			"T9"
+		],
+		"differences": [
+			"root.meta.headings[1].tags: ts=[\"tag1\",\"tag2\",\"amma_tag?\"] rust=undefined",
+			"root.meta.headings[1].title: ts=\"headline 2\" rust=\"headline 2 :tag1:tag2:amma_tag?:\"",
+			"root.children[0].section.children[0].title.children[1]: ts=text[14-25] \"headline 2 \" rust=text[14-40] \"headline 2 :tag1:tag2:amma\" (siblings from here: ts#a57c9f162733 rust#c5e0e2a24ceb)"
+		]
+	},
+	"tsspec-headline-12": {
+		"tracking": [
+			"T10"
+		],
+		"differences": [
+			"root.children[0].title.children[1]: ts=text[2-28] \"Headline :not_tag:not_tag2\" rust=text[2-15] \"Headline :not\" (siblings from here: ts#db61a241df35 rust#127a563a454a)"
+		]
+	},
+	"tsspec-headline-13": {
+		"tracking": [
+			"T10"
+		],
+		"differences": [
+			"root.children[0].title.children[1]: ts=text[2-28] \"Headline not_tag:not_tag2:\" rust=text[2-14] \"Headline not\" (siblings from here: ts#f5f55707679a rust#61cd6902006f)"
+		]
+	},
+	"tsspec-headline-14": {
+		"tracking": [
+			"T9"
+		],
+		"differences": [
+			"root.meta.headings[0].tags: ts=[\"not_tag: not_tag2\"] rust=undefined",
+			"root.meta.headings[0].title: ts=\"Headline\" rust=\"Headline :not_tag: not_tag2:\"",
+			"root.children[0].title.children[1]: ts=text[2-11] \"Headline \" rust=text[2-15] \"Headline :not\" (siblings from here: ts#5e669a8838cc rust#71d221b5d961)"
+		]
+	},
+	"tsspec-inline-html-3": {
+		"tracking": [
+			"T20"
+		],
+		"differences": [
+			"root.children[4]: ts=list[43-87] \"\" rust=list[43-59] \"\" (siblings from here: ts#858018b16bb9 rust#554c1d474314)"
+		]
+	},
+	"date-localized-day-names": {
+		"tracking": [
+			"T18"
+		],
+		"differences": [
+			"root.children[0].section.children[0].children[1]: ts=text[19-36] \" <2023-01-10 Вт> \" rust=text[19-20] \" \" (siblings from here: ts#3f97b73a2e5b rust#a1beb1ad158e)"
+		]
+	},
+	"date-single-digit-hour-and-time-range": {
+		"tracking": [
+			"T18"
+		],
+		"differences": [
+			"root.children[0].section.children[0].children[1]: ts=text[19-51] \" <2023-01-10 Tue 9:00-10:30 +1w>\" rust=text[19-20] \" \" (siblings from here: ts#e4d97d79a838 rust#b2b45cae049d)",
+			"root.children[0].section.children[4].children[1]: ts=text[68-92] \" [2023-01-10 Tue 9:05]--\" rust=text[68-69] \" \" (siblings from here: ts#dd1a5ce68ccf rust#906c833a9d20)"
+		]
+	},
+	"date-without-day-name": {
+		"tracking": [
+			"T18"
+		],
+		"differences": [
+			"root.children[0].section.children[0].children[1]: ts=text[19-32] \" <2023-01-10>\" rust=text[19-20] \" \" (siblings from here: ts#19d40282b08d rust#59d6384b88df)"
+		]
+	},
+	"date-timestamp-localized": {
+		"tracking": [
+			"T18"
+		],
+		"differences": [
+			"timestamp: ts=null rust={\"date\":\"2023-01-10T09:00\",\"active\":true,\"hasTime\":true,\"to\":\"2023-01-10T10:30\",…(125 chars, sha256:4287c9667a19)"
+		]
+	},
+	"nesting-cap-headlines": {
+		"tracking": [
+			"T19"
+		],
+		"differences": [
+			"root.meta.headings[126].end: ts=8905 rust=8509",
+			"root.meta.headings[127].end: ts=8905 rust=8640",
+			"root.meta.headings[128].end: ts=8905 rust=8772",
+			"root.children[0].section.children[0].section.children[0].section.children[0].section.children[0].section.children[0].section.children[0].section.children[0].section.children[0].section.children[0].section.children[0].section.children[0].section.children[0].section.children[0].section.children[0].section.children[0].section.children[0].section.children[0].section.children[0].section.children[0].section.children[0].section.children[0].section.children[0].section.children[0].section.children[0].section.children[0].section.children[0].section.children[0].section.children[0].section.children[0].section.children[0].section.children[0].section.children[0].section.children[0].section.children[0].section.children[0].section.children[0].section.children[0].section.children[0].section.children[0].section.children[0].section.children[0].section.children[0].section.children[0].section.children[0].section.children[0].section.children[0].section.children[0].section.children[0].section.children[0].section.children[0].section.children[0].section.children[0].section.children[0].section.children[0].section.children[0].section.children[0].section.children[0].section.children[0].section.children[0].section.children[0].section.children[0].section.children[0].section.children[0].section.children[0].section.children[0].section.children[0].section.children[0].section.children[0].section.children[0].section.children[0].section.children[0].section.children[0].section.children[0].section.children[0].section.children[0].section.children[0].section.children[0].section.children[0].section.children[0].section.children[0].section.children[0].section.children[0].section.children[0].section.children[0].section.children[0].section.children[0].section.children[0].section.children[0].section.children[0].section.children[0].section.children[0].section.children[0].section.children[0].section.children[0].section.children[0].section.children[0].section.children[0].section.children[0].section.children[0].section.children[0].section.children[0].section.children[0].section.children[0].section.children[0].section.children[0].section.children[0].section.children[0].section.children[0].section.children[0].section.children[0].section.children[0].section.children[0].section.children[0].section.children[0].section.children[0].section.children[0].section.children[0].section.children[0].section.children[0].section.children[0].section.children[0].section.children[0].section.children[0].section.children[0].section.children[0].section.children[0]: ts=headline[8379-8905] \"\" rust=headline[8379-8509] \"\" (siblings from here: ts#7e7215a892a5 rust#94d5aa76ed4d)"
+		]
+	}
+}

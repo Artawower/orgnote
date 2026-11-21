@@ -1,0 +1,7 @@
+---
+source: tests/spec_compliance.rs
+expression: "parse(\"Hello\\\\\\\\\\n\")"
+---
+(root [0-8]
+  (paragraph [0-7] (text [0-5] "Hello") (lineBreak [5-7] "\\\\"))
+  (newLine [7-8] "\n"))

@@ -1,0 +1,8 @@
+---
+source: tests/markup.rs
+assertion_line: 36
+expression: "parse(\"_under_\")"
+---
+(root [0-7]
+  (paragraph [0-7]
+    (underline [0-7] (operator [0-1] "_") (text [1-6] "under") (operator [6-7] "_"))))

@@ -1,0 +1,12 @@
+---
+source: tests/headlines.rs
+expression: "parse(\"* Headline :noexport:\\n\")"
+---
+(root [0-22]
+  (headline [0-22] :level 1
+    (title [0-22]
+      (operator [0-2] "* ")
+      (text [2-11] "Headline ")
+      (tagList [11-21] (operator [11-12] ":") (text [12-20] "noexport") (operator [20-21] ":"))
+      (newLine [21-22] "\n"))
+    (section [22-22])))

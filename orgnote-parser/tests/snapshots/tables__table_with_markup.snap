@@ -1,0 +1,18 @@
+---
+source: tests/tables.rs
+expression: "parse(\"| *bold* | /italic/ |\")"
+---
+(root [0-21]
+  (table [0-21]
+    (tableRow [0-21]
+      (operator [0-1] "|")
+      (tableCell [1-9]
+        (text [1-2] " ")
+        (bold [2-8] (operator [2-3] "*") (text [3-7] "bold") (operator [7-8] "*"))
+        (text [8-9] " "))
+      (operator [9-10] "|")
+      (tableCell [10-20]
+        (text [10-11] " ")
+        (italic [11-19] (operator [11-12] "/") (text [12-18] "italic") (operator [18-19] "/"))
+        (text [19-20] " "))
+      (operator [20-21] "|"))))

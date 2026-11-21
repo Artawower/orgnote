@@ -1,0 +1,6 @@
+---
+source: tests/properties.rs
+expression: "parse(\"some text: not a drawer\")"
+---
+(root [0-23]
+  (paragraph [0-23] (text [0-23] "some text: not a drawer")))

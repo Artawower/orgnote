@@ -1,0 +1,13 @@
+---
+source: tests/spec_compliance.rs
+assertion_line: 158
+expression: "parse(\"#+BEGIN: name\\n#+END:\\n\")"
+---
+(root [0-21]
+  (dynamicBlock [0-20]
+    (blockHeader [0-13]
+      (keyword [0-13] (text [0-9] "#+BEGIN: ") (text [9-13] "name")))
+    (newLine [13-14] "\n")
+    (blockFooter [14-20]
+      (keyword [14-20] (text [14-20] "#+END:"))))
+  (newLine [20-21] "\n"))

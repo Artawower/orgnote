@@ -1,0 +1,10 @@
+---
+source: tests/headlines.rs
+expression: "parse(\"* H1\\n** H2\")"
+---
+(root [0-10]
+  (headline [0-10] :level 1
+    (title [0-5] (operator [0-2] "* ") (text [2-4] "H1") (newLine [4-5] "\n"))
+    (section [5-10]
+      (headline [5-10] :level 2
+        (title [5-10] (operator [5-8] "** ") (text [8-10] "H2"))))))

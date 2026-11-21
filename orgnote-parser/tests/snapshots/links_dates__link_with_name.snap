@@ -1,0 +1,11 @@
+---
+source: tests/links_dates.rs
+expression: "parse(\"[[https://example.com][My Link]]\")"
+---
+(root [0-32]
+  (paragraph [0-32]
+    (link [0-32]
+      (operator [0-1] "[")
+      (linkUrl [1-22] (operator [1-2] "[") (text [2-21] "https://example.com") (operator [21-22] "]"))
+      (linkName [22-31] (operator [22-23] "[") (text [23-30] "My Link") (operator [30-31] "]"))
+      (operator [31-32] "]"))))

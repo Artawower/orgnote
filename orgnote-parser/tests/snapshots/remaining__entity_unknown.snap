@@ -1,0 +1,10 @@
+---
+source: tests/remaining.rs
+expression: "parse(\"Some \\\\unknown text\")"
+---
+(root [0-18]
+  (paragraph [0-18]
+    (text [0-5] "Some ")
+    (latexFragment [5-13] "\\unknown"
+      (text [5-13] "\\unknown"))
+    (text [13-18] " text")))

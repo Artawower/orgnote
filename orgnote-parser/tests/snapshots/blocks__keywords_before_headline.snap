@@ -1,0 +1,13 @@
+---
+source: tests/blocks.rs
+assertion_line: 66
+expression: "parse(\"#+title: Note\\n#+author: Me\\n\\n* H1\")"
+---
+(root [0-32]
+  (keyword [0-13] (text [0-9] "#+title: ") (text [9-13] "Note"))
+  (newLine [13-14] "\n")
+  (keyword [14-26] (text [14-24] "#+author: ") (text [24-26] "Me"))
+  (newLine [26-27] "\n")
+  (newLine [27-28] "\n")
+  (headline [28-32] :level 1
+    (title [28-32] (operator [28-30] "* ") (text [30-32] "H1"))))

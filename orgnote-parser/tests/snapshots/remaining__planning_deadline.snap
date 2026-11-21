@@ -1,0 +1,13 @@
+---
+source: tests/remaining.rs
+expression: "parse(\"* Task\\nDEADLINE: <2024-01-20 Mon>\\n\")"
+---
+(root [0-34]
+  (headline [0-34] :level 1
+    (title [0-7] (operator [0-2] "* ") (text [2-6] "Task") (newLine [6-7] "\n"))
+    (section [7-34]
+      (planning [7-33]
+        (planningKeyword [7-16] "DEADLINE:")
+        (text [16-17] " ")
+        (date [17-33] (operator [17-18] "<") (text [18-32] "2024-01-20 Mon") (operator [32-33] ">")))
+      (newLine [33-34] "\n"))))

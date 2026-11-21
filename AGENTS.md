@@ -4,8 +4,8 @@ Note-taking ecosystem compatible with Emacs Org mode and Org-roam: web, mobile, 
 
 ## Repository
 
-- Monorepo managed with jj. `orgnote-client` (Vue 3 + Quasar, Capacitor, Electron, SSR), `orgnote-api` (shared TypeScript API and models), `orgnote-cli` (Commander + Axios) and `orgnote-backend` (Go, MongoDB, S3 storage, `just`) are plain directories.
-- `org-mode-ast` and `rust-org-mode-ast` are separate ignored repositories kept for reference; changes to them belong to their own repositories.
+- Monorepo managed with jj. `orgnote-client` (Vue 3 + Quasar, Capacitor, Electron, SSR), `orgnote-api` (shared TypeScript API and models), `orgnote-cli` (Commander + Axios), `orgnote-parser` (Rust Org parser compiled to WASM) and `orgnote-backend` (Go, MongoDB, S3 storage, `just`) are plain directories.
+- `org-mode-ast` is the TypeScript parser being replaced by `orgnote-parser`; it is a separate ignored repository kept for reference, and changes to it belong to its own repository. `rust-org-mode-ast` is the former separate repository of `orgnote-parser`.
 - Bun is the package manager and script runner. Run `bun install` once at the root: `orgnote-api`, `orgnote-client` and `orgnote-cli` are Bun workspaces. Existing scripts and CI steps that call `npm` stay as they are; new ones use Bun.
 - Client and CLI consume `orgnote-api` via `workspace:*` from its `dist`. After changing `orgnote-api`, run `bun run build` in it before typechecking, testing or running consumers.
 - Backend tasks (lint, test, local stack) are `just` recipes in `orgnote-backend/justfile`.
@@ -92,7 +92,7 @@ Name what you found and reused, or state that nothing fitted.
 
 ## Workflow
 
-- Commits follow Conventional Commits: `<type>(<scope>): <subject>`, imperative, lowercase, ≤50 chars. Scopes: `client`, `api`, `cli`, `backend`, or cross-cutting `sync`, `core`, `deps`, `repo`. A change spanning several components is one logical change.
+- Commits follow Conventional Commits: `<type>(<scope>): <subject>`, imperative, lowercase, ≤50 chars. Scopes: `client`, `api`, `cli`, `parser`, `backend`, or cross-cutting `sync`, `core`, `deps`, `repo`. A change spanning several components is one logical change.
 - Keep changes within the task; propose unrelated improvements instead of making them.
 - Before committing, run the checks CI runs for every affected workspace. A change in `orgnote-api` also affects its consumers (`orgnote-client`, `orgnote-cli`), even when their files are untouched:
 
@@ -101,6 +101,7 @@ Name what you found and reused, or state that nothing fitted.
   | `orgnote-api` | `bun run lint`, `bun run test:ci`, `bun run prepub`, `bun pm pack --dry-run` |
   | `orgnote-client` | `bunx quasar prepare`, then `bun run lint`, `bunx vue-tsc --noEmit`, `bun run test:ci`; for SSR-sensitive changes also `bun run build -m ssr` and start `dist/ssr` (CI health-checks `localhost:3000`) |
   | `orgnote-cli` | `bunx tsc --noEmit -p .`, `bun run test --run`, `bun run build` |
+  | `orgnote-parser` | `cargo test`, `cargo fmt --all -- --check`, `cargo clippy --all-targets --all-features -- -D warnings`, then `./scripts/build-wasm.sh nodejs --release`, `node scripts/smoke_wasm.mjs`, and `npm ci --prefix scripts/compat` + `node scripts/validate_complex.mjs` |
   | `orgnote-backend` | `golangci-lint run`, `go build ./app/main.go`, `go test -race ./...` |
 
 - The diff holds no `console.log`, `debugger`, TODOs, secrets or unrelated changes. Ask for approval before every commit and push.

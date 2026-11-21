@@ -1,0 +1,9 @@
+{
+	"name": "orgnote-parser-compat",
+	"private": true,
+	"type": "module",
+	"description": "Pinned TypeScript baseline for the live parser comparison",
+	"dependencies": {
+		"org-mode-ast": "0.13.6"
+	}
+}

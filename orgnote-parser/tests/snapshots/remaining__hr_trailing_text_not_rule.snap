@@ -1,0 +1,6 @@
+---
+source: tests/remaining.rs
+expression: "parse(\"----- not a rule\")"
+---
+(root [0-16]
+  (paragraph [0-16] (text [0-16] "----- not a rule")))

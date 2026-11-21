@@ -1,0 +1,13 @@
+---
+source: tests/headlines.rs
+expression: "parse(\"* TODO [#A] Task :tag:\")"
+---
+(root [0-22]
+  (headline [0-22] :level 1
+    (title [0-22]
+      (operator [0-2] "* ")
+      (todoKeyword [2-6] "TODO")
+      (text [6-7] " ")
+      (priority [7-11] (operator [7-8] "[") (text [8-10] "#A") (operator [10-11] "]"))
+      (text [11-17] " Task ")
+      (tagList [17-22] (operator [17-18] ":") (text [18-21] "tag") (operator [21-22] ":")))))

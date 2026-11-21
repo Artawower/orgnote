@@ -1,0 +1,22 @@
+---
+source: tests/tables.rs
+expression: "parse(\"* H\\n| col1 | col2 |\\n| val1 | val2 |\")"
+---
+(root [0-35]
+  (headline [0-35] :level 1
+    (title [0-4] (operator [0-2] "* ") (text [2-3] "H") (newLine [3-4] "\n"))
+    (section [4-35]
+      (table [4-35]
+        (tableRow [4-19]
+          (operator [4-5] "|")
+          (tableCell [5-11] (text [5-11] " col1 "))
+          (operator [11-12] "|")
+          (tableCell [12-18] (text [12-18] " col2 "))
+          (operator [18-19] "|"))
+        (newLine [19-20] "\n")
+        (tableRow [20-35]
+          (operator [20-21] "|")
+          (tableCell [21-27] (text [21-27] " val1 "))
+          (operator [27-28] "|")
+          (tableCell [28-34] (text [28-34] " val2 "))
+          (operator [34-35] "|"))))))

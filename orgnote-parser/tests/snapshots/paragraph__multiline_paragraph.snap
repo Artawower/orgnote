@@ -1,0 +1,6 @@
+---
+source: tests/paragraph.rs
+expression: "parse(\"line one\\nline two\")"
+---
+(root [0-17]
+  (paragraph [0-17] (text [0-8] "line one") (newLine [8-9] "\n") (text [9-17] "line two")))

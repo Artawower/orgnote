@@ -1,0 +1,6 @@
+---
+source: tests/headlines.rs
+expression: "parse(\"*nospace\")"
+---
+(root [0-8]
+  (paragraph [0-8] (text [0-8] "*nospace")))

@@ -1,0 +1,6 @@
+---
+source: tests/remaining.rs
+expression: "parse(\":notfixedwidth\")"
+---
+(root [0-14]
+  (paragraph [0-14] (text [0-14] ":notfixedwidth")))

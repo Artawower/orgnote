@@ -1,0 +1,9 @@
+---
+source: tests/blocks.rs
+expression: "parse(\"#+FILETAGS: :a:b:\\n\")"
+---
+(root [0-18]
+  (keyword [0-17]
+    (text [0-12] "#+FILETAGS: ")
+    (tagList [12-17] (operator [12-13] ":") (text [13-14] "a") (operator [14-15] ":") (text [15-16] "b") (operator [16-17] ":")))
+  (newLine [17-18] "\n"))

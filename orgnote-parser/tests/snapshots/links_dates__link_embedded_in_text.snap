@@ -1,0 +1,12 @@
+---
+source: tests/links_dates.rs
+expression: "parse(\"before [[url]] after\")"
+---
+(root [0-20]
+  (paragraph [0-20]
+    (text [0-7] "before ")
+    (link [7-14]
+      (operator [7-8] "[")
+      (linkUrl [8-13] (operator [8-9] "[") (text [9-12] "url") (operator [12-13] "]"))
+      (operator [13-14] "]"))
+    (text [14-20] " after")))

@@ -1,0 +1,8 @@
+---
+source: tests/spec_compliance.rs
+assertion_line: 224
+expression: "parse(\"#+CALL: double(n=4)\\n\")"
+---
+(root [0-20]
+  (babelCall [0-19] (text [0-8] "#+CALL: ") (text [8-19] "double(n=4)"))
+  (newLine [19-20] "\n"))

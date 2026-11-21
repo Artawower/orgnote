@@ -1,0 +1,7 @@
+---
+source: tests/remaining.rs
+expression: "parse(\"* Headline\")"
+---
+(root [0-10]
+  (headline [0-10] :level 1
+    (title [0-10] (operator [0-2] "* ") (text [2-10] "Headline"))))

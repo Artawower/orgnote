@@ -1,0 +1,17 @@
+---
+source: tests/blocks.rs
+assertion_line: 76
+expression: "parse(\"#+begin_src js\\ntext *bold* [[a.png]]\\n\")"
+---
+(root [0-37]
+  (keyword [0-14] (text [0-12] "#+begin_src ") (text [12-14] "js"))
+  (newLine [14-15] "\n")
+  (paragraph [15-36]
+    (text [15-20] "text ")
+    (bold [20-26] (operator [20-21] "*") (text [21-25] "bold") (operator [25-26] "*"))
+    (text [26-27] " ")
+    (link [27-36]
+      (operator [27-28] "[")
+      (linkUrl [28-35] (operator [28-29] "[") (text [29-34] "a.png") (operator [34-35] "]"))
+      (operator [35-36] "]")))
+  (newLine [36-37] "\n"))

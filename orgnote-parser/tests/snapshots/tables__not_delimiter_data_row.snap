@@ -1,0 +1,10 @@
+---
+source: tests/tables.rs
+expression: "parse(\"| ---data--- |\")"
+---
+(root [0-14]
+  (table [0-14]
+    (tableRow [0-14]
+      (operator [0-1] "|")
+      (tableCell [1-13] (text [1-13] " ---data--- "))
+      (operator [13-14] "|"))))

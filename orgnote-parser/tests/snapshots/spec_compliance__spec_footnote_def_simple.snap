@@ -1,0 +1,6 @@
+---
+source: tests/spec_compliance.rs
+expression: "parse(\"[fn:1] This is footnote one.\\n\")"
+---
+(root [0-29]
+  (footnoteDefinition [0-29] :label "1" (operator [0-1] "[") (text [1-4] "fn:") (text [4-5] "1") (operator [5-6] "]") (text [6-28] " This is footnote one.") (newLine [28-29] "\n")))

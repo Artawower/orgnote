@@ -1,0 +1,12 @@
+---
+source: tests/remaining.rs
+assertion_line: 116
+expression: "parse(\":PROPERTIES:\\n:ID: foo\\n\\nsome text\")"
+---
+(root [0-32]
+  (property [0-12] (text [0-12] ":PROPERTIES:"))
+  (newLine [12-13] "\n")
+  (property [13-21] :key "ID" :value "foo" (text [13-18] ":ID: ") (text [18-21] "foo"))
+  (newLine [21-22] "\n")
+  (newLine [22-23] "\n")
+  (paragraph [23-32] (text [23-32] "some text")))

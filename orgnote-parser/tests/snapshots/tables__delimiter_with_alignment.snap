@@ -1,0 +1,17 @@
+---
+source: tests/tables.rs
+expression: "parse(\"| a |\\n|:---:|\\n| b |\")"
+---
+(root [0-19]
+  (table [0-19]
+    (tableRow [0-5]
+      (operator [0-1] "|")
+      (tableCell [1-4] (text [1-4] " a "))
+      (operator [4-5] "|"))
+    (newLine [5-6] "\n")
+    (tableDelimiter [6-13] "|:---:|")
+    (newLine [13-14] "\n")
+    (tableRow [14-19]
+      (operator [14-15] "|")
+      (tableCell [15-18] (text [15-18] " b "))
+      (operator [18-19] "|"))))

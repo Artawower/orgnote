@@ -1,0 +1,6 @@
+---
+source: tests/markup.rs
+expression: "parse(\"2*3 is not bold\")"
+---
+(root [0-15]
+  (paragraph [0-15] (text [0-15] "2*3 is not bold")))

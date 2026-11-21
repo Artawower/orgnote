@@ -1,0 +1,6 @@
+---
+source: tests/links_dates.rs
+expression: "parse(\"[not a link]\")"
+---
+(root [0-12]
+  (paragraph [0-12] (text [0-12] "[not a link]")))

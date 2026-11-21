@@ -1,0 +1,6 @@
+---
+source: tests/remaining.rs
+expression: "parse(\": fixed text\")"
+---
+(root [0-12]
+  (fixedWidth [0-12] (operator [0-2] ": ") (text [2-12] "fixed text")))

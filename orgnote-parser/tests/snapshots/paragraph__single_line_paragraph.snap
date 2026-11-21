@@ -1,0 +1,6 @@
+---
+source: tests/paragraph.rs
+expression: "parse(\"some text\")"
+---
+(root [0-9]
+  (paragraph [0-9] (text [0-9] "some text")))

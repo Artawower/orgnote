@@ -1,0 +1,9 @@
+---
+source: tests/paragraph.rs
+expression: "parse(\"first para\\n\\nsecond para\")"
+---
+(root [0-23]
+  (paragraph [0-10] (text [0-10] "first para"))
+  (newLine [10-11] "\n")
+  (newLine [11-12] "\n")
+  (paragraph [12-23] (text [12-23] "second para")))

@@ -1,0 +1,14 @@
+---
+source: tests/complex.rs
+assertion_line: 16
+expression: "parse(r\"* Hello +*world*+\")"
+---
+(root [0-17]
+  (headline [0-17] :level 1
+    (title [0-17]
+      (operator [0-2] "* ")
+      (text [2-8] "Hello ")
+      (crossed [8-17]
+        (operator [8-9] "+")
+        (bold [9-16] (operator [9-10] "*") (text [10-15] "world") (operator [15-16] "*"))
+        (operator [16-17] "+")))))

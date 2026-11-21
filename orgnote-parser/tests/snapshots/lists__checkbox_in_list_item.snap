@@ -1,0 +1,15 @@
+---
+source: tests/lists.rs
+assertion_line: 96
+expression: "parse(\"- [x] done task\")"
+---
+(root [0-15]
+  (list [0-15] :level 0 :ordered false
+    (listItem [0-15] :level 0
+      (title [0-15]
+        (operator [0-2] "- ")
+        (checkbox [2-5] :checked true "[x]"
+          (operator [2-3] "[")
+          (text [3-4] "x")
+          (operator [4-5] "]"))
+        (text [5-15] " done task")))))

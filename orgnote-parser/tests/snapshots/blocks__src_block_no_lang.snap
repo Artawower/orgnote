@@ -1,0 +1,13 @@
+---
+source: tests/blocks.rs
+expression: "parse(\"#+begin_src\\ncode\\n#+end_src\")"
+---
+(root [0-26]
+  (srcBlock [0-26]
+    (blockHeader [0-11]
+      (keyword [0-11] (text [0-11] "#+begin_src")))
+    (newLine [11-12] "\n")
+    (blockBody [12-16] (text [12-16] "code"))
+    (newLine [16-17] "\n")
+    (blockFooter [17-26]
+      (keyword [17-26] (text [17-26] "#+end_src")))))

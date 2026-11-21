@@ -1,0 +1,16 @@
+---
+source: tests/tables.rs
+assertion_line: 36
+expression: "parse(\"| a | b |\\n* Headline\")"
+---
+(root [0-20]
+  (table [0-9]
+    (tableRow [0-9]
+      (operator [0-1] "|")
+      (tableCell [1-4] (text [1-4] " a "))
+      (operator [4-5] "|")
+      (tableCell [5-8] (text [5-8] " b "))
+      (operator [8-9] "|")))
+  (newLine [9-10] "\n")
+  (headline [10-20] :level 1
+    (title [10-20] (operator [10-12] "* ") (text [12-20] "Headline"))))

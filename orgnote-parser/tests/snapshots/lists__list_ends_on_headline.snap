@@ -1,0 +1,10 @@
+---
+source: tests/lists.rs
+expression: "parse(\"- item\\n* Headline\")"
+---
+(root [0-17]
+  (list [0-7] :level 0 :ordered false
+    (listItem [0-7] :level 0
+      (title [0-7] (operator [0-2] "- ") (text [2-6] "item") (newLine [6-7] "\n"))))
+  (headline [7-17] :level 1
+    (title [7-17] (operator [7-9] "* ") (text [9-17] "Headline"))))

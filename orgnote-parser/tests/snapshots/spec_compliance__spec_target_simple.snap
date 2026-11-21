@@ -1,0 +1,8 @@
+---
+source: tests/spec_compliance.rs
+expression: "parse(\"<<my target>>\\n\")"
+---
+(root [0-14]
+  (paragraph [0-13]
+    (target [0-13] (operator [0-2] "<<") (text [2-11] "my target") (operator [11-13] ">>")))
+  (newLine [13-14] "\n"))

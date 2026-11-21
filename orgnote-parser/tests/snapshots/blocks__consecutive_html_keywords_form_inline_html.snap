@@ -1,0 +1,12 @@
+---
+source: tests/blocks.rs
+expression: "parse(\"#+html: <b>x</b>\\n#+HTML: <i>y</i>\\ntext\\n\")"
+---
+(root [0-39]
+  (inlineHtml [0-34]
+    (keyword [0-16] (text [0-8] "#+html: ") (text [8-16] "<b>x</b>"))
+    (newLine [16-17] "\n")
+    (keyword [17-33] (text [17-25] "#+HTML: ") (text [25-33] "<i>y</i>"))
+    (newLine [33-34] "\n"))
+  (paragraph [34-38] (text [34-38] "text"))
+  (newLine [38-39] "\n"))

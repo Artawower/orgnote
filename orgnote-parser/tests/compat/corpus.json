@@ -1,0 +1,1962 @@
+[
+	{
+		"id": "ts-nested-text-formatters",
+		"provenance": "org-mode-ast@0.13.6 src/parser/handlers/complex.spec.ts: Should parse nested text formatters",
+		"text": "* Hello +*world*+",
+		"expectRust": {
+			"root.meta.headings[0].title": "Hello world"
+		}
+	},
+	{
+		"id": "ts-multiple-opened-brackets",
+		"provenance": "org-mode-ast@0.13.6 src/parser/handlers/complex.spec.ts: Should parse multiple opened brackets with text as simple text",
+		"text": "Hello [<+*-_world"
+	},
+	{
+		"id": "ts-nested-formatted-text",
+		"provenance": "org-mode-ast@0.13.6 src/parser/handlers/complex.spec.ts: Should parse nested formatted text",
+		"text": "*Hello +big /world/+*"
+	},
+	{
+		"id": "ts-table-plus-cell",
+		"provenance": "org-mode-ast@0.13.6 src/parser/handlers/complex.spec.ts: Should parse complex file from real world",
+		"text": "| +      | 2  |"
+	},
+	{
+		"id": "ts-src-python-brackets",
+		"provenance": "org-mode-ast@0.13.6 src/parser/handlers/complex.spec.ts: Should parse complex example from real world",
+		"text": "\n#+begin_src python\nreturn [f'{*}', '*']\n#+end_src\n\n"
+	},
+	{
+		"id": "ts-nested-bracket-operators",
+		"provenance": "org-mode-ast@0.13.6 src/parser/handlers/complex.spec.ts: Should correct parse string with multiple nested bracket operators",
+		"text": "[f'{*}', '*']"
+	},
+	{
+		"id": "ts-indented-src-in-headlines",
+		"provenance": "org-mode-ast@0.13.6 src/parser/handlers/complex.spec.ts: Should parse complex example from the real world! 2",
+		"text": "**** Примеры\n#+BEGIN_SRC yaml\naffinity:\n  - matchExpression:\n #+END_SRC\n\n #+BEGIN_SRC yaml\naffinity:\n      - weight: 1\n#+END_SRC\n**** Пример\n"
+	},
+	{
+		"id": "ts-src-after-raw-link",
+		"provenance": "org-mode-ast@0.13.6 src/parser/handlers/complex2.spec.ts: Should parse src block after raw link!",
+		"text": "https://google.com/qwe/qwe/\n\n#+BEGIN_SRC js\nconsole.log(1)\n#+END_SRC"
+	},
+	{
+		"id": "ts-entity-in-text",
+		"provenance": "org-mode-ast@0.13.6 src/parser/handlers/complex3.spec.ts: Should parse sample 4",
+		"text": "The consequence is that CLS dislocation grid can get denser only up to a certain point (strain\\approx{}b/2h). Larger strains will make N=2 pile-up more favourable than N=1 CLS"
+	},
+	{
+		"id": "ts-inline-code-shell",
+		"provenance": "org-mode-ast@0.13.6 src/parser/handlers/complex4.spec.ts: Should parse complex markup",
+		"text": "~find . -name '*.mp3' | while read path; do mid3iconv -eCP1251 --remove-vl \"$path\"; done~"
+	},
+	{
+		"id": "b1-headline-unicode-tags",
+		"provenance": "orgnote docs/plan/rust-parser-replacement.md B1",
+		"text": "* H :работа:\n",
+		"expectRust": {
+			"root.meta.headings[0].title": "H"
+		}
+	},
+	{
+		"id": "b1-incomplete-date-emoji",
+		"provenance": "orgnote docs/plan/rust-parser-replacement.md B1",
+		"text": "<a😀aaaaaaaaa>"
+	},
+	{
+		"id": "b1-timestamp-unicode-repeater",
+		"kind": "timestamp",
+		"provenance": "orgnote docs/plan/rust-parser-replacement.md B1",
+		"text": "<2026-11-12 Thu +1д>"
+	},
+	{
+		"id": "b2-file-property-drawer",
+		"provenance": "orgnote docs/plan/rust-parser-replacement.md B2",
+		"text": ":PROPERTIES:\n:ID: abc\n:END:\n",
+		"expectRust": {
+			"root.properties": {
+				"id": "abc"
+			}
+		}
+	},
+	{
+		"id": "b2-property-drawer-eof",
+		"provenance": "orgnote docs/plan/rust-parser-replacement.md B2",
+		"text": ":PROPERTIES:\n:ID: abc"
+	},
+	{
+		"id": "b2-property-names-with-separators",
+		"provenance": "orgnote docs/plan/rust-parser-replacement.md B2",
+		"text": "* H\n:PROPERTIES:\n:CUSTOM_ID: c-1\n:header-args: :tangle no\n:END:\n",
+		"expectRust": {
+			"root.children[0].properties": {
+				"custom_id": "c-1",
+				"header-args": ":tangle no"
+			},
+			"root.meta.header-args": ":tangle no"
+		}
+	},
+	{
+		"id": "b2-crlf-property-drawer",
+		"provenance": "orgnote docs/plan/rust-parser-replacement.md B2",
+		"text": ":PROPERTIES:\r\n:ID: abc\r\n:END:\r\n",
+		"expectRust": {
+			"root.properties": {
+				"id": "abc"
+			}
+		}
+	},
+	{
+		"id": "b2-drawer-after-body-text",
+		"provenance": "orgnote docs/plan/rust-parser-replacement.md B2",
+		"text": "* H\nBody text\n:PROPERTIES:\n:ID: wrong\n:END:\n"
+	},
+	{
+		"id": "b2-drawer-after-planning",
+		"provenance": "orgnote docs/plan/rust-parser-replacement.md B2",
+		"text": "* H\nSCHEDULED: <2026-11-12 Thu>\n:PROPERTIES:\n:ID: abc\n:END:\n",
+		"expectRust": {
+			"root.children[0].properties": {
+				"id": "abc"
+			}
+		}
+	},
+	{
+		"id": "b3-raw-link-trailing-period",
+		"provenance": "orgnote docs/plan/rust-parser-replacement.md B3",
+		"text": "https://example.invalid/path.\n"
+	},
+	{
+		"id": "b4-indented-property-drawer",
+		"provenance": "orgnote docs/plan/rust-parser-replacement.md B4",
+		"text": "* H\n  :PROPERTIES:\n  :ID: abc\n  :END:\n",
+		"expectRust": {
+			"root.children[0].properties": {
+				"id": "abc"
+			}
+		}
+	},
+	{
+		"id": "b4-clock-in-logbook",
+		"provenance": "orgnote docs/plan/rust-parser-replacement.md B4",
+		"text": "* H\n:LOGBOOK:\nCLOCK: [2026-11-12 Thu 10:00]--[2026-11-12 Thu 11:00] =>  1:00\n:END:\n"
+	},
+	{
+		"id": "b4-clock-outside-drawer",
+		"provenance": "orgnote docs/plan/rust-parser-replacement.md B4",
+		"text": "* H\nCLOCK: [2026-11-12 Thu 10:00]--[2026-11-12 Thu 11:00] =>  1:00\n"
+	},
+	{
+		"id": "b5-adjacent-tags",
+		"provenance": "orgnote docs/plan/rust-parser-replacement.md B5",
+		"text": "* H :a:b:\n",
+		"expectRust": {
+			"root.meta.headings[0].title": "H"
+		}
+	},
+	{
+		"id": "b5-repeated-filetags",
+		"provenance": "orgnote docs/plan/rust-parser-replacement.md B5",
+		"text": "#+FILETAGS: :a:\n#+FILETAGS: :b:\n"
+	},
+	{
+		"id": "b5-tags-after-priority",
+		"provenance": "orgnote docs/plan/rust-parser-replacement.md B5",
+		"text": "* [#B] Title :t1:t2:\n",
+		"expectRust": {
+			"root.meta.headings[0].title": "Title"
+		}
+	},
+	{
+		"id": "b6-image-link",
+		"provenance": "orgnote docs/plan/rust-parser-replacement.md B6",
+		"text": "[[https://example.invalid/a.png]]\n"
+	},
+	{
+		"id": "b7-heading-with-body",
+		"provenance": "orgnote docs/plan/rust-parser-replacement.md B7, B8",
+		"text": "* Task\nbody\n"
+	},
+	{
+		"id": "b9-adjacent-planning-keywords",
+		"provenance": "orgnote docs/plan/rust-parser-replacement.md B9",
+		"text": "* H\nSCHEDULED: DEADLINE: <2026-11-12 Thu>\n"
+	},
+	{
+		"id": "b10-whitespace-blank-line",
+		"provenance": "orgnote docs/plan/rust-parser-replacement.md B10",
+		"text": "first\n \nsecond\n",
+		"expectRust": {
+			"root.children[0].type": "paragraph",
+			"root.children[0].end": 5,
+			"root.children[4].type": "paragraph",
+			"root.children[4].start": 8
+		}
+	},
+	{
+		"id": "paragraphs-blank-line",
+		"provenance": "synthetic coverage case",
+		"text": "first\n\nsecond\n",
+		"expectRust": {
+			"root.children[0].type": "paragraph",
+			"root.children[0].end": 5,
+			"root.children[3].type": "paragraph",
+			"root.children[3].start": 7
+		}
+	},
+	{
+		"id": "empty-document",
+		"provenance": "synthetic coverage case",
+		"text": ""
+	},
+	{
+		"id": "missing-final-newline",
+		"provenance": "synthetic coverage case",
+		"text": "* H\nbody"
+	},
+	{
+		"id": "crlf-line-endings",
+		"provenance": "synthetic coverage case",
+		"text": "* H\r\nbody\r\n",
+		"expectRust": {
+			"root.meta.headings[0].title": "H"
+		}
+	},
+	{
+		"id": "unicode-text",
+		"provenance": "synthetic coverage case",
+		"text": "Привет 😀 мир\n"
+	},
+	{
+		"id": "headline-full",
+		"provenance": "synthetic coverage case",
+		"text": "* TODO [#A] Task *bold* :tag:\nSCHEDULED: <2026-11-12 Thu>\n",
+		"expectRust": {
+			"root.meta.headings[0].title": "Task bold"
+		}
+	},
+	{
+		"id": "headline-with-raw-link-and-entity",
+		"provenance": "synthetic coverage case",
+		"text": "* H http://example.invalid \\alpha\n"
+	},
+	{
+		"id": "nested-headings",
+		"provenance": "synthetic coverage case",
+		"text": "* A\n** B\n*** C\ntext\n* D\n"
+	},
+	{
+		"id": "planning-with-repeater",
+		"provenance": "synthetic coverage case",
+		"text": "* H\nDEADLINE: <2026-11-12 Thu> SCHEDULED: <2026-11-10 Tue +1w>\n"
+	},
+	{
+		"id": "date-range",
+		"provenance": "synthetic coverage case",
+		"text": "<2026-11-12 Thu>--<2026-11-13 Fri>\n"
+	},
+	{
+		"id": "logbook-many-clocks",
+		"provenance": "synthetic coverage case",
+		"text": "* H\n:LOGBOOK:\nCLOCK: [2026-11-12 Thu 10:00]--[2026-11-12 Thu 11:00] =>  1:00\nCLOCK: [2026-11-11 Wed 10:00]--[2026-11-11 Wed 10:30] =>  0:30\nCLOCK: [2026-11-10 Tue 09:00]--[2026-11-10 Tue 09:15] =>  0:15\n:END:\n"
+	},
+	{
+		"id": "lists-nested-ordered-checkbox",
+		"provenance": "synthetic coverage case",
+		"text": "- a\n  - b\n- [X] c\n1. one\n2. two\n"
+	},
+	{
+		"id": "list-with-src-block",
+		"provenance": "synthetic coverage case",
+		"text": "- item\n  #+begin_src js\n  x\n  #+end_src\n"
+	},
+	{
+		"id": "src-block-header-args",
+		"provenance": "synthetic coverage case",
+		"text": "#+begin_src js :tangle no\nconsole.log(1)\n#+end_src\n"
+	},
+	{
+		"id": "quote-and-example-blocks",
+		"provenance": "synthetic coverage case",
+		"text": "#+begin_quote\nq\n#+end_quote\n#+begin_example\ne\n#+end_example\n"
+	},
+	{
+		"id": "table-with-delimiter",
+		"provenance": "synthetic coverage case",
+		"text": "| a | b |\n|---+---|\n| 1 | 2 |\n"
+	},
+	{
+		"id": "bracket-links",
+		"provenance": "synthetic coverage case",
+		"text": "[[id:abc][Name]] and [[https://example.invalid]]\n"
+	},
+	{
+		"id": "file-keywords",
+		"provenance": "synthetic coverage case",
+		"text": "#+TITLE: T\n#+DESCRIPTION: D\n#+FILETAGS: :x:y:\n"
+	},
+	{
+		"id": "inline-markup",
+		"provenance": "synthetic coverage case",
+		"text": "*b* /i/ _u_ +s+ ~c~ =v=\n"
+	},
+	{
+		"id": "latex-fragments",
+		"provenance": "synthetic coverage case",
+		"text": "$a^2$ and \\(x\\)\n",
+		"expectRust": {
+			"root.meta": null
+		}
+	},
+	{
+		"id": "comment-rule-fixed-width",
+		"provenance": "synthetic coverage case",
+		"text": "# comment\n-----\n: fixed\n"
+	},
+	{
+		"id": "block-body-nested-keywords",
+		"provenance": "synthetic coverage case",
+		"text": "#+begin_src org\n#+begin_quote\nx\n#+end_quote\n#+CALL: f()\n#+end_src\n"
+	},
+	{
+		"id": "unclosed-block-with-drawer",
+		"provenance": "synthetic coverage case",
+		"text": "#+begin_src js\ntext *bold* [[a.png]]\n:PROPERTIES:\n:ID: a\n:END:\n"
+	},
+	{
+		"id": "list-bullet-tab",
+		"provenance": "synthetic coverage case",
+		"text": "-\titem\n1.\tnext\n"
+	},
+	{
+		"id": "export-snippet-multiline",
+		"provenance": "synthetic coverage case",
+		"text": "text @@html:<b>\nhi</b>@@ end\n"
+	},
+	{
+		"id": "horizontal-rule-trailing-space",
+		"provenance": "synthetic coverage case",
+		"text": "-----  \n"
+	},
+	{
+		"id": "subscript-in-table-cell",
+		"provenance": "synthetic coverage case",
+		"text": "|_c|\n"
+	},
+	{
+		"id": "checkbox-uppercase",
+		"provenance": "synthetic coverage case",
+		"text": "- [X] done\n"
+	},
+	{
+		"id": "timestamp-active-date",
+		"kind": "timestamp",
+		"provenance": "synthetic coverage case",
+		"text": "<2026-11-12 Thu>"
+	},
+	{
+		"id": "timestamp-time-repeater",
+		"kind": "timestamp",
+		"provenance": "synthetic coverage case",
+		"text": "<2026-11-12 Thu 10:00 +1w>"
+	},
+	{
+		"id": "timestamp-inactive",
+		"kind": "timestamp",
+		"provenance": "synthetic coverage case",
+		"text": "[2026-11-12 Thu]"
+	},
+	{
+		"id": "tsspec-latex-environment-1",
+		"provenance": "org-mode-ast@0.13.6 src/parser/handlers/latex-environment.spec.ts: Should parse a simple latex environment",
+		"text": "\\begin{align*}\n2x - 5y &= 8 \\\\\n3x + 9y &= -12\n\\end{align*}"
+	},
+	{
+		"id": "tsspec-latex-environment-2",
+		"provenance": "org-mode-ast@0.13.6 src/parser/handlers/latex-environment.spec.ts: Should parse latex environment between other nodes",
+		"text": "* Heading\n\\begin{align*}\n2x - 5y &= 8 \\\\\n3x + 9y &= -12\n\\end{align*}\n\n    This is *description*\n"
+	},
+	{
+		"id": "tsspec-latex-environment-3",
+		"provenance": "org-mode-ast@0.13.6 src/parser/handlers/latex-environment.spec.ts: Should not parse latex environment without end of block",
+		"text": "\\begin{align*}\n    3x + 9y &= -12"
+	},
+	{
+		"id": "tsspec-latex-environment-4",
+		"provenance": "org-mode-ast@0.13.6 src/parser/handlers/latex-environment.spec.ts: Should not parse latex environment without end of name",
+		"text": "\\begin{align*}\n2x - 5y &= 8 \\\\\n3x + 9y &= -12\n\\end"
+	},
+	{
+		"id": "tsspec-latex-environment-5",
+		"provenance": "org-mode-ast@0.13.6 src/parser/handlers/latex-environment.spec.ts: Should parse latex environment that doesnt contain body",
+		"text": "\\begin{align*}\n\\end{align*}"
+	},
+	{
+		"id": "tsspec-latex-environment-6",
+		"provenance": "org-mode-ast@0.13.6 src/parser/handlers/latex-environment.spec.ts: Should not parse latex environment when no previous end of line",
+		"text": "Some text \\begin{align*}\n2x - 5y &= 8 \\\\\n3x + 9y &= -12\n\\end{align*}"
+	},
+	{
+		"id": "tsspec-latex-environment-7",
+		"provenance": "org-mode-ast@0.13.6 src/parser/handlers/latex-environment.spec.ts: Should extract stored latex envrionment keywords when src block end",
+		"text": "#+BEGIN_SRC typescript\n  private initAuthConfig(): void {\n    this.authConfig = {\n    };\n  }\n  #+END_SRC"
+	},
+	{
+		"id": "tsspec-block-1",
+		"provenance": "org-mode-ast@0.13.6 src/parser/handlers/block.spec.ts: Should parse simple src block",
+		"text": "#+BEGIN_SRC\nprint('Hello world')\n#+END_SRC"
+	},
+	{
+		"id": "tsspec-block-2",
+		"provenance": "org-mode-ast@0.13.6 src/parser/handlers/block.spec.ts: Should parse simple src block with empty body",
+		"text": "#+BEGIN_SRC\n#+END_SRC"
+	},
+	{
+		"id": "tsspec-block-3",
+		"provenance": "org-mode-ast@0.13.6 src/parser/handlers/block.spec.ts: Should parse simple src block with language and additional properties",
+		"text": "#+BEGIN_SRC python :tangle test.py\n#+END_SRC"
+	},
+	{
+		"id": "tsspec-block-4",
+		"provenance": "org-mode-ast@0.13.6 src/parser/handlers/block.spec.ts: Should not parse html block",
+		"text": "#+BEGIN_SRC\nSome text without end src"
+	},
+	{
+		"id": "tsspec-block-5",
+		"provenance": "org-mode-ast@0.13.6 src/parser/handlers/block.spec.ts: Should parse block node with multiple header args",
+		"text": "#+BEGIN_SRC python :tangle test.py :results output\nprint('Hello world')\n#+END_SRC"
+	},
+	{
+		"id": "tsspec-block-6",
+		"provenance": "org-mode-ast@0.13.6 src/parser/handlers/block.spec.ts: Should parse latex export block",
+		"text": "#+BEGIN_EXPORT latex\nIn physics, the mass-energy equivalence is stated \nby the equation $E=mc^2$, discovered in 1905 by Albert Einstein.    \n#+END_EXPORT"
+	},
+	{
+		"id": "tsspec-block-7",
+		"provenance": "org-mode-ast@0.13.6 src/parser/handlers/block.spec.ts: Should parse simple comment block",
+		"text": "#+BEGIN_COMMENT\n    This is my comment with *Bold* text!\n#+END_COMMENT"
+	},
+	{
+		"id": "tsspec-block-8",
+		"provenance": "org-mode-ast@0.13.6 src/parser/handlers/block.spec.ts: Should pare src block with difficult elisp code",
+		"text": "#+begin_src emacs-lisp\n(message \"%s\" (string-match \"\\({\\|;$\\)\\|\\(const [\\w\\[:digit]]+ = [\\d[:digit:]]+$\\)\" \"  const foo = 1\"))\n#+end_src\n"
+	},
+	{
+		"id": "tsspec-block-9",
+		"provenance": "org-mode-ast@0.13.6 src/parser/handlers/block.spec.ts: Should exit nested list after src block closed",
+		"text": "* docker-compose.yaml\n#+BEGIN_SRC yaml\n  volumes:\n    - /var/lib/drone:/data\n  environment:\n    DRONE_GITLAB_SERVER: https://gitlab.com\n  ports:\n    - 3000:3000\n#+END_SRC\n\n* Запуск\n"
+	},
+	{
+		"id": "tsspec-block-10",
+		"provenance": "org-mode-ast@0.13.6 src/parser/handlers/block.spec.ts: Should parse src block with indents",
+		"text": "\n  #+BEGIN_SRC js\nconsole.log('qweqwe')\n  #+END_SRC\n"
+	},
+	{
+		"id": "tsspec-block-11",
+		"provenance": "org-mode-ast@0.13.6 src/parser/handlers/block.spec.ts: Should parse src block with potential nested list",
+		"text": "\n#+BEGIN_SRC yaml\n  containers:\n    - name: nginx\n      ports:\n        - containerPort: 80\n---\nspec:\n        - name: nginx\n#+END_SRC\n\n#+BEGIN_SRC yaml\nspec:\n  containers:\n  - name: nginx\n#+END_SRC\n\n*** Просмотр разницы между конфиг файлами\n"
+	},
+	{
+		"id": "tsspec-planning-1",
+		"provenance": "org-mode-ast@0.13.6 src/parser/handlers/planning.spec.ts: should parse DEADLINE planning keyword",
+		"text": "* TODO Task\nDEADLINE: <2026-05-10 Mon>"
+	},
+	{
+		"id": "tsspec-planning-2",
+		"provenance": "org-mode-ast@0.13.6 src/parser/handlers/planning.spec.ts: should parse SCHEDULED planning keyword",
+		"text": "* TODO Task\nSCHEDULED: <2026-05-01 Fri>"
+	},
+	{
+		"id": "tsspec-planning-3",
+		"provenance": "org-mode-ast@0.13.6 src/parser/handlers/planning.spec.ts: should parse CLOSED with inactive timestamp",
+		"text": "* DONE Task\nCLOSED: [2026-04-30 Wed]"
+	},
+	{
+		"id": "tsspec-planning-4",
+		"provenance": "org-mode-ast@0.13.6 src/parser/handlers/planning.spec.ts: should parse two planning keywords on one line",
+		"text": "* TODO Task\nDEADLINE: <2026-05-10 Mon> SCHEDULED: <2026-05-01 Fri>"
+	},
+	{
+		"id": "tsspec-planning-5",
+		"provenance": "org-mode-ast@0.13.6 src/parser/handlers/planning.spec.ts: should parse all three planning keywords on one line",
+		"text": "* TODO Task\nDEADLINE: <2026-05-10 Mon> SCHEDULED: <2026-05-01 Fri> CLOSED: [2026-04-30 Wed]"
+	},
+	{
+		"id": "tsspec-planning-6",
+		"provenance": "org-mode-ast@0.13.6 src/parser/handlers/planning.spec.ts: should parse planning followed by body text",
+		"text": "* TODO Task\nDEADLINE: <2026-05-10 Mon>\nBody text"
+	},
+	{
+		"id": "tsspec-planning-7",
+		"provenance": "org-mode-ast@0.13.6 src/parser/handlers/planning.spec.ts: should parse planning without TODO keyword in headline",
+		"text": "* My Task\nSCHEDULED: <2026-05-01 Fri>"
+	},
+	{
+		"id": "tsspec-planning-8",
+		"provenance": "org-mode-ast@0.13.6 src/parser/handlers/planning.spec.ts: should parse SCHEDULED with date range",
+		"text": "* TODO Task\nSCHEDULED: <2026-05-01 Fri>--<2026-05-10 Mon>"
+	},
+	{
+		"id": "tsspec-planning-9",
+		"provenance": "org-mode-ast@0.13.6 src/parser/handlers/planning.spec.ts: should NOT parse planning if keyword is not on first section line",
+		"text": "* Task\nSome text\nDEADLINE: <2026-05-10 Mon>"
+	},
+	{
+		"id": "tsspec-planning-10",
+		"provenance": "org-mode-ast@0.13.6 src/parser/handlers/planning.spec.ts: should NOT parse planning when first line is regular text",
+		"text": "* Task\nSome regular text here"
+	},
+	{
+		"id": "tsspec-planning-11",
+		"provenance": "org-mode-ast@0.13.6 src/parser/handlers/planning.spec.ts: should wrap planning line even when keyword has no timestamp",
+		"text": "* TODO Task\nDEADLINE: some text without date"
+	},
+	{
+		"id": "tsspec-planning-12",
+		"provenance": "org-mode-ast@0.13.6 src/parser/handlers/planning.spec.ts: should not affect headlines without section",
+		"text": "* Task"
+	},
+	{
+		"id": "tsspec-planning-13",
+		"provenance": "org-mode-ast@0.13.6 src/parser/handlers/planning.spec.ts: should parse planning under nested headline",
+		"text": "* Parent\n** Child task\nDEADLINE: <2026-05-10 Mon>\nContent"
+	},
+	{
+		"id": "tsspec-planning-14",
+		"provenance": "org-mode-ast@0.13.6 src/parser/handlers/planning.spec.ts: should parse property drawer after planning",
+		"text": "* Task\nDEADLINE: <2026-05-10 Mon>\n:PROPERTIES:\n:ID: abc123\n:END:"
+	},
+	{
+		"id": "tsspec-planning-15",
+		"provenance": "org-mode-ast@0.13.6 src/parser/handlers/planning.spec.ts: should parse planning followed by property drawer and body text",
+		"text": "* TODO Task\nDEADLINE: <2026-05-10 Mon>\n:PROPERTIES:\n:ID: abc123\n:END:\nBody text"
+	},
+	{
+		"id": "tsspec-planning-16",
+		"provenance": "org-mode-ast@0.13.6 src/parser/handlers/planning.spec.ts: should preserve trailing text after planning timestamp",
+		"text": "* TODO Task\nDEADLINE: <2026-05-10 Mon> extra note"
+	},
+	{
+		"id": "tsspec-planning-17",
+		"provenance": "org-mode-ast@0.13.6 src/parser/handlers/planning.spec.ts: should preserve non-standard text inside planning line",
+		"text": "* Task\nDEADLINE: invalid text <2026-05-10 Mon>"
+	},
+	{
+		"id": "tsspec-properties-1",
+		"provenance": "org-mode-ast@0.13.6 src/parser/handlers/properties.spec.ts: Should parse properties",
+		"text": ":PROPERTIES:\n:ID: headline-test2\n:PUBLISHED: true\n:END:"
+	},
+	{
+		"id": "tsspec-properties-2",
+		"provenance": "org-mode-ast@0.13.6 src/parser/handlers/properties.spec.ts: Should not parse properties if not closed",
+		"text": ":PROPERTIES:"
+	},
+	{
+		"id": "tsspec-properties-3",
+		"provenance": "org-mode-ast@0.13.6 src/parser/handlers/properties.spec.ts: Should not parse property drawer if parent not root or headline",
+		"text": "Some text that ruine the property drawer\n:PROPERTIES:\n:ID: headline-test2\n:PUBLISHED: true\n:END:"
+	},
+	{
+		"id": "tsspec-properties-4",
+		"provenance": "org-mode-ast@0.13.6 src/parser/handlers/properties.spec.ts: Should parse property drawer with headline",
+		"text": "* Headline\n:PROPERTIES:\n:Title:     Goldberg Variations\n:Composer:  J.S. Bach\n:Publisher: Deutsche Grammophon\n:NDisks:    1\n:END:"
+	},
+	{
+		"id": "tsspec-properties-5",
+		"provenance": "org-mode-ast@0.13.6 src/parser/handlers/properties.spec.ts: Should parse single line property",
+		"text": "#+PROPERTY: header-args :tangle no",
+		"expectRust": {
+			"root.meta.property": "header-args :tangle no"
+		}
+	},
+	{
+		"id": "tsspec-properties-6",
+		"provenance": "org-mode-ast@0.13.6 src/parser/handlers/properties.spec.ts: Should parse multiple properties with conflict",
+		"text": "#+PROPERTY: header-args :tangle no\n  #+PROPERTY: header-args :tangle yes",
+		"expectRust": {
+			"root.meta.property": "header-args :tangle yes"
+		}
+	},
+	{
+		"id": "tsspec-properties-7",
+		"provenance": "org-mode-ast@0.13.6 src/parser/handlers/properties.spec.ts: Should parse properties started with long space",
+		"text": ":PROPERTIES:\n:ID:       c9eda354-3eb2-472c-818c-7167158be782\n:END: \n#+title: Garten Klone\n\n<2024-06-06 Thu>\n-\n-\n\n<2024-08-13 Tue>\n-\n"
+	},
+	{
+		"id": "tsspec-properties-8",
+		"provenance": "org-mode-ast@0.13.6 src/parser/handlers/properties.spec.ts: Should parse indented property drawer under headline",
+		"text": "* Headline\n   :PROPERTIES:\n   :STYLE: habit\n   :END:"
+	},
+	{
+		"id": "tsspec-properties-9",
+		"provenance": "org-mode-ast@0.13.6 src/parser/handlers/properties.spec.ts: Should parse indented property drawer with multi-key",
+		"text": "* TODO Meditate\n   SCHEDULED: <2026-05-12 Mon .+1d>\n   :PROPERTIES:\n   :STYLE:    habit\n   :CREATED:  2026-05-12\n   :END:"
+	},
+	{
+		"id": "tsspec-properties-10",
+		"provenance": "org-mode-ast@0.13.6 src/parser/handlers/properties.spec.ts: Should parse level-2 headline with indented properties",
+		"text": "* Habits\n\n** TODO Drink water\n   SCHEDULED: <2026-05-23 Sat .+1d>\n   :PROPERTIES:\n   :STYLE: habit\n   :END:"
+	},
+	{
+		"id": "tsspec-properties-11",
+		"provenance": "org-mode-ast@0.13.6 src/parser/handlers/properties.spec.ts: Should parse properties when logbook precedes them",
+		"text": "* TODO Habit\n   SCHEDULED: <2026-05-25 Mon .+1d>\n:LOGBOOK:\nCLOCK: [2026-05-24 Sun 10:00]--[2026-05-24 Sun 10:00] =>  0:00\n:END:\n   :PROPERTIES:\n   :STYLE:    habit\n   :END:"
+	},
+	{
+		"id": "tsspec-clock-1",
+		"provenance": "org-mode-ast@0.13.6 src/parser/handlers/clock.spec.ts: should parse open (running) clock",
+		"text": "CLOCK: [2024-01-01 Mon 10:00]"
+	},
+	{
+		"id": "tsspec-clock-2",
+		"provenance": "org-mode-ast@0.13.6 src/parser/handlers/clock.spec.ts: should parse closed clock with duration",
+		"text": "CLOCK: [2024-01-01 Mon 10:00]--[2024-01-01 Mon 12:00] =>  2:00"
+	},
+	{
+		"id": "tsspec-clock-3",
+		"provenance": "org-mode-ast@0.13.6 src/parser/handlers/clock.spec.ts: should parse multi-day clock",
+		"text": "CLOCK: [2024-01-01 Mon 23:00]--[2024-01-02 Tue 01:30] =>  2:30"
+	},
+	{
+		"id": "tsspec-clock-4",
+		"provenance": "org-mode-ast@0.13.6 src/parser/handlers/clock.spec.ts: should parse clock inside logbook drawer",
+		"text": "* Task\n:LOGBOOK:\nCLOCK: [2024-01-01 Mon 10:00]--[2024-01-01 Mon 12:00] =>  2:00\n:END:"
+	},
+	{
+		"id": "tsspec-clock-5",
+		"provenance": "org-mode-ast@0.13.6 src/parser/handlers/clock.spec.ts: should parse clock with two-digit hours in duration",
+		"text": "CLOCK: [2024-01-01 Mon 00:00]--[2024-01-01 Mon 23:45] => 23:45"
+	},
+	{
+		"id": "tsspec-clock-6",
+		"provenance": "org-mode-ast@0.13.6 src/parser/handlers/clock.spec.ts: should NOT parse CLOCK keyword in middle of line as clock",
+		"text": "Some text CLOCK: [2024-01-01 Mon 10:00]"
+	},
+	{
+		"id": "tsspec-clock-7",
+		"provenance": "org-mode-ast@0.13.6 src/parser/handlers/clock.spec.ts: should keep earlier logbook clocks intact while wrapping later ones",
+		"text": "* TODO Task\n:LOGBOOK:\nCLOCK: [2024-01-01 Mon 10:00]--[2024-01-01 Mon 11:00] =>  1:00\nCLOCK: [2024-01-02 Tue 10:00]--[2024-01-02 Tue 10:30] =>  0:30\n:END:\n"
+	},
+	{
+		"id": "tsspec-clock-8",
+		"provenance": "org-mode-ast@0.13.6 src/parser/handlers/clock.spec.ts: should keep list item ranges when a clock follows the list",
+		"text": "* Task\n- Item\nCLOCK: [2024-01-01 Mon 10:00]"
+	},
+	{
+		"id": "tsspec-fixed-width-1",
+		"provenance": "org-mode-ast@0.13.6 src/parser/handlers/fixed-width.spec.ts: Should parse simple fixed width",
+		"text": ": Content with fixed width"
+	},
+	{
+		"id": "tsspec-fixed-width-2",
+		"provenance": "org-mode-ast@0.13.6 src/parser/handlers/fixed-width.spec.ts: Should parse multiline fixed width with nested formatters",
+		"text": ": Content with fixed width and some /*brackets* []]\n: Second line of content with |>aqweq!++eqweq__qeqwe"
+	},
+	{
+		"id": "tsspec-fixed-width-3",
+		"provenance": "org-mode-ast@0.13.6 src/parser/handlers/fixed-width.spec.ts: Should break fixed width by new line",
+		"text": ": Content with fixed width\n*Bold text*"
+	},
+	{
+		"id": "tsspec-fixed-width-4",
+		"provenance": "org-mode-ast@0.13.6 src/parser/handlers/fixed-width.spec.ts: Should parse fixed width inside nested node",
+		"text": "* Headline\n    : Fixed width 1\n    *Bold text*\n    : Fixed width 2"
+	},
+	{
+		"id": "tsspec-list-1",
+		"provenance": "org-mode-ast@0.13.6 src/parser/handlers/list.spec.ts: Should parse simple list",
+		"text": "- Item 1\n- Item 2\n- Item 3"
+	},
+	{
+		"id": "tsspec-list-2",
+		"provenance": "org-mode-ast@0.13.6 src/parser/handlers/list.spec.ts: Should parse list with nested nodes",
+		"text": "- *Item 1*\n- +Item 2+\n- /Item 3/"
+	},
+	{
+		"id": "tsspec-list-3",
+		"provenance": "org-mode-ast@0.13.6 src/parser/handlers/list.spec.ts: Should parse list with section",
+		"text": "- Item 1\n I'am subgroup with *bold* text\n- Item 2"
+	},
+	{
+		"id": "tsspec-list-4",
+		"provenance": "org-mode-ast@0.13.6 src/parser/handlers/list.spec.ts: Should parse list with single section item",
+		"text": "- Item 1\n Some nested text"
+	},
+	{
+		"id": "tsspec-list-5",
+		"provenance": "org-mode-ast@0.13.6 src/parser/handlers/list.spec.ts: Should parse list with section and nested multiple nodes",
+		"text": "- Item 1\n Some nested text\n End another one text\n- Item 2\nThis text will end list\n- New item 1 of second list"
+	},
+	{
+		"id": "tsspec-list-6",
+		"provenance": "org-mode-ast@0.13.6 src/parser/handlers/list.spec.ts: Should parse list with plus items",
+		"text": "+ Item 1\n+ Item 2"
+	},
+	{
+		"id": "tsspec-list-7",
+		"provenance": "org-mode-ast@0.13.6 src/parser/handlers/list.spec.ts: Should parse list with nested nodes",
+		"text": "+ *Item 1*\n+ +Item 2+\n+ /Item 3/"
+	},
+	{
+		"id": "tsspec-list-8",
+		"provenance": "org-mode-ast@0.13.6 src/parser/handlers/list.spec.ts: Should parse nested lists",
+		"text": "- item 1 level 1\n  - item 1 level 2\n  - item 2 level 2\n- item 2 level 1"
+	},
+	{
+		"id": "tsspec-list-9",
+		"provenance": "org-mode-ast@0.13.6 src/parser/handlers/list.spec.ts: Should parse ordered list",
+		"text": "1. Item 1\n2. Item 2\n3. Item 3"
+	},
+	{
+		"id": "tsspec-list-10",
+		"provenance": "org-mode-ast@0.13.6 src/parser/handlers/list.spec.ts: Should parse ordered list with parenthesis list item",
+		"text": "1) Item 1\n2) Item 2\n3) Item 3"
+	},
+	{
+		"id": "tsspec-list-11",
+		"provenance": "org-mode-ast@0.13.6 src/parser/handlers/list.spec.ts: Should parse nested ordered list with parenthesis list items",
+		"text": "1) Item 1\n  1) Nested item 1\n  2) Nested item 2\n2) Item 2"
+	},
+	{
+		"id": "tsspec-list-12",
+		"provenance": "org-mode-ast@0.13.6 src/parser/handlers/list.spec.ts: Should break lists with indent between them",
+		"text": "- i1\n\n- i2"
+	},
+	{
+		"id": "tsspec-list-13",
+		"provenance": "org-mode-ast@0.13.6 src/parser/handlers/list.spec.ts: Should not parser list operator in the middle of string",
+		"text": "[[./Apple.png]] - is a fruit"
+	},
+	{
+		"id": "tsspec-list-14",
+		"provenance": "org-mode-ast@0.13.6 src/parser/handlers/list.spec.ts: Should parse nested markup in list",
+		"text": "- *bold*\n- ~verbose~"
+	},
+	{
+		"id": "tsspec-comment-1",
+		"provenance": "org-mode-ast@0.13.6 src/parser/handlers/comment.spec.ts: Should parse simple comment",
+		"text": "# I'am comment!"
+	},
+	{
+		"id": "tsspec-comment-2",
+		"provenance": "org-mode-ast@0.13.6 src/parser/handlers/comment.spec.ts: Should parse comment started with spaces",
+		"text": "    # I'am comment!"
+	},
+	{
+		"id": "tsspec-comment-3",
+		"provenance": "org-mode-ast@0.13.6 src/parser/handlers/comment.spec.ts: Should not parse comment without any spaces",
+		"text": "#I am not a comment!"
+	},
+	{
+		"id": "tsspec-comment-4",
+		"provenance": "org-mode-ast@0.13.6 src/parser/handlers/comment.spec.ts: Should not parse comment with single # symbol",
+		"text": "#"
+	},
+	{
+		"id": "tsspec-comment-5",
+		"provenance": "org-mode-ast@0.13.6 src/parser/handlers/comment.spec.ts: Should not parse comment at the center of the line",
+		"text": "I am not a # comment!"
+	},
+	{
+		"id": "tsspec-comment-6",
+		"provenance": "org-mode-ast@0.13.6 src/parser/handlers/comment.spec.ts: Should not parse comment when # placed at the end",
+		"text": "I am not a comment!#"
+	},
+	{
+		"id": "tsspec-comment-7",
+		"provenance": "org-mode-ast@0.13.6 src/parser/handlers/comment.spec.ts: Should parse entire string with nested potential nodes as comment",
+		"text": "# [[https://www.google.com][Google]]"
+	},
+	{
+		"id": "tsspec-comment-8",
+		"provenance": "org-mode-ast@0.13.6 src/parser/handlers/comment.spec.ts: Should parse nodes outside of comments",
+		"text": "# I am a comment!\n*Bold text*"
+	},
+	{
+		"id": "tsspec-latex-1",
+		"provenance": "org-mode-ast@0.13.6 src/parser/handlers/latex.spec.ts: Should parse latex fragment",
+		"text": "This is a $\\alpha$ inline latex block"
+	},
+	{
+		"id": "tsspec-latex-2",
+		"provenance": "org-mode-ast@0.13.6 src/parser/handlers/latex.spec.ts: Shoul parse latex fragment with dual $$",
+		"text": "This is also a latex text: $$1+1=2$$"
+	},
+	{
+		"id": "tsspec-bold-1",
+		"provenance": "org-mode-ast@0.13.6 src/parser/handlers/bold.spec.ts: Should not parse text as bold with single asterisk",
+		"text": "Hello *world"
+	},
+	{
+		"id": "tsspec-bold-2",
+		"provenance": "org-mode-ast@0.13.6 src/parser/handlers/bold.spec.ts: Should not parse bold text started from single asterisk",
+		"text": "*Not a bold text"
+	},
+	{
+		"id": "tsspec-bold-3",
+		"provenance": "org-mode-ast@0.13.6 src/parser/handlers/bold.spec.ts: Should not parse text as bold with asterisk at the end",
+		"text": "Hello world*"
+	},
+	{
+		"id": "tsspec-bold-4",
+		"provenance": "org-mode-ast@0.13.6 src/parser/handlers/bold.spec.ts: Should not parse text as bold with another bracket symbols",
+		"text": "Hello *+[world"
+	},
+	{
+		"id": "tsspec-bold-5",
+		"provenance": "org-mode-ast@0.13.6 src/parser/handlers/bold.spec.ts: should parse bold text",
+		"text": "*Hello world*"
+	},
+	{
+		"id": "tsspec-bold-6",
+		"provenance": "org-mode-ast@0.13.6 src/parser/handlers/bold.spec.ts: Should parse bold text with intersection of other pair tokens",
+		"text": "*Hello +world*"
+	},
+	{
+		"id": "tsspec-bold-7",
+		"provenance": "org-mode-ast@0.13.6 src/parser/handlers/bold.spec.ts: Should parse bold text from headline",
+		"text": "* Hello *world*"
+	},
+	{
+		"id": "tsspec-bold-8",
+		"provenance": "org-mode-ast@0.13.6 src/parser/handlers/bold.spec.ts: Should parse bold text inside nested headline",
+		"text": "* Hello world\n** Hello *world*"
+	},
+	{
+		"id": "tsspec-bold-9",
+		"provenance": "org-mode-ast@0.13.6 src/parser/handlers/bold.spec.ts: Should not parse bold with that started from brackets symbols",
+		"text": "* Hello +[*world*"
+	},
+	{
+		"id": "tsspec-bold-10",
+		"provenance": "org-mode-ast@0.13.6 src/parser/handlers/bold.spec.ts: Should parse bold text which started from the beginning of the document",
+		"text": "*Hello*"
+	},
+	{
+		"id": "tsspec-bold-11",
+		"provenance": "org-mode-ast@0.13.6 src/parser/handlers/bold.spec.ts: Should parse bold text after new line",
+		"text": "\n*Hello*"
+	},
+	{
+		"id": "tsspec-inline-code-1",
+		"provenance": "org-mode-ast@0.13.6 src/parser/handlers/inline-code.spec.ts: Should parse inline code",
+		"text": "~console.log(123)~"
+	},
+	{
+		"id": "tsspec-inline-code-2",
+		"provenance": "org-mode-ast@0.13.6 src/parser/handlers/inline-code.spec.ts: Should not parse incline code that started from tilde operator",
+		"text": "~console.log(123)"
+	},
+	{
+		"id": "tsspec-inline-code-3",
+		"provenance": "org-mode-ast@0.13.6 src/parser/handlers/inline-code.spec.ts: Should not parse incline code that contain tilde operator at the middle",
+		"text": "a ~ 12"
+	},
+	{
+		"id": "tsspec-inline-code-4",
+		"provenance": "org-mode-ast@0.13.6 src/parser/handlers/inline-code.spec.ts: Should not parse incline code that contain tilde operator at the end",
+		"text": "a ~"
+	},
+	{
+		"id": "tsspec-inline-code-5",
+		"provenance": "org-mode-ast@0.13.6 src/parser/handlers/inline-code.spec.ts: Should not parse nested formatters inside inline code",
+		"text": "~*console.log(123)*~"
+	},
+	{
+		"id": "tsspec-inline-code-6",
+		"provenance": "org-mode-ast@0.13.6 src/parser/handlers/inline-code.spec.ts: Should interpret tilde operator as inline code inside nesting formatters",
+		"text": "*~not inline code~*"
+	},
+	{
+		"id": "tsspec-inline-code-7",
+		"provenance": "org-mode-ast@0.13.6 src/parser/handlers/inline-code.spec.ts: Should parse inline code inside headline",
+		"text": "* ~console.log(123)~"
+	},
+	{
+		"id": "tsspec-inline-code-8",
+		"provenance": "org-mode-ast@0.13.6 src/parser/handlers/inline-code.spec.ts: Should parse complex document from real world 2",
+		"text": "1: ~{ hey }~"
+	},
+	{
+		"id": "tsspec-inline-code-9",
+		"provenance": "org-mode-ast@0.13.6 src/parser/handlers/inline-code.spec.ts: Should parse complex document from real world 2",
+		"text": "The text beloc is inline code\n=-hey="
+	},
+	{
+		"id": "tsspec-tokenizer-1",
+		"provenance": "org-mode-ast@0.13.6 src/tokenizer/tokenizer.spec.ts: Should tokenize list values with dash",
+		"text": "- [ ] List item\n- [ ] List item 2\n- [ ] List item 3"
+	},
+	{
+		"id": "tsspec-tokenizer-2",
+		"provenance": "org-mode-ast@0.13.6 src/tokenizer/tokenizer.spec.ts: Should tokenize the dash as text when the dash is not at the start position",
+		"text": "Some text - with dash"
+	},
+	{
+		"id": "tsspec-tokenizer-3",
+		"provenance": "org-mode-ast@0.13.6 src/tokenizer/tokenizer.spec.ts: Should tokenize list values with plus",
+		"text": "+ [ ] List item\n+ [ ] List item 2\n+ [ ] List item 3"
+	},
+	{
+		"id": "tsspec-tokenizer-4",
+		"provenance": "org-mode-ast@0.13.6 src/tokenizer/tokenizer.spec.ts: Should tokenize properties keywords",
+		"text": ":PROPERTIES:\n:ID:      123\n:END:"
+	},
+	{
+		"id": "tsspec-tokenizer-5",
+		"provenance": "org-mode-ast@0.13.6 src/tokenizer/tokenizer.spec.ts: Should parse bold text from start of line correctly",
+		"text": "*bold text*"
+	},
+	{
+		"id": "tsspec-tokenizer-6",
+		"provenance": "org-mode-ast@0.13.6 src/tokenizer/tokenizer.spec.ts: Should not parse bold operators when no delimited between *",
+		"text": "*Note bold*text"
+	},
+	{
+		"id": "tsspec-tokenizer-7",
+		"provenance": "org-mode-ast@0.13.6 src/tokenizer/tokenizer.spec.ts: Should parse plus as bracket when it doesnt start as list",
+		"text": "+bold text+"
+	},
+	{
+		"id": "tsspec-tokenizer-8",
+		"provenance": "org-mode-ast@0.13.6 src/tokenizer/tokenizer.spec.ts: Should tokenize nested italic text",
+		"text": "This is */italic with bold/* text"
+	},
+	{
+		"id": "tsspec-tokenizer-9",
+		"provenance": "org-mode-ast@0.13.6 src/tokenizer/tokenizer.spec.ts: Should tokenize list content as well",
+		"text": "- List element\n- Second list element\n  Oh! i'am an nested section content"
+	},
+	{
+		"id": "tsspec-tokenizer-10",
+		"provenance": "org-mode-ast@0.13.6 src/tokenizer/tokenizer.spec.ts: Should tokenize nested lists",
+		"text": "- List item 1 1\n  - List item 2 1\n  - List item 2 2\n- List item 1 2"
+	},
+	{
+		"id": "tsspec-tokenizer-11",
+		"provenance": "org-mode-ast@0.13.6 src/tokenizer/tokenizer.spec.ts: Should parse tokens with indents",
+		"text": "- List item 1\n  - Nested list item 1\n  - Nested list item 2\n- List item 2\n\n  Text with indent"
+	},
+	{
+		"id": "tsspec-tokenizer-12",
+		"provenance": "org-mode-ast@0.13.6 src/tokenizer/tokenizer.spec.ts: Should parse tokens from numeric list",
+		"text": "1. List item 1\n2. List item 2"
+	},
+	{
+		"id": "tsspec-tokenizer-13",
+		"provenance": "org-mode-ast@0.13.6 src/tokenizer/tokenizer.spec.ts: Should parse tokens from numeric list with curvy bracket",
+		"text": "1) List item 1\n2) List item 2\n3) List item 3"
+	},
+	{
+		"id": "tsspec-tokenizer-14",
+		"provenance": "org-mode-ast@0.13.6 src/tokenizer/tokenizer.spec.ts: Should parse tokens from nested numeric list with curvy bracket",
+		"text": "1) List item 1\n  1) Nested List item 2\n2) List item 3"
+	},
+	{
+		"id": "tsspec-tokenizer-15",
+		"provenance": "org-mode-ast@0.13.6 src/tokenizer/tokenizer.spec.ts: Should parse tokens for src block",
+		"text": "#+BEGIN_SRC js\nconst a = 1;\n#+END_SRC"
+	},
+	{
+		"id": "tsspec-tokenizer-16",
+		"provenance": "org-mode-ast@0.13.6 src/tokenizer/tokenizer.spec.ts: Should tokenize src block with properties",
+		"text": "#+BEGIN_SRC js :tangle test.js :exports no :noweb yes\nconst a = 1;\nconsole.log(a);\n#+END_SRC"
+	},
+	{
+		"id": "tsspec-tokenizer-17",
+		"provenance": "org-mode-ast@0.13.6 src/tokenizer/tokenizer.spec.ts: Should tokenize comment block",
+		"text": "# comment"
+	},
+	{
+		"id": "tsspec-tokenizer-18",
+		"provenance": "org-mode-ast@0.13.6 src/tokenizer/tokenizer.spec.ts: Should not parse comment without space",
+		"text": "#Comment without first space"
+	},
+	{
+		"id": "tsspec-tokenizer-19",
+		"provenance": "org-mode-ast@0.13.6 src/tokenizer/tokenizer.spec.ts: Should not tokenize comment token from middle of text",
+		"text": "This is not a # comment"
+	},
+	{
+		"id": "tsspec-tokenizer-20",
+		"provenance": "org-mode-ast@0.13.6 src/tokenizer/tokenizer.spec.ts: Should tokenize cative timestamp at the middle of text",
+		"text": "This is <2023-01-09 Mon> active date!"
+	},
+	{
+		"id": "tsspec-tokenizer-21",
+		"provenance": "org-mode-ast@0.13.6 src/tokenizer/tokenizer.spec.ts: Should tokenize incative timestamp at the middle of text",
+		"text": "* Need to buy new mechanical keyboard [2023-01-09 Mon]!"
+	},
+	{
+		"id": "tsspec-tokenizer-22",
+		"provenance": "org-mode-ast@0.13.6 src/tokenizer/tokenizer.spec.ts: Should tokenize active date range",
+		"text": "<2023-01-09 Mon>--<2023-01-10 Tue>"
+	},
+	{
+		"id": "tsspec-tokenizer-23",
+		"provenance": "org-mode-ast@0.13.6 src/tokenizer/tokenizer.spec.ts: Should tokenize date with offset",
+		"text": "<2023-01-09 Mon +1h>"
+	},
+	{
+		"id": "tsspec-tokenizer-24",
+		"provenance": "org-mode-ast@0.13.6 src/tokenizer/tokenizer.spec.ts: Should tokenize inactive date with time",
+		"text": "[2023-01-09 Mon 10:00]"
+	},
+	{
+		"id": "tsspec-tokenizer-25",
+		"provenance": "org-mode-ast@0.13.6 src/tokenizer/tokenizer.spec.ts: Should tokenize text with opened bracket",
+		"text": "This is a reminder for meeting on <2023-01-09 Mon 14:00. Don't forget to attend."
+	},
+	{
+		"id": "tsspec-tokenizer-26",
+		"provenance": "org-mode-ast@0.13.6 src/tokenizer/tokenizer.spec.ts: Should tokenize simple org link",
+		"text": "[[http://google.com][LINK NAME!]]"
+	},
+	{
+		"id": "tsspec-tokenizer-27",
+		"provenance": "org-mode-ast@0.13.6 src/tokenizer/tokenizer.spec.ts: Should tokenize link with nested path",
+		"text": "[[https://bzg.fr/en/learn-emacs-lisp-in-15-minutes/][Emacs lisp за 15 минут]]"
+	},
+	{
+		"id": "tsspec-tokenizer-28",
+		"provenance": "org-mode-ast@0.13.6 src/tokenizer/tokenizer.spec.ts: Should tokenize html block",
+		"text": "#+BEGIN_HTML\n<div>\n  <p>Some text</p>\n</div>\n#+END_HTML"
+	},
+	{
+		"id": "tsspec-tokenizer-29",
+		"provenance": "org-mode-ast@0.13.6 src/tokenizer/tokenizer.spec.ts: Should tokenize inline code",
+		"text": "This is a code block: ~code~"
+	},
+	{
+		"id": "tsspec-tokenizer-30",
+		"provenance": "org-mode-ast@0.13.6 src/tokenizer/tokenizer.spec.ts: Should tokenize property keyword",
+		"text": "#+PROPERTY: NAME VALUE",
+		"expectRust": {
+			"root.properties": {
+				"NAME": "VALUE"
+			}
+		}
+	},
+	{
+		"id": "property-keyword-headline-owner",
+		"provenance": "synthetic coverage case",
+		"text": "#+PROPERTY: file 1\n* h\n#+PROPERTY: a b\n- item\n  #+PROPERTY: a  c d \n",
+		"expectRust": {
+			"root.properties": {
+				"file": "1"
+			},
+			"root.children[2].properties": {
+				"a": "c d"
+			},
+			"root.children[2].section.children[2].children[0].properties": null,
+			"root.meta.property": "a  c d"
+		}
+	},
+	{
+		"id": "tsspec-tokenizer-31",
+		"provenance": "org-mode-ast@0.13.6 src/tokenizer/tokenizer.spec.ts: Should tokenize keyword",
+		"text": "#+KEYWORD: VALUE"
+	},
+	{
+		"id": "tsspec-tokenizer-32",
+		"provenance": "org-mode-ast@0.13.6 src/tokenizer/tokenizer.spec.ts: Should tokenize keyword started with indentation",
+		"text": "* Heading\n     #+KEYWORD: VALUE"
+	},
+	{
+		"id": "tsspec-tokenizer-33",
+		"provenance": "org-mode-ast@0.13.6 src/tokenizer/tokenizer.spec.ts: Should tokenize inline latex block",
+		"text": "This is a latex block: $\\alpha$"
+	},
+	{
+		"id": "tsspec-tokenizer-34",
+		"provenance": "org-mode-ast@0.13.6 src/tokenizer/tokenizer.spec.ts: Should parse horizontal rule",
+		"text": "------"
+	},
+	{
+		"id": "tsspec-tokenizer-35",
+		"provenance": "org-mode-ast@0.13.6 src/tokenizer/tokenizer.spec.ts: Should not parse text as horizontal rule",
+		"text": "Some text ------"
+	},
+	{
+		"id": "tsspec-tokenizer-36",
+		"provenance": "org-mode-ast@0.13.6 src/tokenizer/tokenizer.spec.ts: Should not tokenize text as horizontal rule when text is exist after rule",
+		"text": "------ Some text"
+	},
+	{
+		"id": "tsspec-tokenizer-37",
+		"provenance": "org-mode-ast@0.13.6 src/tokenizer/tokenizer.spec.ts: Should not tokenize latex environment keyword when previous line is not EOL",
+		"text": "Some text that broken latex environment \\begin{align*}\n2x - 5y &= 8 \\\\\n3x + 9y &= -12\nBROKE\\end{align*}"
+	},
+	{
+		"id": "tsspec-tokenizer-38",
+		"provenance": "org-mode-ast@0.13.6 src/tokenizer/tokenizer.spec.ts: Should parse colon with space as operator",
+		"text": ": "
+	},
+	{
+		"id": "tsspec-tokenizer-39",
+		"provenance": "org-mode-ast@0.13.6 src/tokenizer/tokenizer.spec.ts: Should tokenize fixed with values",
+		"text": ": Fixed value"
+	},
+	{
+		"id": "tsspec-tokenizer-40",
+		"provenance": "org-mode-ast@0.13.6 src/tokenizer/tokenizer.spec.ts: Should tokenize multiple fixed width values",
+		"text": ": Fixed value\n: Fixed value"
+	},
+	{
+		"id": "tsspec-tokenizer-41",
+		"provenance": "org-mode-ast@0.13.6 src/tokenizer/tokenizer.spec.ts: Should tokenize fixed width started from spaces",
+		"text": ": Fixed width line 1\n        *Bold text*\n        : Fixed width line 2"
+	},
+	{
+		"id": "tsspec-tokenizer-42",
+		"provenance": "org-mode-ast@0.13.6 src/tokenizer/tokenizer.spec.ts: Should note tokenize colon operator inside center of text",
+		"text": "Some text: Hello world"
+	},
+	{
+		"id": "tsspec-tokenizer-43",
+		"provenance": "org-mode-ast@0.13.6 src/tokenizer/tokenizer.spec.ts: Should not tokenize fixed width operator when previous value is not space or eol",
+		"text": "Some text : Hello world"
+	},
+	{
+		"id": "tsspec-tokenizer-44",
+		"provenance": "org-mode-ast@0.13.6 src/tokenizer/tokenizer.spec.ts: Should tokenize file tags",
+		"text": "#+FILETAGS: :tag1:tag2:tag3:"
+	},
+	{
+		"id": "tsspec-tokenizer-45",
+		"provenance": "org-mode-ast@0.13.6 src/tokenizer/tokenizer.spec.ts: Should tokenize list tag as operator",
+		"text": "- I'am a tag :: I'am a value"
+	},
+	{
+		"id": "tsspec-tokenizer-46",
+		"provenance": "org-mode-ast@0.13.6 src/tokenizer/tokenizer.spec.ts: Should not tokenize list tag when no space after operator",
+		"text": "- I'am a tag ::I'am a value"
+	},
+	{
+		"id": "list-tag-greedy",
+		"provenance": "synthetic coverage case",
+		"text": "- x :: y :: z\n"
+	},
+	{
+		"id": "list-tag-line-end",
+		"provenance": "synthetic coverage case",
+		"text": "- a ::\r\n- b :: c\n"
+	},
+	{
+		"id": "list-tag-no-whitespace-before",
+		"provenance": "synthetic coverage case",
+		"text": "- :: v\n"
+	},
+	{
+		"id": "list-tag-ordered",
+		"provenance": "synthetic coverage case",
+		"text": "1. a :: b\n"
+	},
+	{
+		"id": "list-tag-not-in-body",
+		"provenance": "synthetic coverage case",
+		"text": "- a\n  b :: c\n- [ ] d :: e\n"
+	},
+	{
+		"id": "list-tag-mixed-bullets",
+		"provenance": "synthetic coverage case",
+		"text": "- a\n1. b :: c\n\n1. d\n- e :: f\n"
+	},
+	{
+		"id": "list-tag-blank-name",
+		"provenance": "synthetic coverage case",
+		"text": "-   :: v\n- [ ]  :: w\n"
+	},
+	{
+		"id": "list-item-continues-after-blank-line",
+		"provenance": "synthetic coverage case",
+		"text": "- a\n\n  b\n\n\n  c\n"
+	},
+	{
+		"id": "list-blank-line-closes-nested-list",
+		"provenance": "synthetic coverage case",
+		"text": "- a\n  - n\n\n  b\n- d\n  - m\n\n    e\n"
+	},
+	{
+		"id": "list-blank-line-with-spaces-and-tabs",
+		"provenance": "synthetic coverage case",
+		"text": "- a\n  - n\n \n  b\n\n  - c\n\n\td\n"
+	},
+	{
+		"id": "list-dedent-continues-outer-item",
+		"provenance": "synthetic coverage case",
+		"text": "- a\n  - n\n  - m\n  b\n- c\n    - d\n   e\n"
+	},
+	{
+		"id": "list-dedent-to-bullet-column-ends-list",
+		"provenance": "synthetic coverage case",
+		"text": "  - a\n  b\n"
+	},
+	{
+		"id": "list-block-body-at-column-zero",
+		"provenance": "synthetic coverage case",
+		"text": "- a\n  #+begin_src js\nx\n  #+end_src\n- b\n"
+	},
+	{
+		"id": "tsspec-tokenizer-47",
+		"provenance": "org-mode-ast@0.13.6 src/tokenizer/tokenizer.spec.ts: Should tokenize table",
+		"text": "| A | B | C |\n|---+---+---|\n| 1 | 2 | 3 |"
+	},
+	{
+		"id": "tsspec-tokenizer-48",
+		"provenance": "org-mode-ast@0.13.6 src/tokenizer/tokenizer.spec.ts: Should tokenize raw link",
+		"text": "it's a link https://www.google.com"
+	},
+	{
+		"id": "tsspec-tokenizer-49",
+		"provenance": "org-mode-ast@0.13.6 src/tokenizer/tokenizer.spec.ts: Should stop tokenize raw link when faced with new line",
+		"text": "https://google.com/qwe/qwe/\n\ntext"
+	},
+	{
+		"id": "tsspec-tokenizer-50",
+		"provenance": "org-mode-ast@0.13.6 src/tokenizer/tokenizer.spec.ts: Should tokenize raw link",
+		"text": "it's a link https://www.google.com/some-link?hello=123"
+	},
+	{
+		"id": "tsspec-tokenizer-51",
+		"provenance": "org-mode-ast@0.13.6 src/tokenizer/tokenizer.spec.ts: Should tokenize complex raw link",
+		"text": "https://vc.ru/u/1213284-relocatus/451414-kak-poluchit-vnzh-gruzii-rossiyaninu-v-2022-godu#:~:text=%D0%96%D0%B5%D0%BB%D0%B0%D1%8E%D1%89%D0%B8%D0%BC%20%D0%BF%D0%BE%D0%BB%D1%83%D1%87%D0%B8%D1%82%D1%8C%20%D1%8D%D1%82%D0%BE%D1%82%20%D0%B2%D0%B8%D0%B4%20%D0%92%D0%9D%D0%96,%D0%B4%D0%BE%D0%BB%D0%B6%D0%BD%D0%B0%20%D0%BF%D0%BE%D0%B4%D1%82%D0%B2%D0%B5%D1%80%D0%B6%D0%B4%D0%B0%D1%82%D1%8C%D1%81%D1%8F%20%D0%BE%D1%86%D0%B5%D0%BD%D0%BA%D0%BE%D0%B9%20%D0%BD%D0%B5%D0%B7%D0%B0%D0%B2%D0%B8%D1%81%D0%B8%D0%BC%D0%BE%D0%B3%D0%BE%20%D1%8D%D0%BA%D1%81%D0%BF%D0%B5%D1%80%D1%82%D0%B0."
+	},
+	{
+		"id": "tsspec-tokenizer-52",
+		"provenance": "org-mode-ast@0.13.6 src/tokenizer/tokenizer.spec.ts: Should tokenize table cell with nested dash",
+		"text": "| -      | 2  |"
+	},
+	{
+		"id": "tsspec-tokenizer-53",
+		"provenance": "org-mode-ast@0.13.6 src/tokenizer/tokenizer.spec.ts: Should tokenize table cell with dash after word",
+		"text": "| qwa-      | 2  |"
+	},
+	{
+		"id": "tsspec-tokenizer-54",
+		"provenance": "org-mode-ast@0.13.6 src/tokenizer/tokenizer.spec.ts: Should tokenize title",
+		"text": "#+TITLE: hello"
+	},
+	{
+		"id": "tsspec-tokenizer-55",
+		"provenance": "org-mode-ast@0.13.6 src/tokenizer/tokenizer.spec.ts: Should tokenize title with nobreak space.. ->  ",
+		"text": "#+TITLE: hello"
+	},
+	{
+		"id": "tsspec-tokenizer-56",
+		"provenance": "org-mode-ast@0.13.6 src/tokenizer/tokenizer.spec.ts: Should tokenize table delimiter",
+		"text": "| 1 | 2 |\n|---+---|\n"
+	},
+	{
+		"id": "tsspec-tokenizer-57",
+		"provenance": "org-mode-ast@0.13.6 src/tokenizer/tokenizer.spec.ts: Should parse table with special symbols",
+		"text": "| 1 | + | \n| 2 | + |"
+	},
+	{
+		"id": "tsspec-tokenizer-58",
+		"provenance": "org-mode-ast@0.13.6 src/tokenizer/tokenizer.spec.ts: Should parse headline with progress",
+		"text": "* progress [0/0]"
+	},
+	{
+		"id": "tsspec-tokenizer-59",
+		"provenance": "org-mode-ast@0.13.6 src/tokenizer/tokenizer.spec.ts: Shoult not tokenize bold operator when space before closed markup",
+		"text": "*Not bold *"
+	},
+	{
+		"id": "tsspec-tokenizer-60",
+		"provenance": "org-mode-ast@0.13.6 src/tokenizer/tokenizer.spec.ts: Should tokenize entity",
+		"text": "\\approx{}"
+	},
+	{
+		"id": "tsspec-tokenizer-61",
+		"provenance": "org-mode-ast@0.13.6 src/tokenizer/tokenizer.spec.ts: Should tokenize properties drawer with space at the end",
+		"text": ":PROPERTIES:\n:ID:    123\n:END: "
+	},
+	{
+		"id": "tsspec-tokenizer-62",
+		"provenance": "org-mode-ast@0.13.6 src/tokenizer/tokenizer.spec.ts: Should tokenize properties drawer with space at the end",
+		"text": "\\(e^{i \\pi}\\)"
+	},
+	{
+		"id": "tsspec-tokenizer-63",
+		"provenance": "org-mode-ast@0.13.6 src/tokenizer/tokenizer.spec.ts: should tokenize DEADLINE planning keyword at line start",
+		"text": "* Task\nDEADLINE: <2026-05-10 Mon>"
+	},
+	{
+		"id": "tsspec-tokenizer-64",
+		"provenance": "org-mode-ast@0.13.6 src/tokenizer/tokenizer.spec.ts: should tokenize SCHEDULED planning keyword at line start",
+		"text": "* Task\nSCHEDULED: <2026-05-01 Fri>"
+	},
+	{
+		"id": "tsspec-tokenizer-65",
+		"provenance": "org-mode-ast@0.13.6 src/tokenizer/tokenizer.spec.ts: should tokenize CLOSED planning keyword at line start",
+		"text": "* Task\nCLOSED: [2026-04-30 Wed]"
+	},
+	{
+		"id": "tsspec-tokenizer-66",
+		"provenance": "org-mode-ast@0.13.6 src/tokenizer/tokenizer.spec.ts: should tokenize multiple planning keywords on one line",
+		"text": "* Task\nDEADLINE: <2026-05-10 Mon> SCHEDULED: <2026-05-01 Fri>"
+	},
+	{
+		"id": "tsspec-tokenizer-67",
+		"provenance": "org-mode-ast@0.13.6 src/tokenizer/tokenizer.spec.ts: should tokenize all three planning keywords on one line",
+		"text": "* Task\nDEADLINE: <2026-05-10 Mon> SCHEDULED: <2026-05-01 Fri> CLOSED: [2026-04-30 Wed]"
+	},
+	{
+		"id": "tsspec-tokenizer-68",
+		"provenance": "org-mode-ast@0.13.6 src/tokenizer/tokenizer.spec.ts: should NOT tokenize DEADLINE as planning keyword in middle of body text",
+		"text": "* Task\nSome text DEADLINE: missed"
+	},
+	{
+		"id": "tsspec-tokenizer-69",
+		"provenance": "org-mode-ast@0.13.6 src/tokenizer/tokenizer.spec.ts: should reset planning keyword recognition after newline",
+		"text": "* Task\nDEADLINE: <2026-05-10 Mon>\nSCHEDULED: <2026-05-01 Fri>"
+	},
+	{
+		"id": "tsspec-verbatim-1",
+		"provenance": "org-mode-ast@0.13.6 src/parser/handlers/verbatim.spec.ts: Should parse verbatim",
+		"text": "=Some sentence="
+	},
+	{
+		"id": "tsspec-verbatim-2",
+		"provenance": "org-mode-ast@0.13.6 src/parser/handlers/verbatim.spec.ts: Should not parse verbatim that started from equal operator",
+		"text": "=console.log(123)"
+	},
+	{
+		"id": "tsspec-verbatim-3",
+		"provenance": "org-mode-ast@0.13.6 src/parser/handlers/verbatim.spec.ts: Should not parse verbatim that contain equal operator at the middle",
+		"text": "a = 12"
+	},
+	{
+		"id": "tsspec-verbatim-4",
+		"provenance": "org-mode-ast@0.13.6 src/parser/handlers/verbatim.spec.ts: Should not parse verbatim that contain equal operator at the end",
+		"text": "a ="
+	},
+	{
+		"id": "tsspec-verbatim-5",
+		"provenance": "org-mode-ast@0.13.6 src/parser/handlers/verbatim.spec.ts: Should not parse nested formatters inside verbatim",
+		"text": "=*console.log(123)*="
+	},
+	{
+		"id": "tsspec-verbatim-6",
+		"provenance": "org-mode-ast@0.13.6 src/parser/handlers/verbatim.spec.ts: Should interpret equal operator as verbatim inside nesting formatters",
+		"text": "*=not verbatim=*"
+	},
+	{
+		"id": "tsspec-verbatim-7",
+		"provenance": "org-mode-ast@0.13.6 src/parser/handlers/verbatim.spec.ts: Should parse verbatim inside headline",
+		"text": "* =console.log(123)="
+	},
+	{
+		"id": "tsspec-verbatim-8",
+		"provenance": "org-mode-ast@0.13.6 src/parser/handlers/verbatim.spec.ts: Should not parse verbatim when no space or end/start of line around =",
+		"text": "* =console.log(123)=1"
+	},
+	{
+		"id": "tsspec-find-next-node-1",
+		"provenance": "org-mode-ast@0.13.6 src/tree-walker/find-next-node.spec.ts: Should italic node form root",
+		"text": "* Heading\n** Second headline\nsome text and /*italic with bold*/\n"
+	},
+	{
+		"id": "tsspec-find-next-node-2",
+		"provenance": "org-mode-ast@0.13.6 src/tree-walker/find-next-node.spec.ts: Should not find unexisting node",
+		"text": "#+TITLE: hello\n*bold*\n/italic/\n\n| Header 1 | Header 2 | Header 3 |\n| val 1    |  val 2   |   val3   |"
+	},
+	{
+		"id": "tsspec-keyword-1",
+		"provenance": "org-mode-ast@0.13.6 src/parser/handlers/keyword.spec.ts: Should parse simple keyword",
+		"text": "#+KEYWORD: value"
+	},
+	{
+		"id": "tsspec-keyword-2",
+		"provenance": "org-mode-ast@0.13.6 src/parser/handlers/keyword.spec.ts: Should parse keyword without value",
+		"text": "#+KEYWORD:"
+	},
+	{
+		"id": "tsspec-keyword-3",
+		"provenance": "org-mode-ast@0.13.6 src/parser/handlers/keyword.spec.ts: Should parse keyword with value that contains spaces",
+		"text": "#+KEYWORD: value with spaces"
+	},
+	{
+		"id": "tsspec-keyword-4",
+		"provenance": "org-mode-ast@0.13.6 src/parser/handlers/keyword.spec.ts: Should parse keyword between other nodes",
+		"text": "* Hello! Amma headline\n    #+KEYWORD: some value\nAnd amma text after keyword"
+	},
+	{
+		"id": "tsspec-keyword-5",
+		"provenance": "org-mode-ast@0.13.6 src/parser/handlers/keyword.spec.ts: Tags list parging should not have conflict with src block",
+		"text": "#+BEGIN_SRC js :tangle no :exports none\n    console.log('Hello world!');\n    #+END_SRC"
+	},
+	{
+		"id": "tsspec-keyword-6",
+		"provenance": "org-mode-ast@0.13.6 src/parser/handlers/keyword.spec.ts: Should not have conflict with elisp code which contains colon operator",
+		"text": "#+BEGIN_SRC emacs-lisp\n    (message \"Name %s, middle name %s\" (plist-get args :name) (plist-get args :middle-name))\n    #+END_SRC"
+	},
+	{
+		"id": "tsspec-keyword-7",
+		"provenance": "org-mode-ast@0.13.6 src/parser/handlers/keyword.spec.ts: Should not break src block with colons",
+		"text": "#+BEGIN_SRC emacs-lisp\n    (setq test (map-delete test :hi))\n    #+END_SRC"
+	},
+	{
+		"id": "tsspec-headline-1",
+		"provenance": "org-mode-ast@0.13.6 src/parser/handlers/headline.spec.ts: should parse first level headline",
+		"text": "* Hello world"
+	},
+	{
+		"id": "tsspec-headline-2",
+		"provenance": "org-mode-ast@0.13.6 src/parser/handlers/headline.spec.ts: Should parse headline with long start space",
+		"text": "*        Hello world"
+	},
+	{
+		"id": "tsspec-headline-3",
+		"provenance": "org-mode-ast@0.13.6 src/parser/handlers/headline.spec.ts: Should not parse text with start space and asterisk as headline",
+		"text": " * Hello world"
+	},
+	{
+		"id": "tsspec-headline-4",
+		"provenance": "org-mode-ast@0.13.6 src/parser/handlers/headline.spec.ts: Should parse nested section for headline",
+		"text": "* Title\nsome text"
+	},
+	{
+		"id": "tsspec-headline-5",
+		"provenance": "org-mode-ast@0.13.6 src/parser/handlers/headline.spec.ts: Should parse nested headlines",
+		"text": "* Hello world\n** Hello world 2\n*** Headline level 3"
+	},
+	{
+		"id": "tsspec-headline-6",
+		"provenance": "org-mode-ast@0.13.6 src/parser/handlers/headline.spec.ts: Should parse headline with nested list progress",
+		"text": "* TODO Hello world [0/0]\n    - [ ] item 1\n    - [x] item 2\n    - [ ] item 3"
+	},
+	{
+		"id": "tsspec-headline-7",
+		"provenance": "org-mode-ast@0.13.6 src/parser/handlers/headline.spec.ts: Should parse headline with priority",
+		"text": "* [#A] Hello world"
+	},
+	{
+		"id": "tsspec-headline-8",
+		"provenance": "org-mode-ast@0.13.6 src/parser/handlers/headline.spec.ts: Should parse headline with numberic priority",
+		"text": "* [#2] Hello world"
+	},
+	{
+		"id": "tsspec-headline-9",
+		"provenance": "org-mode-ast@0.13.6 src/parser/handlers/headline.spec.ts: Should not parse priority when it not inside headline",
+		"text": "[#2] Hello world\nAnother text"
+	},
+	{
+		"id": "tsspec-headline-10",
+		"provenance": "org-mode-ast@0.13.6 src/parser/handlers/headline.spec.ts: Should parse headline with single tag",
+		"text": "* headline with :tag:"
+	},
+	{
+		"id": "tsspec-headline-11",
+		"provenance": "org-mode-ast@0.13.6 src/parser/handlers/headline.spec.ts: Should parse multiple headline tags",
+		"text": "* Headline\n** headline 2 :tag1:tag2:amma_tag?:"
+	},
+	{
+		"id": "tsspec-headline-12",
+		"provenance": "org-mode-ast@0.13.6 src/parser/handlers/headline.spec.ts: Should not parse tags without ending colon",
+		"text": "* Headline :not_tag:not_tag2"
+	},
+	{
+		"id": "tsspec-headline-13",
+		"provenance": "org-mode-ast@0.13.6 src/parser/handlers/headline.spec.ts: Should not parse tag list when it does not start from colon",
+		"text": "* Headline not_tag:not_tag2:"
+	},
+	{
+		"id": "tsspec-headline-14",
+		"provenance": "org-mode-ast@0.13.6 src/parser/handlers/headline.spec.ts: Should not parse tag form headline which contents spaces",
+		"text": "* Headline :not_tag: not_tag2:"
+	},
+	{
+		"id": "tsspec-headline-15",
+		"provenance": "org-mode-ast@0.13.6 src/parser/handlers/headline.spec.ts: Should parse priority after todo keyword",
+		"text": "* TODO [#A] Task"
+	},
+	{
+		"id": "tsspec-inline-html-1",
+		"provenance": "org-mode-ast@0.13.6 src/parser/handlers/inline-html.spec.ts: Should parse inline html blocks",
+		"text": "#+html: <div class=\"test\">Test</div>\n#+html: <div class=\"test\">Test</div>"
+	},
+	{
+		"id": "tsspec-inline-html-2",
+		"provenance": "org-mode-ast@0.13.6 src/parser/handlers/inline-html.spec.ts: Should parse inline html inside nested nodes block",
+		"text": "* Hello amma headline\n    *With bold content* And some text.\n#+HTML: <div>Hello</div>\n#+HTML: <a href=\"https://google.com\" target=\"_blank\">link</a>\""
+	},
+	{
+		"id": "tsspec-inline-html-3",
+		"provenance": "org-mode-ast@0.13.6 src/parser/handlers/inline-html.spec.ts: Should parse multiple inline html blocks",
+		"text": "#+HTML: <div>Hello</div>\n    * Hello world\n    - List item\n    #+html: <div>Hello</div>"
+	},
+	{
+		"id": "tsspec-find-parent-1",
+		"provenance": "org-mode-ast@0.13.6 src/tree-walker/find-parent.spec.ts: Should walk through list and stop iter",
+		"text": "* Headline\n- List 1\n- /*List 2*/"
+	},
+	{
+		"id": "tsspec-find-parent-2",
+		"provenance": "org-mode-ast@0.13.6 src/tree-walker/find-parent.spec.ts: Should find parent node",
+		"text": "* Headline\n- List item\n- List item *2*"
+	},
+	{
+		"id": "tsspec-horizontal-rule.handler-1",
+		"provenance": "org-mode-ast@0.13.6 src/parser/handlers/horizontal-rule.handler.spec.ts: should render a horizontal rule",
+		"text": "Some text\n-----\nText after horizontal rule"
+	},
+	{
+		"id": "tsspec-horizontal-rule.handler-2",
+		"provenance": "org-mode-ast@0.13.6 src/parser/handlers/horizontal-rule.handler.spec.ts: Should not parse horizontal rule when length is too short",
+		"text": "Some text\n    ---\n    Another text"
+	},
+	{
+		"id": "tsspec-horizontal-rule.handler-3",
+		"provenance": "org-mode-ast@0.13.6 src/parser/handlers/horizontal-rule.handler.spec.ts: Should not parse horizontal rule when another text follows by rule",
+		"text": "Some text\n------- Its not a horizontal rule\n      "
+	},
+	{
+		"id": "tsspec-meta-1",
+		"provenance": "org-mode-ast@0.13.6 src/tree-walker/meta.spec.ts: Should include filetags, title, description and category",
+		"text": ":PROPERTIES:\n:ID: qweqwebebe\n:PUBLISHED: true\n:END:\n#+TITLE: some title\n#+DESCRIPTION: some description\n#+CATEGORY: some category\n#+FILETAGS: :tag1:tag2:"
+	},
+	{
+		"id": "tsspec-meta-2",
+		"provenance": "org-mode-ast@0.13.6 src/tree-walker/meta.spec.ts: Should collect all images from org doc to meta info",
+		"text": "#+TITLE: some title\n* Heading 1\n[[./image1.png]]\n** Heading 2\n[[./image2.png]]"
+	},
+	{
+		"id": "tsspec-meta-3",
+		"provenance": "org-mode-ast@0.13.6 src/tree-walker/meta.spec.ts: Should not raise an error when document has no properties",
+		"text": ":PROPERTIES:\n\n:ID: 45d833f9-9429-491c-993a-59bf462e8f41\n\n:END:\n\n\n#+TITLE:\n"
+	},
+	{
+		"id": "tsspec-meta-4",
+		"provenance": "org-mode-ast@0.13.6 src/tree-walker/meta.spec.ts: Should not create description meta info property with empty description keyword",
+		"text": "#+DESCRIPTION:"
+	},
+	{
+		"id": "tsspec-meta-5",
+		"provenance": "org-mode-ast@0.13.6 src/tree-walker/meta.spec.ts: Should parse hello world example!",
+		"text": "#+TITLE: 12312\n\n\n\n"
+	},
+	{
+		"id": "tsspec-meta-6",
+		"provenance": "org-mode-ast@0.13.6 src/tree-walker/meta.spec.ts: Should extract connected links of other notes",
+		"text": "* Some heading\n\n[[id:123123123][Note A]]\n\n** Subheading\n[[id:lalalalal][Note B]]"
+	},
+	{
+		"id": "tsspec-meta-7",
+		"provenance": "org-mode-ast@0.13.6 src/tree-walker/meta.spec.ts: Should extract connected note without name",
+		"text": "[[id:people]]"
+	},
+	{
+		"id": "tsspec-meta-8",
+		"provenance": "org-mode-ast@0.13.6 src/tree-walker/meta.spec.ts: should collect start and end positions for headings",
+		"text": "* Task\nsome content"
+	},
+	{
+		"id": "tsspec-meta-9",
+		"provenance": "org-mode-ast@0.13.6 src/tree-walker/meta.spec.ts: should collect planning with time component",
+		"text": "* TODO Task\nSCHEDULED: <2026-05-01 Fri 14:00>"
+	},
+	{
+		"id": "tsspec-meta-10",
+		"provenance": "org-mode-ast@0.13.6 src/tree-walker/meta.spec.ts: should collect catch-up repeater (.+) from planning",
+		"text": "* TODO Task\nSCHEDULED: <2026-05-01 Fri .+1w>"
+	},
+	{
+		"id": "tsspec-meta-11",
+		"provenance": "org-mode-ast@0.13.6 src/tree-walker/meta.spec.ts: should collect planning with repeater",
+		"text": "* TODO Task\nSCHEDULED: <2026-05-01 Fri +1w>"
+	},
+	{
+		"id": "tsspec-meta-12",
+		"provenance": "org-mode-ast@0.13.6 src/tree-walker/meta.spec.ts: should collect first-occurrence delay (--) from scheduled",
+		"text": "* TODO Task\nSCHEDULED: <2004-12-25 Sat --2d>"
+	},
+	{
+		"id": "tsspec-meta-13",
+		"provenance": "org-mode-ast@0.13.6 src/tree-walker/meta.spec.ts: should collect deadline with warning interval",
+		"text": "* TODO Task\nDEADLINE: <2026-05-10 Mon -3d>"
+	},
+	{
+		"id": "tsspec-meta-14",
+		"provenance": "org-mode-ast@0.13.6 src/tree-walker/meta.spec.ts: should collect open clock (no end) into heading",
+		"text": "* Task\n:LOGBOOK:\nCLOCK: [2024-01-01 Mon 10:00]\n:END:"
+	},
+	{
+		"id": "tsspec-meta-15",
+		"provenance": "org-mode-ast@0.13.6 src/tree-walker/meta.spec.ts: should collect clocks only from own section, not nested headlines",
+		"text": "* Parent\n:LOGBOOK:\nCLOCK: [2024-01-01 Mon 10:00]--[2024-01-01 Mon 11:00] =>  1:00\n:END:\n** Child\n:LOGBOOK:\nCLOCK: [2024-01-02 Tue 09:00]--[2024-01-02 Tue 10:00] =>  1:00\n:END:"
+	},
+	{
+		"id": "tsspec-meta-16",
+		"provenance": "org-mode-ast@0.13.6 src/tree-walker/meta.spec.ts: should not set planning fields when headline has no planning",
+		"text": "* Plain headline\nsome text"
+	},
+	{
+		"id": "tsspec-meta-17",
+		"provenance": "org-mode-ast@0.13.6 src/tree-walker/meta.spec.ts: should collect planning per each nested headline independently",
+		"text": "* Parent\n** Child task\nDEADLINE: <2026-05-10 Mon>\ncontent"
+	},
+	{
+		"id": "tsspec-meta-18",
+		"provenance": "org-mode-ast@0.13.6 src/tree-walker/meta.spec.ts: should not crash when adjacent same-level headlines have no body content",
+		"text": "* Heading 1\n* Heading 2"
+	},
+	{
+		"id": "tsspec-link-1",
+		"provenance": "org-mode-ast@0.13.6 src/parser/handlers/link.spec.ts: Should parse simple link",
+		"text": "[[https://google.com][Google]]"
+	},
+	{
+		"id": "tsspec-link-2",
+		"provenance": "org-mode-ast@0.13.6 src/parser/handlers/link.spec.ts: Should parse link without name",
+		"text": "[[https://google.com]]"
+	},
+	{
+		"id": "tsspec-link-3",
+		"provenance": "org-mode-ast@0.13.6 src/parser/handlers/link.spec.ts: Should parse few links",
+		"text": "[[https://google.com][Google]] [[https://google.com][Google]]"
+	},
+	{
+		"id": "tsspec-link-4",
+		"provenance": "org-mode-ast@0.13.6 src/parser/handlers/link.spec.ts: Should parse link inside nested structure in center of text",
+		"text": "Some +*text* [[https://google.com][Google]]+ some text"
+	},
+	{
+		"id": "tsspec-link-5",
+		"provenance": "org-mode-ast@0.13.6 src/parser/handlers/link.spec.ts: Should parse link between other structures",
+		"text": "Some *bold text* and +crossed text+ [[https://google.com][Google]] ~some code~"
+	},
+	{
+		"id": "tsspec-link-6",
+		"provenance": "org-mode-ast@0.13.6 src/parser/handlers/link.spec.ts: Should not parse as link",
+		"text": "[https://bzg.fr/en/learn-emacs-lisp-in-15-minutes/]"
+	},
+	{
+		"id": "tsspec-link-7",
+		"provenance": "org-mode-ast@0.13.6 src/parser/handlers/link.spec.ts: Should not parse bracketed text as link",
+		"text": "[\\w\\[:digit]]+"
+	},
+	{
+		"id": "tsspec-link-8",
+		"provenance": "org-mode-ast@0.13.6 src/parser/handlers/link.spec.ts: Should not parse link and should merge text with previous result",
+		"text": "$[\\w\\[:digit]]"
+	},
+	{
+		"id": "tsspec-link-9",
+		"provenance": "org-mode-ast@0.13.6 src/parser/handlers/link.spec.ts: Should not parse multiple bracket nodes as link",
+		"text": "$[\\w\\[:digit]]+ = [\\d[:digit:]]$"
+	},
+	{
+		"id": "tsspec-link-10",
+		"provenance": "org-mode-ast@0.13.6 src/parser/handlers/link.spec.ts: Should parse file link",
+		"text": "[[file:~/Documents/notes.org][Notes]]"
+	},
+	{
+		"id": "tsspec-link-11",
+		"provenance": "org-mode-ast@0.13.6 src/parser/handlers/link.spec.ts: Should parse id link",
+		"text": "[[id:1234567890][Notes]]"
+	},
+	{
+		"id": "tsspec-link-12",
+		"provenance": "org-mode-ast@0.13.6 src/parser/handlers/link.spec.ts: Should parse image link",
+		"text": "[[./image.png]]"
+	},
+	{
+		"id": "tsspec-link-13",
+		"provenance": "org-mode-ast@0.13.6 src/parser/handlers/link.spec.ts: Should parse raw link",
+		"text": "it's a link https://www.google.com/some-url?q=12"
+	},
+	{
+		"id": "tsspec-link-14",
+		"provenance": "org-mode-ast@0.13.6 src/parser/handlers/link.spec.ts: Should parse raw link from start of file",
+		"text": "www.some-link.com"
+	},
+	{
+		"id": "tsspec-tree-walker-1",
+		"provenance": "org-mode-ast@0.13.6 src/tree-walker/tree-walker.spec.ts: Should walk through title and section!",
+		"text": "* Title!\nSection"
+	},
+	{
+		"id": "tsspec-date-1",
+		"provenance": "org-mode-ast@0.13.6 src/parser/handlers/date.spec.ts: Should parse inactive date",
+		"text": "Need to buy new mechanical keyboard [2023-01-15 Sun]"
+	},
+	{
+		"id": "tsspec-date-2",
+		"provenance": "org-mode-ast@0.13.6 src/parser/handlers/date.spec.ts: Should parse inactive date and time",
+		"text": "Meeting at 2pm on 2022-12-25 [2022-12-25 Sun 14:00]"
+	},
+	{
+		"id": "tsspec-date-3",
+		"provenance": "org-mode-ast@0.13.6 src/parser/handlers/date.spec.ts: Should not parse date without brackets",
+		"text": "Meeting at 2pm on 2022-12-25 2022-12-25 Sun 14:00"
+	},
+	{
+		"id": "tsspec-date-4",
+		"provenance": "org-mode-ast@0.13.6 src/parser/handlers/date.spec.ts: Should parse active date at the middle of the bold text",
+		"text": "*Meeting at 2pm on 2022-12-25 [2022-12-25 Sun 14:00]*"
+	},
+	{
+		"id": "tsspec-date-5",
+		"provenance": "org-mode-ast@0.13.6 src/parser/handlers/date.spec.ts: Should parse active date at the start of the bold text",
+		"text": "*[2022-12-25 Sun 14:00] Meeting at 2pm on 2022-12-25*"
+	},
+	{
+		"id": "tsspec-date-6",
+		"provenance": "org-mode-ast@0.13.6 src/parser/handlers/date.spec.ts: Should parse active date",
+		"text": "<2023-01-09 Mon>"
+	},
+	{
+		"id": "tsspec-date-7",
+		"provenance": "org-mode-ast@0.13.6 src/parser/handlers/date.spec.ts: Should parse active date with time",
+		"text": "<2023-01-09 Mon 14:00>"
+	},
+	{
+		"id": "tsspec-date-8",
+		"provenance": "org-mode-ast@0.13.6 src/parser/handlers/date.spec.ts: Should parse date and time in center of text",
+		"text": "This is a reminder for meeting on <2023-01-09 Mon 14:00>. Don't forget to attend."
+	},
+	{
+		"id": "tsspec-date-9",
+		"provenance": "org-mode-ast@0.13.6 src/parser/handlers/date.spec.ts: Should parse inactive date inside bold and crossed text",
+		"text": "*This is a reminder for meeting on +[2023-01-09 Mon 14:00]+. Don't forget to attend.*"
+	},
+	{
+		"id": "tsspec-date-10",
+		"provenance": "org-mode-ast@0.13.6 src/parser/handlers/date.spec.ts: Should not parse tags as active date",
+		"text": "<div>\n  <p>Some text</p>\n</div>"
+	},
+	{
+		"id": "tsspec-date-11",
+		"provenance": "org-mode-ast@0.13.6 src/parser/handlers/date.spec.ts: Should parse brackets between triangle brackets",
+		"text": "<I'am not a date, but i have nested formatting =lululu= =)>"
+	},
+	{
+		"id": "tsspec-date-12",
+		"provenance": "org-mode-ast@0.13.6 src/parser/handlers/date.spec.ts: Should parse smile as text",
+		"text": "<=)>"
+	},
+	{
+		"id": "tsspec-date-13",
+		"provenance": "org-mode-ast@0.13.6 src/parser/handlers/date.spec.ts: Should parse date with hour offset",
+		"text": "<2023-01-09 Mon 14:00 +1h>"
+	},
+	{
+		"id": "tsspec-date-14",
+		"provenance": "org-mode-ast@0.13.6 src/parser/handlers/date.spec.ts: Should parse date with negative offset",
+		"text": "<2023-01-09 Mon 14:00 ++3y -1h>"
+	},
+	{
+		"id": "tsspec-date-15",
+		"provenance": "org-mode-ast@0.13.6 src/parser/handlers/date.spec.ts: Should parse date range with offset",
+		"text": "<2023-01-09 Mon>--<2023-01-10 Tue ++1w +1d>"
+	},
+	{
+		"id": "date-repeaters-in-any-order",
+		"provenance": "synthetic coverage case",
+		"text": "<2023-01-10 Tue -2d +1w> [2023-01-10 Tue 10:00 +1w +2w -1d -3d] <2023-01-10 Tue .+1d>\n"
+	},
+	{
+		"id": "date-repeaters-timestamp",
+		"kind": "timestamp",
+		"provenance": "synthetic coverage case",
+		"text": "<2023-01-10 Tue ++1w +1d>"
+	},
+	{
+		"id": "date-localized-day-names",
+		"provenance": "synthetic coverage case",
+		"text": "* TODO a\nSCHEDULED: <2023-01-10 Вт> DEADLINE: <2023-01-12 jeu.>\n",
+		"expectRust": {
+			"root.meta.headings[0].scheduled": {
+				"active": true,
+				"date": "2023-01-10",
+				"end": 35,
+				"hasTime": false,
+				"start": 20
+			},
+			"root.meta.headings[0].deadline": {
+				"active": true,
+				"date": "2023-01-12",
+				"end": 63,
+				"hasTime": false,
+				"start": 46
+			}
+		}
+	},
+	{
+		"id": "date-single-digit-hour-and-time-range",
+		"provenance": "synthetic coverage case",
+		"text": "* TODO a\nSCHEDULED: <2023-01-10 Tue 9:00-10:30 +1w>\n:LOGBOOK:\nCLOCK: [2023-01-10 Tue 9:05]--[2023-01-10 Tue 10:15] =>  1:10\n:END:\n",
+		"expectRust": {
+			"root.meta.headings[0].scheduled": {
+				"active": true,
+				"date": "2023-01-10T09:00",
+				"to": "2023-01-10T10:30",
+				"end": 51,
+				"hasTime": true,
+				"start": 20,
+				"repeater": {
+					"type": "+",
+					"value": 1,
+					"unit": "w"
+				}
+			},
+			"root.meta.headings[0].clocks[0].date": "2023-01-10T09:05",
+			"root.meta.headings[0].clocks[0].to": "2023-01-10T10:15"
+		}
+	},
+	{
+		"id": "date-without-day-name",
+		"provenance": "synthetic coverage case",
+		"text": "* TODO a\nSCHEDULED: <2023-01-10>\n",
+		"expectRust": {
+			"root.meta.headings[0].scheduled": {
+				"active": true,
+				"date": "2023-01-10",
+				"end": 32,
+				"hasTime": false,
+				"start": 20
+			}
+		}
+	},
+	{
+		"id": "date-timestamp-localized",
+		"kind": "timestamp",
+		"provenance": "synthetic coverage case",
+		"text": "<2023-01-10 Вт 9:00-10:30 +1w>"
+	},
+	{
+		"id": "date-timestamp-malformed",
+		"kind": "timestamp",
+		"provenance": "synthetic coverage case",
+		"text": "<2023-01-10 Tue foo bar>"
+	},
+	{
+		"id": "tsspec-date-16",
+		"provenance": "org-mode-ast@0.13.6 src/parser/handlers/date.spec.ts: Should parse date with catch-up repeater (.+)",
+		"text": "<2026-05-01 Fri .+1w>"
+	},
+	{
+		"id": "tsspec-date-17",
+		"provenance": "org-mode-ast@0.13.6 src/parser/handlers/date.spec.ts: Should parse date with first-occurrence delay (--)",
+		"text": "<2004-12-25 Sat --2d>"
+	},
+	{
+		"id": "tsspec-date-18",
+		"provenance": "org-mode-ast@0.13.6 src/parser/handlers/date.spec.ts: Should parser date range with offset between text nodes",
+		"text": "This is *bold text with <2023-01-09 Mon>--<2023-01-10 Tue> date range*"
+	},
+	{
+		"id": "tsspec-find-next-sibling-1",
+		"provenance": "org-mode-ast@0.13.6 src/tree-walker/find-next-sibling.spec.ts: should return null when no sibling matches predicate",
+		"text": "* Task\nsome text"
+	},
+	{
+		"id": "tsspec-table-1",
+		"provenance": "org-mode-ast@0.13.6 src/parser/handlers/table.spec.ts: Should parse simple table",
+		"text": "| Header 1 | Header 2 |"
+	},
+	{
+		"id": "tsspec-table-2",
+		"provenance": "org-mode-ast@0.13.6 src/parser/handlers/table.spec.ts: Should not parse table when it start not from new line",
+		"text": "text | not cell | not cell 2 |"
+	},
+	{
+		"id": "tsspec-table-3",
+		"provenance": "org-mode-ast@0.13.6 src/parser/handlers/table.spec.ts: Should parse simple row with indent",
+		"text": "     | Header 1 | Header 2 |"
+	},
+	{
+		"id": "tsspec-table-4",
+		"provenance": "org-mode-ast@0.13.6 src/parser/handlers/table.spec.ts: Should create multiline table",
+		"text": "| Header 1 | Header 2 |\n    | Cell 1 | Cell 2 |"
+	},
+	{
+		"id": "tsspec-table-5",
+		"provenance": "org-mode-ast@0.13.6 src/parser/handlers/table.spec.ts: Should parse table which start from indent",
+		"text": "   | qweqwe | 2 |\n| bbrbr | bu |\n    | qwe | hello |"
+	},
+	{
+		"id": "tsspec-table-6",
+		"provenance": "org-mode-ast@0.13.6 src/parser/handlers/table.spec.ts: Should parse multirow table without end oeprator",
+		"text": "| qweqwe | 2\n    | bbrbr | bu"
+	},
+	{
+		"id": "tsspec-table-7",
+		"provenance": "org-mode-ast@0.13.6 src/parser/handlers/table.spec.ts: Should parse formatting text inside table cells",
+		"text": "| *bold* | /italic/ | _underline_ | ~code~ | +strike+ |"
+	},
+	{
+		"id": "tsspec-table-8",
+		"provenance": "org-mode-ast@0.13.6 src/parser/handlers/table.spec.ts: Should parse table with empty cells",
+		"text": "\n- Item 1\n| A |\n| b |"
+	},
+	{
+		"id": "tsspec-table-9",
+		"provenance": "org-mode-ast@0.13.6 src/parser/handlers/table.spec.ts: Should parse small table with special symbol inside",
+		"text": "| 1 | + |\n| 2 | + |"
+	},
+	{
+		"id": "tsspec-table-10",
+		"provenance": "org-mode-ast@0.13.6 src/parser/handlers/table.spec.ts: Should parse table with special symbols",
+		"text": "| Название          | highlight |\n|-------------------+-----------|\n| eprfr             | +         |\n| neprdu            | +         |"
+	},
+	{
+		"id": "tsspec-table-11",
+		"provenance": "org-mode-ast@0.13.6 src/parser/handlers/table.spec.ts: Should not include end of line  into end of the table",
+		"text": "| Header1          | header2 |\n| col 1 | col 2 |\n\n"
+	},
+	{
+		"id": "tsspec-table-12",
+		"provenance": "org-mode-ast@0.13.6 src/parser/handlers/table.spec.ts: Should preserve markup with uncompleted table",
+		"text": "~some | text~"
+	},
+	{
+		"id": "tsspec-checkbox-1",
+		"provenance": "org-mode-ast@0.13.6 src/parser/handlers/checkbox.spec.ts: Should parse checkboxed headline",
+		"text": "* [ ] Hello world"
+	},
+	{
+		"id": "tsspec-checkbox-2",
+		"provenance": "org-mode-ast@0.13.6 src/parser/handlers/checkbox.spec.ts: Should parse checked checkboxed headline",
+		"text": "* [X] Hello world"
+	},
+	{
+		"id": "tsspec-checkbox-3",
+		"provenance": "org-mode-ast@0.13.6 src/parser/handlers/checkbox.spec.ts: Should parse checked checkboxed headline with nested bold text",
+		"text": "* [X] Hello *world*"
+	},
+	{
+		"id": "tsspec-crossed-1",
+		"provenance": "org-mode-ast@0.13.6 src/parser/handlers/crossed.spec.ts: Should parse crossed text with crossed tokens",
+		"text": "+Crossed text+"
+	},
+	{
+		"id": "tsspec-crossed-2",
+		"provenance": "org-mode-ast@0.13.6 src/parser/handlers/crossed.spec.ts: Should not parse text as crossed when it starts from single plus",
+		"text": "+Not a crossed text"
+	},
+	{
+		"id": "tsspec-crossed-3",
+		"provenance": "org-mode-ast@0.13.6 src/parser/handlers/crossed.spec.ts: Should parse crossed text inside headline",
+		"text": "* Hello +world+"
+	},
+	{
+		"id": "tsspec-crossed-4",
+		"provenance": "org-mode-ast@0.13.6 src/parser/handlers/crossed.spec.ts: Should not split text inside property drawer",
+		"text": "#+DESCRIPTION: Easy way to configure automatic dark mode for kitty +macos"
+	},
+	{
+		"id": "tsspec-html-block-1",
+		"provenance": "org-mode-ast@0.13.6 src/parser/handlers/html-block.spec.ts: Should parse complex html block node",
+		"text": "#+BEGIN_HTML\n<!doctype html>\n<html lang=\"en\">\n    <head>\n        <meta charset=\"UTF-8\"/>\n        <title>Document</title>\n        <style>\n        body {\n          background-color: #fff;\n        }\n        </style>\n    </head>\n    <body>\n        <h1>Some text</h1>\n        <input type=\"text\" value=\"Some text\" />\n        <br />\n        <p>Some text</p>\n    </body>\n</html>\n#+END_HTML"
+	},
+	{
+		"id": "nesting-cap-headlines",
+		"provenance": "synthetic coverage case",
+		"text": "* h\n** h\n*** h\n**** h\n***** h\n****** h\n******* h\n******** h\n********* h\n********** h\n*********** h\n************ h\n************* h\n************** h\n*************** h\n**************** h\n***************** h\n****************** h\n******************* h\n******************** h\n********************* h\n********************** h\n*********************** h\n************************ h\n************************* h\n************************** h\n*************************** h\n**************************** h\n***************************** h\n****************************** h\n******************************* h\n******************************** h\n********************************* h\n********************************** h\n*********************************** h\n************************************ h\n************************************* h\n************************************** h\n*************************************** h\n**************************************** h\n***************************************** h\n****************************************** h\n******************************************* h\n******************************************** h\n********************************************* h\n********************************************** h\n*********************************************** h\n************************************************ h\n************************************************* h\n************************************************** h\n*************************************************** h\n**************************************************** h\n***************************************************** h\n****************************************************** h\n******************************************************* h\n******************************************************** h\n********************************************************* h\n********************************************************** h\n*********************************************************** h\n************************************************************ h\n************************************************************* h\n************************************************************** h\n*************************************************************** h\n**************************************************************** h\n***************************************************************** h\n****************************************************************** h\n******************************************************************* h\n******************************************************************** h\n********************************************************************* h\n********************************************************************** h\n*********************************************************************** h\n************************************************************************ h\n************************************************************************* h\n************************************************************************** h\n*************************************************************************** h\n**************************************************************************** h\n***************************************************************************** h\n****************************************************************************** h\n******************************************************************************* h\n******************************************************************************** h\n********************************************************************************* h\n********************************************************************************** h\n*********************************************************************************** h\n************************************************************************************ h\n************************************************************************************* h\n************************************************************************************** h\n*************************************************************************************** h\n**************************************************************************************** h\n***************************************************************************************** h\n****************************************************************************************** h\n******************************************************************************************* h\n******************************************************************************************** h\n********************************************************************************************* h\n********************************************************************************************** h\n*********************************************************************************************** h\n************************************************************************************************ h\n************************************************************************************************* h\n************************************************************************************************** h\n*************************************************************************************************** h\n**************************************************************************************************** h\n***************************************************************************************************** h\n****************************************************************************************************** h\n******************************************************************************************************* h\n******************************************************************************************************** h\n********************************************************************************************************* h\n********************************************************************************************************** h\n*********************************************************************************************************** h\n************************************************************************************************************ h\n************************************************************************************************************* h\n************************************************************************************************************** h\n*************************************************************************************************************** h\n**************************************************************************************************************** h\n***************************************************************************************************************** h\n****************************************************************************************************************** h\n******************************************************************************************************************* h\n******************************************************************************************************************** h\n********************************************************************************************************************* h\n********************************************************************************************************************** h\n*********************************************************************************************************************** h\n************************************************************************************************************************ h\n************************************************************************************************************************* h\n************************************************************************************************************************** h\n*************************************************************************************************************************** h\n**************************************************************************************************************************** h\n***************************************************************************************************************************** h\n****************************************************************************************************************************** h\n******************************************************************************************************************************* h\n******************************************************************************************************************************** h\n********************************************************************************************************************************* h\n********************************************************************************************************************************** h\n"
+	}
+]

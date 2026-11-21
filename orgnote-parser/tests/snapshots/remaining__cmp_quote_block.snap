@@ -1,0 +1,14 @@
+---
+source: tests/remaining.rs
+expression: "parse(\"#+BEGIN_QUOTE\\nsome quote\\n#+END_QUOTE\\n\")"
+---
+(root [0-37]
+  (quoteBlock [0-36]
+    (blockHeader [0-13]
+      (keyword [0-13] (text [0-13] "#+BEGIN_QUOTE")))
+    (newLine [13-14] "\n")
+    (blockBody [14-24] (text [14-24] "some quote"))
+    (newLine [24-25] "\n")
+    (blockFooter [25-36]
+      (keyword [25-36] (text [25-36] "#+END_QUOTE"))))
+  (newLine [36-37] "\n"))

@@ -1,0 +1,7 @@
+---
+source: tests/complex.rs
+assertion_line: 1236
+expression: "parse(r\"[f'{*}', '*']\")"
+---
+(root [0-13]
+  (paragraph [0-13] (text [0-13] "[f'{*}', '*']")))

@@ -1,0 +1,6 @@
+---
+source: tests/parser.rs
+expression: arena.to_sexp()
+---
+(root [0-11]
+  (paragraph [0-11] (text [0-11] "Hello world")))

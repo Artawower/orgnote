@@ -1,0 +1,12 @@
+---
+source: tests/headlines.rs
+expression: "parse(\"* [#B] No todo just priority\\n\")"
+---
+(root [0-29]
+  (headline [0-29] :level 1
+    (title [0-29]
+      (operator [0-2] "* ")
+      (priority [2-6] (operator [2-3] "[") (text [3-5] "#B") (operator [5-6] "]"))
+      (text [6-28] " No todo just priority")
+      (newLine [28-29] "\n"))
+    (section [29-29])))

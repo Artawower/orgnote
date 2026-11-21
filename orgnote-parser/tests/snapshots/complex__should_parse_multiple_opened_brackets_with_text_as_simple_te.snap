@@ -1,0 +1,7 @@
+---
+source: tests/complex.rs
+assertion_line: 23
+expression: "parse(r\"Hello [<+*-_world\")"
+---
+(root [0-17]
+  (paragraph [0-17] (text [0-17] "Hello [<+*-_world")))

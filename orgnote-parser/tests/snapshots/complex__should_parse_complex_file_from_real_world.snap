@@ -1,0 +1,12 @@
+---
+source: tests/complex.rs
+expression: "parse(r\"| +      | 2  |\")"
+---
+(root [0-15]
+  (table [0-15]
+    (tableRow [0-15]
+      (operator [0-1] "|")
+      (tableCell [1-9] (text [1-9] " +      "))
+      (operator [9-10] "|")
+      (tableCell [10-14] (text [10-14] " 2  "))
+      (operator [14-15] "|"))))

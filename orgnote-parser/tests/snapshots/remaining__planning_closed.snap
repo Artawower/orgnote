@@ -1,0 +1,13 @@
+---
+source: tests/remaining.rs
+expression: "parse(\"* Task\\nCLOSED: [2024-01-10 Wed]\\n\")"
+---
+(root [0-32]
+  (headline [0-32] :level 1
+    (title [0-7] (operator [0-2] "* ") (text [2-6] "Task") (newLine [6-7] "\n"))
+    (section [7-32]
+      (planning [7-31]
+        (planningKeyword [7-14] "CLOSED:")
+        (text [14-15] " ")
+        (date [15-31] (operator [15-16] "[") (text [16-30] "2024-01-10 Wed") (operator [30-31] "]")))
+      (newLine [31-32] "\n"))))

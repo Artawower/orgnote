@@ -1,0 +1,20 @@
+---
+source: tests/remaining.rs
+expression: "parse(\"* TODO [#A] Task :tag1:tag2:\\nSCHEDULED: <2024-01-15 Mon>\\n\")"
+---
+(root [0-57]
+  (headline [0-57] :level 1
+    (title [0-29]
+      (operator [0-2] "* ")
+      (todoKeyword [2-6] "TODO")
+      (text [6-7] " ")
+      (priority [7-11] (operator [7-8] "[") (text [8-10] "#A") (operator [10-11] "]"))
+      (text [11-17] " Task ")
+      (tagList [17-28] (operator [17-18] ":") (text [18-22] "tag1") (operator [22-23] ":") (text [23-27] "tag2") (operator [27-28] ":"))
+      (newLine [28-29] "\n"))
+    (section [29-57]
+      (planning [29-56]
+        (planningKeyword [29-39] "SCHEDULED:")
+        (text [39-40] " ")
+        (date [40-56] (operator [40-41] "<") (text [41-55] "2024-01-15 Mon") (operator [55-56] ">")))
+      (newLine [56-57] "\n"))))

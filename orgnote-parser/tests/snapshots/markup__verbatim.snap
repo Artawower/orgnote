@@ -1,0 +1,7 @@
+---
+source: tests/markup.rs
+expression: "parse(\"=verbatim=\")"
+---
+(root [0-10]
+  (paragraph [0-10]
+    (verbatim [0-10] (operator [0-1] "=") (text [1-9] "verbatim") (operator [9-10] "="))))

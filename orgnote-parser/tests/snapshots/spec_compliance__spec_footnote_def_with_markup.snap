@@ -1,0 +1,14 @@
+---
+source: tests/spec_compliance.rs
+expression: "parse(\"[fn:1] Text with *bold* word.\\n\")"
+---
+(root [0-30]
+  (footnoteDefinition [0-30] :label "1"
+    (operator [0-1] "[")
+    (text [1-4] "fn:")
+    (text [4-5] "1")
+    (operator [5-6] "]")
+    (text [6-17] " Text with ")
+    (bold [17-23] (operator [17-18] "*") (text [18-22] "bold") (operator [22-23] "*"))
+    (text [23-29] " word.")
+    (newLine [29-30] "\n")))

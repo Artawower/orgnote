@@ -1,0 +1,10 @@
+---
+source: tests/spec_compliance.rs
+expression: "parse(\"The variable src_python{x} is used here.\\n\")"
+---
+(root [0-41]
+  (paragraph [0-40]
+    (text [0-13] "The variable ")
+    (inlineSrcBlock [13-26] (operator [13-17] "src_") (text [17-23] "python") (operator [23-24] "{") (text [24-25] "x") (operator [25-26] "}"))
+    (text [26-40] " is used here."))
+  (newLine [40-41] "\n"))

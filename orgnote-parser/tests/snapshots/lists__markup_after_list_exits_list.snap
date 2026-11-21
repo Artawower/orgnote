@@ -1,0 +1,10 @@
+---
+source: tests/lists.rs
+expression: "parse(\"- item\\n+bold+\")"
+---
+(root [0-13]
+  (list [0-7] :level 0 :ordered false
+    (listItem [0-7] :level 0
+      (title [0-7] (operator [0-2] "- ") (text [2-6] "item") (newLine [6-7] "\n"))))
+  (paragraph [7-13]
+    (crossed [7-13] (operator [7-8] "+") (text [8-12] "bold") (operator [12-13] "+"))))

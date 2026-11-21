@@ -1,0 +1,17 @@
+---
+source: tests/blocks.rs
+assertion_line: 56
+expression: "parse(\"* H\\n#+begin_src rust\\nfn main() {}\\n#+end_src\")"
+---
+(root [0-43]
+  (headline [0-43] :level 1
+    (title [0-4] (operator [0-2] "* ") (text [2-3] "H") (newLine [3-4] "\n"))
+    (section [4-43]
+      (srcBlock [4-43] :language "rust"
+        (blockHeader [4-20]
+          (keyword [4-20] :language "rust" (text [4-16] "#+begin_src ") (srcLanguage [16-20] "rust")))
+        (newLine [20-21] "\n")
+        (blockBody [21-33] (text [21-33] "fn main() {}"))
+        (newLine [33-34] "\n")
+        (blockFooter [34-43]
+          (keyword [34-43] (text [34-43] "#+end_src")))))))

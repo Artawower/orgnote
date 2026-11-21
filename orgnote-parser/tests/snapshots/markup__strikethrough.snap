@@ -1,0 +1,7 @@
+---
+source: tests/markup.rs
+expression: "parse(\"+strike+\")"
+---
+(root [0-8]
+  (paragraph [0-8]
+    (crossed [0-8] (operator [0-1] "+") (text [1-7] "strike") (operator [7-8] "+"))))
