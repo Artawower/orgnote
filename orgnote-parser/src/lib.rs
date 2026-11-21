@@ -303,6 +303,87 @@ pub fn parse_with_meta(text: &str) -> RawOrgNodeValue {
     serialize_js(&arena.to_json_utf16(text))
 }
 
+/// A parsed tree as flat per-node columns in document order: a node, then its
+/// title, section and children. Ranges are UTF-16 code units. `values` and
+/// `extras` are JSON: the node values (or `null`), and the rare fields
+/// (`level`, `ordered`, `checked`, `properties`, `meta`) keyed by node index.
+#[wasm_bindgen]
+pub struct FlatOrgTree {
+    inner: tools::flat::FlatTree,
+}
+
+#[wasm_bindgen]
+impl FlatOrgTree {
+    /// Node type names; `types` holds indexes into this list.
+    #[wasm_bindgen(getter, js_name = typeNames)]
+    pub fn type_names(&self) -> Vec<String> {
+        self.inner.type_names.clone()
+    }
+
+    #[wasm_bindgen(getter)]
+    pub fn types(&self) -> Vec<u8> {
+        self.inner.types.clone()
+    }
+
+    #[wasm_bindgen(getter)]
+    pub fn starts(&self) -> Vec<u32> {
+        self.inner.starts.clone()
+    }
+
+    #[wasm_bindgen(getter)]
+    pub fn ends(&self) -> Vec<u32> {
+        self.inner.ends.clone()
+    }
+
+    /// Parent index of each node; the root has -1.
+    #[wasm_bindgen(getter)]
+    pub fn parents(&self) -> Vec<i32> {
+        self.inner.parents.clone()
+    }
+
+    /// 0 for a child, 1 for a title, 2 for a section.
+    #[wasm_bindgen(getter)]
+    pub fn slots(&self) -> Vec<u8> {
+        self.inner.slots.clone()
+    }
+
+    #[wasm_bindgen(getter)]
+    pub fn values(&self) -> String {
+        serde_json::to_string(&self.inner.values).unwrap_or_default()
+    }
+
+    #[wasm_bindgen(getter)]
+    pub fn extras(&self) -> String {
+        serde_json::to_string(&self.inner.extras).unwrap_or_default()
+    }
+}
+
+fn flat_tree(arena: &types::arena::Arena, text: &str) -> FlatOrgTree {
+    let positions = PositionMap::from_text(text);
+    FlatOrgTree {
+        inner: tools::flat::flatten(arena, &positions),
+    }
+}
+
+/// Parse org text into the flat tree; the same tree as `parse`.
+#[wasm_bindgen]
+pub fn parse_flat(text: &str) -> FlatOrgTree {
+    let mut parser = OrgParserInner::new(text);
+    while !parser.advance(TOKENS_PER_ADVANCE) {}
+    flat_tree(&parser.into_arena(), text)
+}
+
+/// Parse org text into the flat tree with document metadata on the root; the
+/// same tree as `parse_with_meta`.
+#[wasm_bindgen]
+pub fn parse_flat_with_meta(text: &str) -> FlatOrgTree {
+    let mut parser = OrgParserInner::new(text);
+    while !parser.advance(TOKENS_PER_ADVANCE) {}
+    let mut arena = parser.into_arena();
+    meta::with_meta_info(&mut arena);
+    flat_tree(&arena, text)
+}
+
 /// Returns a JSON array of changed nodes between new_text and old_text.
 #[wasm_bindgen]
 pub fn get_diff(new_text: &str, old_text: &str) -> DiffEntryArrayValue {

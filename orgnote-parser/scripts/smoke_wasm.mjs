@@ -1,3 +1,5 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 
 const loadModule = createRequire(import.meta.url);
@@ -141,7 +143,43 @@ const verifyDeepNesting = () => {
 	session.free();
 };
 
+// The flat tree rebuilds into exactly the nested tree of parse().
+const SLOT_FIELDS = ["children", "title", "section"];
+const rebuildFlat = (flat) => {
+	const names = flat.typeNames;
+	const [types, starts, ends, parents, slots] = [flat.types, flat.starts, flat.ends, flat.parents, flat.slots];
+	const values = JSON.parse(flat.values);
+	const extras = JSON.parse(flat.extras);
+	flat.free();
+	const nodes = Array.from(types, (type, index) => ({
+		type: names[type],
+		start: starts[index],
+		end: ends[index],
+		...(values[index] === null ? {} : { value: values[index] }),
+		...extras[index],
+	}));
+	nodes.forEach((node, index) => {
+		if (parents[index] < 0) return;
+		const parent = nodes[parents[index]];
+		const field = SLOT_FIELDS[slots[index]];
+		if (field === "children") (parent.children ??= []).push(node);
+		else parent[field] = node;
+	});
+	return nodes[0];
+};
+
+const verifyFlatTree = () => {
+	const corpus = JSON.parse(readFileSync(new URL("../tests/compat/corpus.json", import.meta.url), "utf8"));
+	const deep = Array.from({ length: 300 }, (_, i) => `${" ".repeat(i * 2)}- x\n`).join("");
+	const inputs = [...corpus.map((entry) => entry.text), "", "* Привет 😀 :тег:\n- [ ] a :: b\n", deep];
+	inputs.forEach((text) => {
+		assert.deepStrictEqual(rebuildFlat(parser.parse_flat(text)), parser.parse(text));
+		assert.deepStrictEqual(rebuildFlat(parser.parse_flat_with_meta(text)), parser.parse_with_meta(text));
+	});
+};
+
 verifyFullParse();
+verifyFlatTree();
 verifyNestedUnclosedBlocks();
 verifyDeepNesting();
 verifyPartialParse();
