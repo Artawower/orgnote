@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { parse, NodeType } from 'org-mode-ast';
+import { NodeType, parseOrg as parse } from '../../../parser';
 import {
   collectAllHeadlines,
   findHeadlineAt,

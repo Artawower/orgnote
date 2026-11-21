@@ -1,7 +1,7 @@
 import type { FileMeta } from 'orgnote-api';
 import { createLogbook, createProperties } from 'orgnote-api/utils';
 import { format } from 'date-fns';
-import { NodeType, type OrgNode, type Heading } from 'org-mode-ast';
+import { NodeType, type OrgNode, type Heading } from 'orgnote-api/parser';
 
 const isHabitHeadline = (node: OrgNode): boolean =>
   Object.entries(createProperties(node).entries).some(

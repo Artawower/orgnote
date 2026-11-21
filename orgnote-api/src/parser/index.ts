@@ -12,7 +12,17 @@ import { assertParserReady } from './runtime';
 
 export { initParser, initParserSync, isParserReady } from './runtime';
 export { ParserNotReadyError } from './parser-not-ready-error';
-export type { ParsedOrgTimestamp, RawOrgNode } from 'orgnote-parser';
+export type {
+  ClockEntry,
+  Heading,
+  MetaInfo,
+  OrgDate,
+  OrgRepeater,
+  ParsedOrgTimestamp,
+  RawOrgNode,
+  RepeaterType,
+  TimeUnit,
+} from 'orgnote-parser';
 export * from './model';
 
 /** Parse Org text into the raw Rust tree. */

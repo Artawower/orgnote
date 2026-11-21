@@ -1,5 +1,5 @@
-import type { OrgNode } from 'org-mode-ast';
-import { NodeType, parse } from 'org-mode-ast';
+import type { OrgNode } from '../../../parser';
+import { NodeType, parseOrg } from '../../../parser';
 import type { OrgProperties, OrgPropertyEntry } from '../types';
 import { detachNode } from '../shared/detach-node';
 
@@ -37,7 +37,7 @@ const isPropertyDrawerMarker = (node: OrgNode): boolean =>
 const readPropertyKey = (property: OrgNode): string | undefined =>
   property.childrenList
     .find((child) => child.is(NodeType.Text))
-    ?.value.replaceAll(':', '')
+    ?.value?.replaceAll(':', '')
     .trim() || undefined;
 
 const collectValueParts = (
@@ -123,7 +123,7 @@ const formatDrawer = (items: readonly OrgPropertyEntry[]): string =>
   [PROPERTY_HEAD, ...items.map(formatPropertyLine), PROPERTY_END].join('\n');
 
 const buildDrawerNode = (items: readonly OrgPropertyEntry[]): OrgNode => {
-  const root = parse(formatDrawer(items));
+  const root = parseOrg(formatDrawer(items));
   const drawer = root.childrenList.find((node) => node.is(NodeType.PropertyDrawer));
   if (!drawer) throw new Error('OrgProperties: failed to build property drawer');
   detachNode(drawer);
@@ -131,7 +131,7 @@ const buildDrawerNode = (items: readonly OrgPropertyEntry[]): OrgNode => {
 };
 
 const buildNewLineNode = (): OrgNode => {
-  const root = parse('\n');
+  const root = parseOrg('\n');
   const newLine = root.childrenList.find((node) => node.is(NodeType.NewLine));
   if (!newLine) throw new Error('OrgProperties: failed to build newline');
   detachNode(newLine);

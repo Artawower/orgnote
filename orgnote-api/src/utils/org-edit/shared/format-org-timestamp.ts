@@ -1,4 +1,4 @@
-import type { OrgRepeater } from 'org-mode-ast';
+import type { OrgRepeater } from '../../../parser';
 import type { OrgWarning } from '../types';
 
 const DAY_NAMES = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];

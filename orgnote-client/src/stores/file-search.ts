@@ -3,7 +3,7 @@ import { ref, computed } from 'vue';
 import type { FileMeta, FileSearchStore } from 'orgnote-api';
 import { to } from 'orgnote-api';
 import { uint8ArrayToText } from 'orgnote-api/utils';
-import { parse, withMetaInfo } from 'org-mode-ast';
+import { parseOrgWithMeta } from 'orgnote-api/parser';
 import { repositories } from 'src/boot/repositories';
 import { invalidateCountCache } from 'src/stores/file-meta';
 import { useQueueStore } from 'src/stores/queue';
@@ -78,8 +78,8 @@ export const useFileSearchStore = defineStorageBoundStore<'fileSearch', FileSear
   };
 
   const parseFile = (content: string, filePath: string): FileMeta => {
-    const root = withMetaInfo(parse(content));
-    const orgMeta = root.meta;
+    const root = parseOrgWithMeta(content);
+    const orgMeta = root.meta ?? {};
     const tasks = extractFileTasks(root, filePath);
 
     return {

@@ -3,6 +3,11 @@ import { config } from '@vue/test-utils';
 import { Quasar } from 'quasar';
 import iconSet from 'quasar/icon-set/material-icons.js';
 import { createPinia, setActivePinia } from 'pinia';
+import { readFileSync } from 'fs';
+import { createRequire } from 'module';
+import { initParserSync } from 'orgnote-api/parser';
+
+initParserSync(readFileSync(createRequire(import.meta.url).resolve('orgnote-parser/orgnote_parser_bg.wasm')));
 
 process.env.CLIENT = 'true';
 const mockLogger = {

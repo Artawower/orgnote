@@ -111,15 +111,28 @@ export const insertEmptyPropertyDrawer = (view: EditorView, position: number): v
 
 const nodeText = (node: OrgNode): string => node.rawValue.trim();
 
-const isRootPropertyStart = (node: OrgNode): boolean =>
-  node.is(NodeType.Property) &&
-  nodeText(node) === PROPERTY_HEAD &&
-  Boolean(node.parent?.is(NodeType.Root));
+/**
+ * The members the root-property checks read. Editor nodes (`org-mode-ast`)
+ * and document nodes (`orgnote-api/parser`) both satisfy it, so the checks
+ * compare `type` instead of calling `is()`, whose enum differs between them.
+ */
+interface PropertyNodeView {
+  readonly type: string;
+  readonly start: number;
+  readonly rawValue: string;
+  readonly parent?: PropertyNodeView | null;
+  readonly childrenList: readonly PropertyNodeView[];
+}
 
-const firstHeadlineStart = (root: OrgNode): number =>
-  root.childrenList.find((child) => child.is(NodeType.Headline))?.start ?? Number.POSITIVE_INFINITY;
+const isRootPropertyStart = (node: PropertyNodeView): boolean =>
+  node.type === NodeType.Property &&
+  node.rawValue.trim() === PROPERTY_HEAD &&
+  node.parent?.type === NodeType.Root;
 
-export const isRootPropertySequenceStart = (node: OrgNode): boolean => {
+const firstHeadlineStart = (root: PropertyNodeView): number =>
+  root.childrenList.find((child) => child.type === NodeType.Headline)?.start ?? Number.POSITIVE_INFINITY;
+
+export const isRootPropertySequenceStart = (node: PropertyNodeView): boolean => {
   const root = isRootPropertyStart(node) ? node.parent : undefined;
   return Boolean(root && node.start < firstHeadlineStart(root));
 };

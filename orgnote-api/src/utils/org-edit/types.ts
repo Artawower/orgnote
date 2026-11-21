@@ -1,4 +1,4 @@
-import type { OrgNode, OrgRepeater } from 'org-mode-ast';
+import type { OrgNode, OrgRepeater } from '../../parser';
 
 export type OrgWarning = OrgRepeater;
 

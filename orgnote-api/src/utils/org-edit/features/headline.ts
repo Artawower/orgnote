@@ -1,5 +1,4 @@
-import type { OrgNode } from 'org-mode-ast';
-import { NodeType, OrgNode as OrgNodeCtor, parse } from 'org-mode-ast';
+import { NodeType, OrgNode, parseOrg } from '../../../parser';
 import type { OrgHeadline } from '../types';
 import { createPlanningSlot } from './planning';
 import { createLogbook } from './logbook';
@@ -29,7 +28,7 @@ const findTodoKeywordNode = (headline: OrgNode): OrgNode | undefined =>
   headline.title?.childrenList.find((n) => n.is(NodeType.TodoKeyword));
 
 const buildTextNode = (value: string): OrgNode =>
-  new OrgNodeCtor({ type: NodeType.Text, value, start: 0, end: value.length });
+  new OrgNode({ type: NodeType.Text, value });
 
 const findLastIndex = <T>(
   items: readonly T[],
@@ -121,7 +120,7 @@ const replaceSectionBody = (headline: OrgNode, newBody: string): void => {
 };
 
 const parseBodyNodes = (snippet: string): OrgNode[] => {
-  const root = parse(`* X\n${snippet}`);
+  const root = parseOrg(`* X\n${snippet}`);
   const headline = root.childrenList.find((n) => n.is(NodeType.Headline));
   const section = headline?.section;
   if (!section) return [];
@@ -148,7 +147,7 @@ const readPriority = (node: OrgNode): string | undefined => {
   if (!priority) return undefined;
   const text = priority.childrenList.find((n) => n.is(NodeType.Text));
   if (!text) return undefined;
-  return text.value.replace(/^#/, '').trim() || undefined;
+  return (text.value ?? '').replace(/^#/, '').trim() || undefined;
 };
 
 const readTags = (node: OrgNode): readonly string[] => {
@@ -156,7 +155,7 @@ const readTags = (node: OrgNode): readonly string[] => {
   if (!tagList) return [];
   return tagList.childrenList
     .filter((n) => n.is(NodeType.Text))
-    .map((n) => n.value)
+    .map((n) => n.value ?? '')
     .filter(Boolean);
 };
 

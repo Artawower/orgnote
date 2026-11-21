@@ -1,4 +1,4 @@
-import type { OrgRepeater } from 'org-mode-ast';
+import type { OrgRepeater } from '../../../parser';
 import { format, parseISO } from 'date-fns';
 import { editOrgDocument } from '../edit-org-document';
 

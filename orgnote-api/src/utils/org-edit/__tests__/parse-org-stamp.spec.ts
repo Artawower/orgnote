@@ -73,11 +73,19 @@ test('parseOrgPlanningDate_parsesAllRepeaterUnits', () => {
   );
 });
 
+test('parseOrgPlanningDate_acceptsDateWithoutDayName', () => {
+  // Org Syntax makes the day name optional (parser deviation T18).
+  expect(parseOrgPlanningDate('<2026-05-13>')).toEqual({
+    date: '2026-05-13',
+    active: true,
+    hasTime: false,
+  });
+});
+
 test('parseOrgPlanningDate_returnsUndefined_forMalformedInput', () => {
   expect(parseOrgPlanningDate(undefined)).toBeUndefined();
   expect(parseOrgPlanningDate('')).toBeUndefined();
   expect(parseOrgPlanningDate('not a date')).toBeUndefined();
-  expect(parseOrgPlanningDate('<2026-05-13>')).toBeUndefined();
   expect(parseOrgPlanningDate('[2026-05-13 Wed>')).toBeUndefined();
   expect(parseOrgPlanningDate('2026-05-13')).toBeUndefined();
 });

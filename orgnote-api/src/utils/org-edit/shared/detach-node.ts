@@ -1,5 +1,5 @@
-import type { OrgNode } from 'org-mode-ast';
+import type { OrgNode } from '../../../parser';
 
 export const detachNode = (node: OrgNode): void => {
-  node.parent = null;
+  node.detach();
 };

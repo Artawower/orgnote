@@ -1,4 +1,4 @@
-import type { OrgNode } from 'org-mode-ast';
+import type { OrgNode } from '../../parser';
 import type { OrgDocument, OrgHeadline } from './types';
 import { collectAllHeadlines, findHeadlineAt } from './shared/find-headline-at';
 import { createOrgHeadline } from './features/headline';

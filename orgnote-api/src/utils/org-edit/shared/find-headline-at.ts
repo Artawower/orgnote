@@ -1,5 +1,5 @@
-import type { OrgNode } from 'org-mode-ast';
-import { NodeType, walkTree } from 'org-mode-ast';
+import type { OrgNode } from '../../../parser';
+import { NodeType, walkTree } from '../../../parser';
 
 const containsOffset = (node: OrgNode, offset: number): boolean =>
   node.start <= offset && offset < node.end;

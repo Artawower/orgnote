@@ -107,11 +107,11 @@ test('text_reflectsMutation_afterSetTitle', () => {
 
 test('detachNode_parsedSnippetChild_canBeReattachedAfterDetach', async () => {
   const { detachNode } = await import('../shared/detach-node');
-  const { parse, NodeType } = await import('org-mode-ast');
-  const parent = parse('* X\nA\n');
-  const snippet = parse('* X\nB\n');
+  const { parseOrg, NodeType } = await import('../../../parser');
+  const parent = parseOrg('* X\nA\n');
+  const snippet = parseOrg('* X\nB\n');
   const headline = snippet.childrenList.find((n) => n.is(NodeType.Headline));
-  const text = headline?.section?.childrenList.find((n) => n.is(NodeType.Text));
+  const text = headline?.section?.childrenList.find((n) => n.is(NodeType.Paragraph));
   if (!text) throw new Error('test setup');
   headline?.section?.removeNode(text);
   detachNode(text);
