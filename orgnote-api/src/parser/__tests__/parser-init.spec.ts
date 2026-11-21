@@ -1,5 +1,10 @@
 import { expect, test } from 'vitest';
-import { initParser, isParserReady, parseOrgTree, ParserNotReadyError } from '../index';
+import {
+  initParser,
+  isParserReady,
+  parseOrgTree,
+  ParserNotReadyError,
+} from '../index';
 import { readParserWasm } from './wasm-bytes';
 
 test('parseOrgTree throws ParserNotReadyError before initialization', () => {

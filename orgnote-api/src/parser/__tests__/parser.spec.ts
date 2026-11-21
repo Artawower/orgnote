@@ -17,7 +17,9 @@ test('parseOrgTree returns the tree with UTF-16 ranges', () => {
 });
 
 test('parseOrgTreeWithMeta collects heading metadata', () => {
-  const tree = parseOrgTreeWithMeta('* TODO a\nSCHEDULED: <2026-01-10 Sat 9:00-10:30>\n');
+  const tree = parseOrgTreeWithMeta(
+    '* TODO a\nSCHEDULED: <2026-01-10 Sat 9:00-10:30>\n'
+  );
   const scheduled = tree.meta?.headings?.[0]?.scheduled;
   expect(scheduled?.date).toBe('2026-01-10T09:00');
   expect(scheduled?.to).toBe('2026-01-10T10:30');
