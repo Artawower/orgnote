@@ -1,0 +1,76 @@
+name: CI parser
+
+on:
+  pull_request:
+    paths: &paths
+      - orgnote-parser/**
+      - .github/workflows/ci-parser.yml
+  push:
+    branches: [master, dev]
+    paths: *paths
+  workflow_call:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-parser-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+defaults:
+  run:
+    working-directory: orgnote-parser
+
+jobs:
+  test:
+    name: Test, format, lint
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            orgnote-parser/target
+          key: ${{ runner.os }}-cargo-${{ hashFiles('orgnote-parser/Cargo.lock') }}
+          restore-keys: ${{ runner.os }}-cargo-
+      - name: Test
+        run: cargo test
+      - name: Check formatting
+        run: cargo fmt --all -- --check
+      - name: Clippy
+        run: cargo clippy --all-targets --all-features -- -D warnings
+
+  wasm:
+    name: WASM smoke and TS comparison
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            ~/.cargo/bin/wasm-pack
+            orgnote-parser/target
+          key: ${{ runner.os }}-cargo-wasm-${{ hashFiles('orgnote-parser/Cargo.lock') }}
+          restore-keys: ${{ runner.os }}-cargo-wasm-
+      - name: Install wasm-pack
+        run: command -v wasm-pack || cargo install wasm-pack --locked --version 0.14.0
+      - name: Build WASM
+        run: ./scripts/build-wasm.sh nodejs --release
+      - name: Smoke test
+        run: node scripts/smoke_wasm.mjs
+      - name: Compare with TypeScript baseline
+        run: |
+          npm ci --prefix scripts/compat
+          node scripts/validate_complex.mjs
