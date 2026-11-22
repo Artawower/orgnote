@@ -112,9 +112,11 @@ export const insertEmptyPropertyDrawer = (view: EditorView, position: number): v
 const nodeText = (node: OrgNode): string => node.rawValue.trim();
 
 /**
- * The members the root-property checks read. Editor nodes (`org-mode-ast`)
- * and document nodes (`orgnote-api/parser`) both satisfy it, so the checks
- * compare `type` instead of calling `is()`, whose enum differs between them.
+ * Transitional until the editor uses the Rust parser (P4, see "Deferred items"
+ * in docs/plan/rust-parser-replacement.md). The members the root-property
+ * checks read: editor nodes (`org-mode-ast`) and document nodes
+ * (`orgnote-api/parser`) both satisfy it, so the checks compare `type` instead
+ * of calling `is()`, whose enum differs between them.
  */
 interface PropertyNodeView {
   readonly type: string;
