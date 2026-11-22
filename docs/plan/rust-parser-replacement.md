@@ -1,6 +1,6 @@
 # Replace org-mode-ast with the Rust parser
 
-**Status: PLANNED**  
+**Status: IN PROGRESS** — P0–P2 done; P3 integrated on `feat/rust-parser` (parser workspace, API facade and node model, `org-edit` and file search on Rust). See [Deferred items](#deferred-items).  
 **Created: 2026-11-12**  
 **Scope:** Rust core, WASM package, shared API, client editor and parser consumers.
 
@@ -156,6 +156,22 @@ Ratings are qualitative judgments for this migration, not benchmark results.
 
 **Acceptance:** results equal a full parse after every tested edit; representative local edits demonstrably reuse unchanged regions; invalidation remains correct for edits with document-wide effects. Until then, describe the parser as cooperative, not incremental across edits.
 
+## Deferred items
+
+Work postponed while implementing this plan. Each item names where it closes; delete it here when it is done.
+
+| Item | Where it lives now | Closes in |
+| --- | --- | --- |
+| **Merge blocker — publishing.** `orgnote-api` depends on the unpublished `orgnote-parser` via `workspace:*`. The publish itself can succeed, but installing that API release from npm then fails. Ship the WASM inside the API package or publish `orgnote-parser`; verify by installing the packed tarball outside the monorepo and importing `orgnote-api/parser`. | `orgnote-api/package.json` | Before `feat/rust-parser` reaches `dev` or `master`: `api-publish.yml` runs when `orgnote-api/package.json` changes there, which this branch does, and publishes on the next version bump |
+| Two node models coexist. The property-drawer helpers take a structural `PropertyNodeView` and compare `type` instead of calling `is()`, because the editor still passes `org-mode-ast` nodes and `org-edit` passes `orgnote-api/parser` nodes. Return to `OrgNode` with `is()`. | `orgnote-client/src/extensions/org-property-drawer/property-source.ts` | P4 |
+| The editor tree (CodeMirror parser, widgets, `orgNodeGetter`, extension widget types) still uses `org-mode-ast`. | `orgnote-client/src/utils/org-editor/`, `orgnote-api/src/models/{widget,editor,active-editor-context}.ts` | P4 |
+| Encryption metadata and the file-meta mapper still parse with `org-mode-ast`. | `orgnote-api/src/encryption/note-encryption.ts`, `orgnote-api/src/mappers/orgnode-to-file-meta.ts` | P5 |
+| No recovery after a WASM trap: the generated glue keeps one instance, and a trap corrupts its memory for all later calls. The facade must re-create the instance. | `orgnote-api/src/parser/runtime.ts` | P5 |
+| The client renders nothing for `lineBreak` (`\\` at line end, T16), so it disappears from previews. | `orgnote-client/src/components/ContentRenderer.vue` | P5 |
+| Agenda edits rewrite a time range `<… 10:00-11:30>` (T18, `OrgDate.to`) as the equivalent full date range `<… 10:00>--<… 11:30>`. | `orgnote-api/src/utils/org-edit/features/create-task.ts`, agenda edit draft | P5 |
+| WASM loading is verified in Node (the API and client test suites) and in headless Chromium against the SSR build. The SSR server itself only builds, installs and starts: the parser boot is client-only (`server: false`), so server-side initialization is untested and currently unused. | `orgnote-client/src/boot/parser.ts` | P5 runtime matrix: PWA offline, Electron, Capacitor Android/iOS; SSR server only if a server path starts parsing |
+| WASM release profile: the size-optimized build (`opt-level = "z"`, LTO, `panic = "abort"`) is 98 KB brotli against 119 KB; adopt it only after a parse-speed and startup benchmark. | `orgnote-parser/Cargo.toml` | P5 benchmarks |
+
 ## Validation and completion gates
 
 - **Rust repository:** `cargo test`, `cargo fmt --all -- --check`, `cargo clippy --all-targets --all-features -- -D warnings`, fresh WASM smoke tests, live compatibility comparisons and release benchmarks. Newly added tests in OrgNote use flat `test(...)` calls.
@@ -163,7 +179,7 @@ Ratings are qualitative judgments for this migration, not benchmark results.
 - **Client:** `bunx quasar prepare`, `bun run lint`, `bunx vue-tsc --noEmit`, `bun run test:ci`, `bun run build -m ssr` and a running SSR health check on port 3000, plus the platform/performance cases above.
 - **CLI:** `bunx tsc --noEmit -p .`, `bun run test --run`, `bun run build`, plus packaged parser initialization smoke coverage.
 - Complete M2 only when B1–B11 are resolved, contract tests and target-runtime checks pass, and the application works with the old engine disabled. Remove the old dependency only after this gate; track externally published extensions that still depend on its package identity.
-- Update the original migration plan and domain context in the Rust repository. Mark this plan `**Status: COMPLETED**` only after all three milestones are completed, or explicitly split M3 into a linked follow-up plan before closing M2 work.
+- Update the original migration plan and domain context in `orgnote-parser` (`docs/rust-migration.md`, `CONTEXT.md`). Mark this plan `**Status: COMPLETED**` only after all three milestones are completed, or explicitly split M3 into a linked follow-up plan before closing M2 work.
 
 ## Remaining decisions and evidence limits
 
