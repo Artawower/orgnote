@@ -78,7 +78,6 @@ vi.mock('orgnote-api/utils', async (importOriginal) => ({
 }));
 vi.mock('orgnote-api/remote-api', () => ({}));
 vi.mock('orgnote-api/encryption', () => ({}));
-vi.mock('orgnote-api/mappers', () => ({}));
 vi.mock('orgnote-api/commands', () => ({}));
 vi.mock('orgnote-api/sync', () => ({}));
 

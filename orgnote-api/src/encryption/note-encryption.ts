@@ -6,7 +6,7 @@ import {
   WithEncryptionContent,
   WithNoteDecryptionContent,
 } from '../models/encryption';
-import { parse, withMetaInfo } from 'org-mode-ast';
+import { parseOrgWithMeta } from '../parser';
 import { isGpgEncrypted } from '../utils/is-gpg-encrypted';
 
 export interface AbstractEncryptedNote {
@@ -65,7 +65,7 @@ export async function decryptNote<T extends AbstractEncryptedNote>(
   } as WithDecryptionContent<OrgNoteEncryption>;
 
   const decryptedNoteText = await decrypt(decryptionParams);
-  const parsed = withMetaInfo(parse(decryptedNoteText));
+  const parsed = parseOrgWithMeta(decryptedNoteText);
 
   return [
     {

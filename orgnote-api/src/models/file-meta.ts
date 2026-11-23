@@ -1,4 +1,4 @@
-import type { OrgDate, ClockEntry } from 'org-mode-ast';
+import type { OrgDate, ClockEntry } from '../parser';
 
 export interface FileMetaFilter {
   limit?: number;
