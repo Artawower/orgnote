@@ -31,7 +31,6 @@
     "./remote-api": "./dist/remote-api/index.js",
     "./encryption": "./dist/encryption/index.js",
     "./utils": "./dist/utils/index.js",
-    "./mappers": "./dist/mappers/index.js",
     "./parser": "./dist/parser/index.js",
     "./commands": "./dist/commands/index.js",
     "./constants": "./dist/constants/index.js",
