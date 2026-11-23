@@ -1,0 +1,14 @@
+---
+source: tests/block_content.rs
+expression: "parse(\"#+begin_src\\ncode\\n* Head\\n#+end_src\\n\")"
+---
+(root [0-34]
+  (keyword [0-11] (text [0-11] "#+begin_src"))
+  (newLine [11-12] "\n")
+  (paragraph [12-16] (text [12-16] "code"))
+  (newLine [16-17] "\n")
+  (headline [17-34] :level 1
+    (title [17-24] (operator [17-19] "* ") (text [19-23] "Head") (newLine [23-24] "\n"))
+    (section [24-34]
+      (keyword [24-33] (text [24-33] "#+end_src"))
+      (newLine [33-34] "\n"))))

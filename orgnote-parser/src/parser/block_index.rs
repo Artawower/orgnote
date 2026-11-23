@@ -49,7 +49,7 @@ impl BlockIndex {
     }
 }
 
-fn is_headline(line: &str) -> bool {
+pub(crate) fn is_headline(line: &str) -> bool {
     let stars = line.len() - line.trim_start_matches('*').len();
     stars > 0 && line[stars..].starts_with(' ')
 }

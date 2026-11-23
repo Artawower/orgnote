@@ -4,6 +4,9 @@ use crate::tools::{json, sexp};
 
 pub struct Arena {
     pub meta: MetaInfo,
+    /// Nesting levels above this tree when it is the body of a block in
+    /// another document (see `parser::nesting`).
+    pub nesting_base: usize,
     nodes: Vec<OrgNode>,
 }
 
@@ -12,6 +15,7 @@ impl Arena {
         let mut arena = Self {
             nodes: Vec::new(),
             meta: MetaInfo::default(),
+            nesting_base: 0,
         };
         arena.nodes.push(OrgNode::new(NodeType::Root, 0, 0));
         arena

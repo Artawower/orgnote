@@ -11,9 +11,9 @@ Parser-stage state, checked by the live comparison in `tests/compat` against `or
 
 - Blockers B1–B10 and TS parity items D1–D7 are resolved. B7/B8 are guarded by the lifecycle contract, B11 is the comparison driver itself.
 - The corpus has 366 cases (TS spec inputs, plan blockers, synthetic coverage): 321 match TS, 45 differ only by recorded permanent deviations, 0 fail. No tracked open difference (E-item) remains.
-- The permanent deviations T1–T20 follow Org Syntax where TS is wrong, each checked against Emacs `org-element` where behaviour was unclear, or are deliberate safety limits (T19). They are listed with reasons in `tests/compat/README.md`; the main ones are clean heading titles, Org list rules (tags, blank lines, indentation), timestamps (any-language day names, `H:MM`, time ranges), named LaTeX fragments and line breaks, `#+PROPERTY`, and the nesting cap (T19).
+- The permanent deviations T1–T21 follow Org Syntax where TS is wrong, each checked against Emacs `org-element` where behaviour was unclear, or are deliberate safety limits (T19). They are listed with reasons in `tests/compat/README.md`; the main ones are clean heading titles, Org list rules (tags, blank lines, indentation), timestamps (any-language day names, `H:MM`, time ranges), named LaTeX fragments and line breaks, `#+PROPERTY`, and the nesting cap (T19).
 - Source fidelity: leaves tile the input exactly. A generated-document audit (10,000 documents, every prefix) finds no lost text and no panic.
-- Robustness: headlines and lists nest at most 128 levels (T19), so serialization, metadata and JS tree walkers cannot overflow the stack; before the cap about 1000 levels overflowed the WASM stack and corrupted the module. Unclosed blocks are decided up front, so many of them parse in linear time.
+- Robustness: headlines, lists and quote, verse and custom blocks nest at most 128 levels together, across block bodies (T19), so serialization, metadata and JS tree walkers cannot overflow the stack; before the cap about 1000 levels overflowed the WASM stack and corrupted the module. Unclosed blocks are decided up front, so many of them parse in linear time.
 
 Known follow-ups outside the parser: the client has no renderer for `lineBreak`, and agenda edits rewrite a time range `<… 10:00-11:30>` as an equivalent date range.
 
@@ -677,7 +677,7 @@ insta = { version = "1", features = ["yaml"] }
 3. **Source fidelity** — leaves tile the input exactly, so unedited text can be rebuilt from the tree
 4. **`stop_at` is respected** — `advance()` stops once `parsed_pos >= stop_at`; it may finish the current token or construct first. Stopped and resumed parses equal a full parse
 5. **`with_meta_info()` requires a completed parse** — it finalizes first, otherwise returns `Err`
-6. **Bounded nesting** — headlines and lists nest at most `MAX_NESTING_DEPTH` (128) levels
+6. **Bounded nesting** — headlines, lists and blocks with Org content nest at most `MAX_NESTING_DEPTH` (128) levels, across block bodies
 7. **`Unresolved` nodes** — always temporary, may appear in final tree only if unclosed markup
 8. **Arena node 0 is always Root** — invariant for all serialization
 
