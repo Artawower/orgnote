@@ -1,6 +1,6 @@
 import type { Extension } from '@codemirror/state';
 import type { Parser } from '@lezer/common';
-import type { OrgNode } from 'org-mode-ast';
+import type { OrgNode } from 'orgnote-api/parser';
 import { orgMode } from '../parser';
 
 export interface OrgLanguageExtensionOptions {

@@ -18,8 +18,8 @@
 </template>
 
 <script lang="ts" setup>
-import { NodeType } from 'org-mode-ast';
-import type { OrgNode } from 'org-mode-ast';
+import { NodeType } from 'orgnote-api/parser';
+import type { OrgNode } from 'orgnote-api/parser';
 import { DefaultCommands, type StyleSize } from 'orgnote-api';
 import { api } from 'src/boot/api';
 import AppBadge from 'src/components/AppBadge.vue';
@@ -48,7 +48,7 @@ const props = withDefaults(
 
 const rawTags = computed<string[]>(() => {
   if (props.tags?.length) return props.tags;
-  return props.node?.children?.filter((n) => n.is(NodeType.Text)).map((n) => n.value) ?? [];
+  return props.node?.children?.filter((n) => n.is(NodeType.Text)).map((n) => n.value ?? '') ?? [];
 });
 
 const visibleTags = computed(() =>

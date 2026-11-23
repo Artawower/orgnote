@@ -3,7 +3,7 @@
 </template>
 
 <script lang="ts" setup>
-import type { OrgNode } from 'org-mode-ast';
+import type { OrgNode } from 'orgnote-api/parser';
 import AppCheckbox from 'src/components/AppCheckbox.vue';
 import { ref, watch } from 'vue';
 

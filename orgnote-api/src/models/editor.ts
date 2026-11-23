@@ -1,4 +1,4 @@
-import type { OrgNode } from 'org-mode-ast';
+import type { OrgNode } from '../parser';
 import type { Component } from 'vue';
 import type { EditorView } from '@codemirror/view';
 import type { Extension } from '@codemirror/state';

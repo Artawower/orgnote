@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 import type { FileMeta } from 'orgnote-api';
-import type { OrgRepeater } from 'org-mode-ast';
+import type { OrgRepeater } from 'orgnote-api/parser';
 import type { AgendaFilter } from '../models/agenda-task-query';
 import {
   buildAgendaTaskBufferUri,

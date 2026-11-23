@@ -7,7 +7,7 @@
 </template>
 
 <script setup lang="ts">
-import type { OrgNode } from 'org-mode-ast';
+import type { OrgNode } from 'orgnote-api/parser';
 import type { EditorView } from '@codemirror/view';
 import AppLink from 'src/components/AppLink.vue';
 import ContextMenu from 'src/components/ContextMenu.vue';
@@ -35,7 +35,7 @@ defineEmits<{
 
 const node = toRef(props, 'node');
 
-const rawLink = computed(() => node.value.children?.get(1)?.children?.get(1)?.value ?? '');
+const rawLink = computed(() => node.value.children?.[1]?.children?.[1]?.value ?? '');
 const linkAddress = computed(() => normalizeOrgResourcePath(extractOrgLinkTarget(rawLink.value)));
 
 const internal = computed(() => isInternalLink(linkAddress.value));
@@ -49,11 +49,11 @@ const href = computed(() => {
 });
 
 const linkNameNode = computed(() =>
-  (node.value.children?.length ?? 0) === 4 ? node.value.children?.get(2) : null,
+  (node.value.children?.length ?? 0) === 4 ? node.value.children?.[2] : null,
 );
 
 const displayText = computed(
-  () => linkNameNode.value?.children?.get(1)?.rawValue ?? linkAddress.value,
+  () => linkNameNode.value?.children?.[1]?.rawValue ?? linkAddress.value,
 );
 
 const ORG_LINK_MENU_GROUP = 'org-link';

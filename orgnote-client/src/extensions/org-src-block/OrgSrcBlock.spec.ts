@@ -1,7 +1,7 @@
 import { mount } from '@vue/test-utils';
 import { test, expect, vi } from 'vitest';
 import { defineComponent, h } from 'vue';
-import type { OrgNode } from 'org-mode-ast';
+import type { OrgNode } from 'orgnote-api/parser';
 import OrgSrcBlock from './OrgSrcBlock.vue';
 import { getSrcBlockCode } from './src-block-node';
 

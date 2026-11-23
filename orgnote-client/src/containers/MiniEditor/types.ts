@@ -1,4 +1,4 @@
-import type { OrgRepeater } from 'org-mode-ast';
+import type { OrgRepeater } from 'orgnote-api/parser';
 
 export interface MiniEditorSchedule {
   date: string;

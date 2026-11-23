@@ -5,7 +5,7 @@
 </template>
 
 <script lang="ts" setup>
-import type { OrgNode } from 'org-mode-ast';
+import type { OrgNode } from 'orgnote-api/parser';
 import { computed } from 'vue';
 import AppIcon from '../AppIcon.vue';
 
@@ -22,7 +22,7 @@ const PRIORITY_ICONS: Record<string, string> = {
   '#F': 'looks_6',
 };
 
-const priority = computed(() => props.node.children?.get(1)?.value ?? '');
+const priority = computed(() => props.node.children?.[1]?.value ?? '');
 const icon = computed(() => PRIORITY_ICONS[priority.value.toUpperCase()] ?? 'priority_high');
 const priorityLevel = computed(() => priority.value.replace('#', '').toLowerCase());
 </script>

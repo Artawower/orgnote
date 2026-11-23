@@ -1,5 +1,5 @@
 import { indentNodeProp } from '@codemirror/language';
-import { NodeType } from 'org-mode-ast';
+import { NodeType } from 'orgnote-api/parser';
 
 export const orgIndentProps = indentNodeProp.add({
   [NodeType.Section]: (context) => {

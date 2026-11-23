@@ -1,7 +1,7 @@
 import { Decoration, EditorView, ViewPlugin } from '@codemirror/view';
 import type { DecorationSet, ViewUpdate } from '@codemirror/view';
 import type { InlineEmbeddedWidgets } from 'orgnote-api';
-import type { OrgNode } from 'org-mode-ast';
+import type { OrgNode } from 'orgnote-api/parser';
 import { buildInlineWidgetDecorations } from '../widgets/build-inline-widget-decorations';
 
 export interface StandaloneInlineWidgetsOptions {

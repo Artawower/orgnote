@@ -1,5 +1,5 @@
 import { test, expect } from 'vitest';
-import { parse, withMetaInfo } from 'org-mode-ast';
+import { parseOrgWithMeta } from 'orgnote-api/parser';
 import {
   findNodeAtLine,
   getHeadlinePrefix,
@@ -16,7 +16,7 @@ import {
   isToggleableNode,
 } from './org-ast';
 
-const createOrgNode = (doc: string) => withMetaInfo(parse(doc));
+const createOrgNode = (doc: string) => parseOrgWithMeta(doc);
 
 test('findNodeAtLine returns headline at line start', () => {
   const orgNode = createOrgNode('* Headline\nsome text');
@@ -57,164 +57,164 @@ test('findNodeAtLine returns undefined for empty orgNode', () => {
 
 test('getHeadlinePrefix extracts single star', () => {
   const orgNode = createOrgNode('* Headline');
-  const headline = orgNode.children?.first;
+  const headline = orgNode.children?.[0];
   expect(getHeadlinePrefix(headline!)).toBe('* ');
 });
 
 test('getHeadlinePrefix extracts multiple stars', () => {
   const orgNode = createOrgNode('*** Deep headline');
-  const headline = orgNode.children?.first;
+  const headline = orgNode.children?.[0];
   expect(getHeadlinePrefix(headline!)).toBe('*** ');
 });
 
 test('getListItemPrefix extracts bullet prefix', () => {
   const orgNode = createOrgNode('- item');
-  const list = orgNode.children?.first;
-  const listItem = list?.children?.first;
+  const list = orgNode.children?.[0];
+  const listItem = list?.children?.[0];
   expect(getListItemPrefix(listItem!)).toBe('- ');
 });
 
 test('getListItemPrefix extracts numeric prefix', () => {
   const orgNode = createOrgNode('1. item');
-  const list = orgNode.children?.first;
-  const listItem = list?.children?.first;
+  const list = orgNode.children?.[0];
+  const listItem = list?.children?.[0];
   expect(getListItemPrefix(listItem!)).toBe('1. ');
 });
 
 test('getListItemPrefix extracts checkbox prefix', () => {
   const orgNode = createOrgNode('- [ ] task');
-  const list = orgNode.children?.first;
-  const listItem = list?.children?.first;
+  const list = orgNode.children?.[0];
+  const listItem = list?.children?.[0];
   expect(getListItemPrefix(listItem!)).toBe('- [ ] ');
 });
 
 test('getListItemPrefix extracts checked checkbox prefix', () => {
   const orgNode = createOrgNode('- [x] done');
-  const list = orgNode.children?.first;
-  const listItem = list?.children?.first;
+  const list = orgNode.children?.[0];
+  const listItem = list?.children?.[0];
   expect(getListItemPrefix(listItem!)).toBe('- [x] ');
 });
 
 test('getNodePrefix returns headline prefix for headline', () => {
   const orgNode = createOrgNode('** Headline');
-  const headline = orgNode.children?.first;
+  const headline = orgNode.children?.[0];
   expect(getNodePrefix(headline!)).toBe('** ');
 });
 
 test('getNodePrefix returns list prefix for list item', () => {
   const orgNode = createOrgNode('- item');
-  const list = orgNode.children?.first;
-  const listItem = list?.children?.first;
+  const list = orgNode.children?.[0];
+  const listItem = list?.children?.[0];
   expect(getNodePrefix(listItem!)).toBe('- ');
 });
 
 test('getNodePrefixRange returns correct range for headline', () => {
   const orgNode = createOrgNode('* Headline');
-  const headline = orgNode.children?.first;
+  const headline = orgNode.children?.[0];
   const range = getNodePrefixRange(headline!);
   expect(range).toEqual({ from: 0, to: 2 });
 });
 
 test('getNodePrefixRange returns correct range for list item', () => {
   const orgNode = createOrgNode('- item');
-  const list = orgNode.children?.first;
-  const listItem = list?.children?.first;
+  const list = orgNode.children?.[0];
+  const listItem = list?.children?.[0];
   const range = getNodePrefixRange(listItem!);
   expect(range).toEqual({ from: 0, to: 2 });
 });
 
 test('isHeadline returns true for headline', () => {
   const orgNode = createOrgNode('* Headline');
-  const headline = orgNode.children?.first;
+  const headline = orgNode.children?.[0];
   expect(isHeadline(headline!)).toBe(true);
 });
 
 test('isHeadline returns false for list item', () => {
   const orgNode = createOrgNode('- item');
-  const list = orgNode.children?.first;
-  const listItem = list?.children?.first;
+  const list = orgNode.children?.[0];
+  const listItem = list?.children?.[0];
   expect(isHeadline(listItem!)).toBe(false);
 });
 
 test('isListItem returns true for list item', () => {
   const orgNode = createOrgNode('- item');
-  const list = orgNode.children?.first;
-  const listItem = list?.children?.first;
+  const list = orgNode.children?.[0];
+  const listItem = list?.children?.[0];
   expect(isListItem(listItem!)).toBe(true);
 });
 
 test('isBulletListItem returns true for bullet list', () => {
   const orgNode = createOrgNode('- item');
-  const list = orgNode.children?.first;
-  const listItem = list?.children?.first;
+  const list = orgNode.children?.[0];
+  const listItem = list?.children?.[0];
   expect(isBulletListItem(listItem!)).toBe(true);
 });
 
 test('isBulletListItem returns false for numeric list', () => {
   const orgNode = createOrgNode('1. item');
-  const list = orgNode.children?.first;
-  const listItem = list?.children?.first;
+  const list = orgNode.children?.[0];
+  const listItem = list?.children?.[0];
   expect(isBulletListItem(listItem!)).toBe(false);
 });
 
 test('isBulletListItem returns false for checkbox list', () => {
   const orgNode = createOrgNode('- [ ] task');
-  const list = orgNode.children?.first;
-  const listItem = list?.children?.first;
+  const list = orgNode.children?.[0];
+  const listItem = list?.children?.[0];
   expect(isBulletListItem(listItem!)).toBe(false);
 });
 
 test('isNumericListItem returns true for numeric list', () => {
   const orgNode = createOrgNode('1. item');
-  const list = orgNode.children?.first;
-  const listItem = list?.children?.first;
+  const list = orgNode.children?.[0];
+  const listItem = list?.children?.[0];
   expect(isNumericListItem(listItem!)).toBe(true);
 });
 
 test('isNumericListItem returns false for bullet list', () => {
   const orgNode = createOrgNode('- item');
-  const list = orgNode.children?.first;
-  const listItem = list?.children?.first;
+  const list = orgNode.children?.[0];
+  const listItem = list?.children?.[0];
   expect(isNumericListItem(listItem!)).toBe(false);
 });
 
 test('isCheckboxListItem returns true for checkbox', () => {
   const orgNode = createOrgNode('- [ ] task');
-  const list = orgNode.children?.first;
-  const listItem = list?.children?.first;
+  const list = orgNode.children?.[0];
+  const listItem = list?.children?.[0];
   expect(isCheckboxListItem(listItem!)).toBe(true);
 });
 
 test('isCheckboxListItem returns false for bullet list', () => {
   const orgNode = createOrgNode('- item');
-  const list = orgNode.children?.first;
-  const listItem = list?.children?.first;
+  const list = orgNode.children?.[0];
+  const listItem = list?.children?.[0];
   expect(isCheckboxListItem(listItem!)).toBe(false);
 });
 
 test('isOrderedListItem returns true for numbered list', () => {
   const orgNode = createOrgNode('1. item');
-  const list = orgNode.children?.first;
-  const listItem = list?.children?.first;
+  const list = orgNode.children?.[0];
+  const listItem = list?.children?.[0];
   expect(isOrderedListItem(listItem!)).toBe(true);
 });
 
 test('hasCheckbox returns true for checkbox item', () => {
   const orgNode = createOrgNode('- [X] done');
-  const list = orgNode.children?.first;
-  const listItem = list?.children?.first;
+  const list = orgNode.children?.[0];
+  const listItem = list?.children?.[0];
   expect(hasCheckbox(listItem!)).toBe(true);
 });
 
 test('isToggleableNode returns true for headline', () => {
   const orgNode = createOrgNode('* Headline');
-  const headline = orgNode.children?.first;
+  const headline = orgNode.children?.[0];
   expect(isToggleableNode(headline!)).toBe(true);
 });
 
 test('isToggleableNode returns true for list item', () => {
   const orgNode = createOrgNode('- item');
-  const list = orgNode.children?.first;
-  const listItem = list?.children?.first;
+  const list = orgNode.children?.[0];
+  const listItem = list?.children?.[0];
   expect(isToggleableNode(listItem!)).toBe(true);
 });

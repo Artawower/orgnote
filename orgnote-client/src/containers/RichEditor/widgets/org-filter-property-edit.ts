@@ -1,5 +1,5 @@
 import { EditorState, Transaction } from '@codemirror/state';
-import { NodeType, walkTree } from 'org-mode-ast';
+import { NodeType, walkTree } from 'orgnote-api/parser';
 import { orgNodeGetterFacet } from '../facets';
 import { OrgMultilineWidget } from './org-multiline-widget';
 

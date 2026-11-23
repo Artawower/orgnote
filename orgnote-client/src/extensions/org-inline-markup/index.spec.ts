@@ -2,7 +2,7 @@ import { test, expect, beforeEach, afterEach, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { setActivePinia, createPinia } from 'pinia';
 import { orgInlineMarkupExtension, orgInlineMarkupManifest } from './index';
-import { NodeType } from 'org-mode-ast';
+import { NodeType } from 'orgnote-api/parser';
 import type { LineAttributes, WidgetMeta } from 'orgnote-api';
 import { resolveValue } from 'src/utils/resolve-value';
 
@@ -23,7 +23,7 @@ interface InlineWidget {
 
 type MockOrgNode = {
   parent?: MockOrgNode;
-  title?: { children: { get: (idx: number) => unknown } };
+  title?: { children: readonly { checked?: boolean }[] };
   next?: unknown;
   ordered?: boolean;
   is?: (nodeType: NodeType) => boolean;
@@ -217,9 +217,7 @@ test('orgInlineMarkupExtension: ListItem lineClass returns correct class with ch
   const topLevelList = createMockNode(NodeType.List);
   const mockCheckedNode = createMockNode(NodeType.ListItem, {
     title: {
-      children: {
-        get: (idx: number) => (idx === 1 ? { checked: true } : null),
-      },
+      children: [{}, { checked: true }],
     },
     parent: topLevelList,
   });
@@ -244,7 +242,7 @@ test('orgInlineMarkupExtension: ListItem lineClass returns ordered class when pa
 
   const orderedList = createMockNode(NodeType.List, { ordered: true });
   const mockOrderedNode = createMockNode(NodeType.ListItem, {
-    title: { children: { get: () => null } },
+    title: { children: [] },
     parent: orderedList,
   });
 
@@ -270,7 +268,7 @@ test('orgInlineMarkupExtension: ListItem lineClass keeps nested bullet classes s
   const nestedSection = createMockNode(NodeType.Section, { parent: rootListItem });
   const nestedList = createMockNode(NodeType.List, { parent: nestedSection });
   const nestedBulletItem = createMockNode(NodeType.ListItem, {
-    title: { children: { get: () => null } },
+    title: { children: [] },
     parent: nestedList,
   });
 
@@ -300,7 +298,7 @@ test('orgInlineMarkupExtension: ListItem lineClass keeps nested ordered classes 
     ordered: true,
   });
   const nestedOrderedItem = createMockNode(NodeType.ListItem, {
-    title: { children: { get: () => null } },
+    title: { children: [] },
     parent: nestedOrderedList,
   });
 
@@ -327,7 +325,7 @@ test('orgInlineMarkupExtension: ListItem lineClass marks nested list items as se
   const nestedSection = createMockNode(NodeType.Section, { parent: rootListItem });
   const nestedList = createMockNode(NodeType.List, { parent: nestedSection });
   const emptyNestedItem = createMockNode(NodeType.ListItem, {
-    title: { children: { get: () => null } },
+    title: { children: [] },
     parent: nestedList,
   });
 

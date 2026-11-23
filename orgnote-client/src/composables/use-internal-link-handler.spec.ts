@@ -1,5 +1,5 @@
 import { test, expect, vi, beforeEach } from 'vitest';
-import { parse, withMetaInfo, type OrgNode } from 'org-mode-ast';
+import { parseOrg, type OrgNode } from 'orgnote-api/parser';
 
 const MOCK_SCROLL_Y_MARGIN = 42;
 
@@ -298,7 +298,7 @@ const fakeEditorView = { state: { doc: { length: HEADING_DOC.length } } };
 const setHeadingContext = (): void => {
   mockActiveContext = {
     filePath: 'notes/current.org',
-    orgNode: withMetaInfo(parse(HEADING_DOC)),
+    orgNode: parseOrg(HEADING_DOC),
     editorViewGetter: () => fakeEditorView,
   };
 };
@@ -366,7 +366,7 @@ test('useInternalLinkHandler handleHeadingLink uses widget source over active ed
 
   handleHeadingLink('*Other pane heading', {
     editorView: widgetView as never,
-    rootNode: withMetaInfo(parse(widgetDoc)),
+    rootNode: parseOrg(widgetDoc),
   });
 
   expect(mockNavigateToPosition).toHaveBeenCalledWith(widgetView, 0, {
@@ -382,7 +382,7 @@ test('useInternalLinkHandler handleHeadingLink does not search active document f
 
   handleHeadingLink('*Target heading', {
     editorView: widgetView as never,
-    rootNode: withMetaInfo(parse('* Unrelated')),
+    rootNode: parseOrg('* Unrelated'),
   });
 
   expect(mockNavigateToPosition).not.toHaveBeenCalled();
@@ -393,7 +393,7 @@ test('useInternalLinkHandler handleHeadingLink falls back to active editor witho
   setHeadingContext();
   const { handleHeadingLink } = useInternalLinkHandler();
 
-  handleHeadingLink('*Target heading', { rootNode: withMetaInfo(parse('* Unrelated')) });
+  handleHeadingLink('*Target heading', { rootNode: parseOrg('* Unrelated') });
 
   expect(mockNavigateToPosition).toHaveBeenCalledWith(
     fakeEditorView,

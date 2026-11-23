@@ -3,7 +3,7 @@
 </template>
 
 <script setup lang="ts">
-import { NodeType, type OrgNode } from 'org-mode-ast';
+import { NodeType, type OrgNode } from 'orgnote-api/parser';
 
 const props = defineProps<{
   node: OrgNode;

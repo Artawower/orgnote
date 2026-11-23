@@ -2,7 +2,7 @@ import { BaseOrgWidget } from './base-org-widget';
 import type { Range } from '@codemirror/state';
 import type { EditorView, WidgetType } from '@codemirror/view';
 import { Decoration } from '@codemirror/view';
-import type { OrgNode } from 'org-mode-ast';
+import type { OrgNode } from 'orgnote-api/parser';
 import type { EmbeddedWidget, InlineEmbeddedWidget } from 'orgnote-api';
 
 export class OrgInlineWidget extends BaseOrgWidget {

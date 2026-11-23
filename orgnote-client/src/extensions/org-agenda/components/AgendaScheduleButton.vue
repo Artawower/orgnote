@@ -55,7 +55,7 @@
 import { computed, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { format, isPast, isToday, isTomorrow, isYesterday, parseISO } from 'date-fns';
-import type { OrgRepeater } from 'org-mode-ast';
+import type { OrgRepeater } from 'orgnote-api/parser';
 import ActionButton from 'src/components/ActionButton.vue';
 import DatePickerPopover from 'src/components/DatePickerPopover.vue';
 import AppFlex from 'src/components/AppFlex.vue';

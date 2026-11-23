@@ -1,6 +1,6 @@
 # Replace org-mode-ast with the Rust parser
 
-**Status: IN PROGRESS** — P0–P2 done; P3 integrated on `feat/rust-parser` (parser workspace, API facade and node model, `org-edit` and file search on Rust). See [Deferred items](#deferred-items).  
+**Status: IN PROGRESS** — P0–P2 done; P3 integrated on `feat/rust-parser` (parser workspace, API facade and node model, `org-edit` and file search on Rust). P4 started: the editor, widgets and extensions use the Rust node model and `org-mode-ast` is removed from all workspaces; the editor still parses eagerly, cooperative parsing is next. See [Deferred items](#deferred-items).  
 **Created: 2026-11-12**  
 **Scope:** Rust core, WASM package, shared API, client editor and parser consumers.
 
@@ -141,7 +141,7 @@ Ratings are qualitative judgments for this migration, not benchmark results.
 - Measure tokenization, parse, finalization, metadata, serialization, hydration, CodeMirror conversion, worker transfer and paint separately. Track p95 UI task duration, end-to-end latency, allocations and retained WASM memory on a recorded desktop and mobile device.
 - Use an initial 8 ms p95 budget for cooperative parse/conversion tasks on the recorded devices, with no parser-related 50 ms main-thread task in the benchmark corpus. Treat these as acceptance targets to validate, not existing guarantees; change targets only with recorded evidence and an explicit decision.
 - Remove avoidable duplicate full parses of one document version in affected paths. Share immutable results or metadata where useful; never share mutable editing trees across consumers.
-- Migrate direct imports through the facade, including parsing in encryption and indexing paths. Resolve differing parser dependency versions in API/client/CLI. Keep the switch reversible during validation and the old engine available until the gate passes.
+- Migrate direct imports through the facade, including parsing in encryption and indexing paths. Resolve differing parser dependency versions in API/client/CLI. By decision, the old engine is not kept: `org-mode-ast` was removed from all workspaces when the editor moved to the Rust model, and rollback means reverting those revisions.
 - Test offline PWA, Android, iOS, Electron, SSR and CLI startup. Add an SSR build/server health check. Platform branches use existing platform helpers.
 
 **Acceptance:** correctness and performance gates pass; affected runtime paths use the selected engine; disabling the TS engine does not break startup, edits, rendering, metadata or CLI consumers. Roll back on any trap, source loss, stale result or material performance regression.
@@ -163,13 +163,12 @@ Work postponed while implementing this plan. Each item names where it closes; de
 | Item | Where it lives now | Closes in |
 | --- | --- | --- |
 | **Merge blocker — publishing.** `orgnote-api` depends on the unpublished `orgnote-parser` via `workspace:*`. The publish itself can succeed, but installing that API release from npm then fails. Ship the WASM inside the API package or publish `orgnote-parser`; verify by installing the packed tarball outside the monorepo and importing `orgnote-api/parser`. | `orgnote-api/package.json` | Before `feat/rust-parser` reaches `dev` or `master`: `api-publish.yml` runs when `orgnote-api/package.json` changes there, which this branch does, and publishes on the next version bump |
-| Two node models coexist. The property-drawer helpers take a structural `PropertyNodeView` and compare `type` instead of calling `is()`, because the editor still passes `org-mode-ast` nodes and `org-edit` passes `orgnote-api/parser` nodes. Return to `OrgNode` with `is()`. | `orgnote-client/src/extensions/org-property-drawer/property-source.ts` | P4 |
-| The editor tree (CodeMirror parser, widgets, `orgNodeGetter`, extension widget types) still uses `org-mode-ast`. | `orgnote-client/src/utils/org-editor/`, `orgnote-api/src/models/{widget,editor,active-editor-context}.ts` | P4 |
 | No recovery after a WASM trap: the generated glue keeps one instance, and a trap corrupts its memory for all later calls. The facade must re-create the instance. | `orgnote-api/src/parser/runtime.ts` | P5 |
 | The client renders nothing for `lineBreak` (`\\` at line end, T16), so it disappears from previews. | `orgnote-client/src/components/ContentRenderer.vue` | P5 |
 | Agenda edits rewrite a time range `<… 10:00-11:30>` (T18, `OrgDate.to`) as the equivalent full date range `<… 10:00>--<… 11:30>`. | `orgnote-api/src/utils/org-edit/features/create-task.ts`, agenda edit draft | P5 |
 | WASM loading is verified in Node (the API and client test suites) and in headless Chromium against the SSR build. The SSR server itself only builds, installs and starts: the parser boot is client-only (`server: false`), so server-side initialization is untested and currently unused. | `orgnote-client/src/boot/parser.ts` | P5 runtime matrix: PWA offline, Electron, Capacitor Android/iOS; SSR server only if a server path starts parsing |
 | WASM release profile: the size-optimized build (`opt-level = "z"`, LTO, `panic = "abort"`) is 98 KB brotli against 119 KB; adopt it only after a parse-speed and startup benchmark. | `orgnote-parser/Cargo.toml` | P5 benchmarks |
+| A closed quote, verse or custom block parses its body in one step when its `#+end_` line is read, outside the `advance()` token budget; nested blocks reparse their bodies per level (at most `MAX_NESTING_DEPTH`). | `orgnote-parser/src/parser/block_content.rs` | P4 bounded work |
 
 ## Validation and completion gates
 
@@ -177,7 +176,7 @@ Work postponed while implementing this plan. Each item names where it closes; de
 - **API:** `bun run lint`, `bun run test:ci`, `bun run prepub`, `bun pm pack --dry-run`. Build API before checking consumers.
 - **Client:** `bunx quasar prepare`, `bun run lint`, `bunx vue-tsc --noEmit`, `bun run test:ci`, `bun run build -m ssr` and a running SSR health check on port 3000, plus the platform/performance cases above.
 - **CLI:** `bunx tsc --noEmit -p .`, `bun run test --run`, `bun run build`, plus packaged parser initialization smoke coverage.
-- Complete M2 only when B1–B11 are resolved, contract tests and target-runtime checks pass, and the application works with the old engine disabled. Remove the old dependency only after this gate; track externally published extensions that still depend on its package identity.
+- Complete M2 only when B1–B11 are resolved, contract tests and target-runtime checks pass, and the application works with the old engine disabled. The old dependency is already removed (see P5); track externally published extensions that still depend on its package identity.
 - Update the original migration plan and domain context in `orgnote-parser` (`docs/rust-migration.md`, `CONTEXT.md`). Mark this plan `**Status: COMPLETED**` only after all three milestones are completed, or explicitly split M3 into a linked follow-up plan before closing M2 work.
 
 ## Remaining decisions and evidence limits

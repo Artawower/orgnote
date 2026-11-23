@@ -2,7 +2,7 @@ import { test, expect, afterEach } from 'vitest';
 import { EditorState } from '@codemirror/state';
 import { EditorView } from '@codemirror/view';
 import { codeFolding } from '@codemirror/language';
-import { parse, withMetaInfo } from 'org-mode-ast';
+import { parseOrgWithMeta } from 'orgnote-api/parser';
 import {
   isFolded,
   getFoldRangeForHeadline,
@@ -37,7 +37,7 @@ const createEditorView = (doc: string): EditorView => {
   return view;
 };
 
-const createOrgTree = (doc: string) => withMetaInfo(parse(doc));
+const createOrgTree = (doc: string) => parseOrgWithMeta(doc);
 
 const createHeadline = (overrides: Partial<HeadlineInfo> = {}): HeadlineInfo => ({
   start: 0,

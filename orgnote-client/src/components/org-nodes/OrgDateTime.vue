@@ -23,7 +23,7 @@
 </template>
 
 <script lang="ts" setup>
-import type { OrgNode } from 'org-mode-ast';
+import type { OrgNode } from 'orgnote-api/parser';
 import { computed } from 'vue';
 import { format } from 'date-fns';
 import AppDate from 'src/components/AppDate.vue';

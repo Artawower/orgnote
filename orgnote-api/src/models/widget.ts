@@ -1,6 +1,6 @@
 import type { ChangeSpec } from '@codemirror/state';
 import type { EditorView } from '@codemirror/view';
-import type { NodeType, OrgNode } from 'org-mode-ast';
+import type { NodeType, OrgNode } from '../parser';
 import type { Component } from 'vue';
 
 export type EmbeddedWidget = {

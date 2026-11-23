@@ -1,6 +1,6 @@
 import type { DecorationSet, ViewUpdate } from '@codemirror/view';
 import { Decoration, EditorView, ViewPlugin } from '@codemirror/view';
-import type { OrgNode } from 'org-mode-ast';
+import type { OrgNode } from 'orgnote-api/parser';
 import type { MultilineEmbeddedWidgets } from 'orgnote-api';
 import { buildInlineWidgetDecorations } from 'src/utils/org-editor/widgets/build-inline-widget-decorations';
 import { findHighestPriorityWidget } from 'src/utils/org-editor/widgets/find-highest-priority-widget';

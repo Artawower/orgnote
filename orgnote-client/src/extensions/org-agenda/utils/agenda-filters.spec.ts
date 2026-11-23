@@ -1,7 +1,7 @@
 import { format } from 'date-fns';
 import { expect, test } from 'vitest';
 import type { FileMeta } from 'orgnote-api';
-import type { OrgRepeater } from 'org-mode-ast';
+import type { OrgRepeater } from 'orgnote-api/parser';
 import {
   isOverdue,
   isToday,

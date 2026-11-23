@@ -1,7 +1,7 @@
-import type { OrgNode } from 'org-mode-ast';
+import type { OrgNode } from 'orgnote-api/parser';
 
 export const getKeywordName = (orgNode: OrgNode): string | null => {
-  const prefix = orgNode.children?.first;
+  const prefix = orgNode.children?.[0];
   if (!prefix?.value) return null;
 
   const value = prefix.value.toLowerCase();
@@ -14,7 +14,7 @@ export const getKeywordName = (orgNode: OrgNode): string | null => {
 };
 
 export const getKeywordMarker = (orgNode: OrgNode): string => {
-  const prefix = orgNode.children?.first;
+  const prefix = orgNode.children?.[0];
   if (!prefix?.value) return '';
 
   const colonIndex = prefix.value.indexOf(':');
@@ -24,7 +24,7 @@ export const getKeywordMarker = (orgNode: OrgNode): string => {
 };
 
 export const getKeywordValue = (orgNode: OrgNode): string => {
-  const firstChild = orgNode.children?.first;
+  const firstChild = orgNode.children?.[0];
   if (!firstChild?.value) return '';
 
   const colonIndex = firstChild.value.indexOf(':');

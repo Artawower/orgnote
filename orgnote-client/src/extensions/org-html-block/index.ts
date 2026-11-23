@@ -1,6 +1,6 @@
 import type { Extension } from 'orgnote-api';
 import { WidgetType } from 'orgnote-api';
-import { NodeType } from 'org-mode-ast';
+import { NodeType } from 'orgnote-api/parser';
 import OrgHtmlBlock from './OrgHtmlBlock.vue';
 
 const WIDGET_ID = 'org-html-block';

@@ -7,7 +7,7 @@
 </template>
 
 <script setup lang="ts">
-import type { OrgNode } from 'org-mode-ast';
+import type { OrgNode } from 'orgnote-api/parser';
 import { computed, toRef } from 'vue';
 import { to } from 'orgnote-api/utils';
 import AppLink from 'src/components/AppLink.vue';
@@ -19,7 +19,7 @@ const props = defineProps<{
 }>();
 
 const node = toRef(props, 'node');
-const linkAddress = computed(() => node.value.value);
+const linkAddress = computed(() => node.value.value ?? '');
 const contextMenuData = computed<LinkMenuData>(() => ({
   kind: 'external',
   url: linkAddress.value,

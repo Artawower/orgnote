@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 import { calcTotalDays, calcCurrentStreak } from './streak';
-import type { ClockEntry } from 'org-mode-ast';
+import type { ClockEntry } from 'orgnote-api/parser';
 
 const clock = (date: string): ClockEntry => ({ date, start: 0, end: 0 });
 

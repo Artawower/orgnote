@@ -3,7 +3,7 @@
 </template>
 
 <script setup lang="ts">
-import type { OrgNode } from 'org-mode-ast';
+import type { OrgNode } from 'orgnote-api/parser';
 import { computed } from 'vue';
 
 const props = defineProps<{
@@ -12,7 +12,7 @@ const props = defineProps<{
 }>();
 
 const currentNode = computed(() => props.nodeGetter?.() ?? props.node);
-const htmlContent = computed(() => currentNode.value.children?.get(2)?.rawValue ?? '');
+const htmlContent = computed(() => currentNode.value.children?.[2]?.rawValue ?? '');
 </script>
 
 <style lang="scss" scoped>

@@ -1,4 +1,4 @@
-import type { OrgNode } from 'org-mode-ast';
+import type { OrgNode } from 'orgnote-api/parser';
 import type { CommonEmbeddedWidget } from 'orgnote-api';
 
 export const findHighestPriorityWidget = <T extends CommonEmbeddedWidget>(

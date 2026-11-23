@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, expect, test } from 'vitest';
 import { EditorState, Transaction } from '@codemirror/state';
 import { EditorView } from '@codemirror/view';
-import { NodeType, parse } from 'org-mode-ast';
+import { NodeType, parseOrg } from 'orgnote-api/parser';
 import { orgNodeGetterFacet } from '../facets';
 import { readOnlyTransactionFilter } from './org-filter-property-edit';
 import { OrgMultilineWidget } from './org-multiline-widget';
@@ -20,7 +20,7 @@ afterEach(() => {
 });
 
 const createEditor = () => {
-  const root = parse(DOC);
+  const root = parseOrg(DOC);
   const drawer = root.childrenList.find((node) => node.is(NodeType.PropertyDrawer))!;
   const view = new EditorView({
     state: EditorState.create({

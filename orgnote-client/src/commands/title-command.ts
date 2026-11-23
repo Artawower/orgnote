@@ -1,7 +1,7 @@
 import type { Command, OrgNoteApi } from 'orgnote-api';
 import { EDITOR_COMMAND_GROUP } from 'orgnote-api';
 import type { EditorView } from '@codemirror/view';
-import { NodeType, type OrgNode } from 'org-mode-ast';
+import { NodeType, type OrgNode } from 'orgnote-api/parser';
 import {
   EMBEDDED_WIDGET_COMMAND,
   getEmbeddedWidgetBridge,

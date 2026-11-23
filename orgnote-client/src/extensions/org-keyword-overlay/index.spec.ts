@@ -1,5 +1,5 @@
 import { beforeEach, expect, test, vi } from 'vitest';
-import { NodeType, parse } from 'org-mode-ast';
+import { NodeType, parseOrg } from 'orgnote-api/parser';
 import { WidgetType, type OrgLineClass, type WidgetMeta } from 'orgnote-api';
 import { orgKeywordOverlayExtension } from './index';
 
@@ -23,7 +23,7 @@ beforeEach(() => {
   vi.clearAllMocks();
 });
 
-const firstNode = (content: string) => parse(content).children?.first;
+const firstNode = (content: string) => parseOrg(content).children?.[0];
 
 type LineClassWidgetMeta = { type: typeof WidgetType.LineClass; nodeType: NodeType } & OrgLineClass;
 

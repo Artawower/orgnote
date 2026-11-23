@@ -1,5 +1,5 @@
 import { format, parseISO } from 'date-fns';
-import type { OrgRepeater } from 'org-mode-ast';
+import type { OrgRepeater } from 'orgnote-api/parser';
 import { editOrgDocument } from 'orgnote-api/utils';
 
 export interface TaskScheduleInput {

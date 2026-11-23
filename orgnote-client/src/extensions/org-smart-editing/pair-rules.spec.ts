@@ -1,5 +1,5 @@
 import { test, expect } from 'vitest';
-import { parse, withMetaInfo, NodeType, type OrgNode } from 'org-mode-ast';
+import { parseOrgWithMeta, NodeType, type OrgNode } from 'orgnote-api/parser';
 import {
   PAIRS,
   findPairByOpen,
@@ -35,7 +35,7 @@ const createMockView = (doc: string) => {
   } as never;
 };
 
-const createOrgTree = (doc: string): OrgNode => withMetaInfo(parse(doc));
+const createOrgTree = (doc: string): OrgNode => parseOrgWithMeta(doc);
 
 test('PAIRS contains all expected markup symbols', () => {
   const opens = PAIRS.map((p) => p.open);

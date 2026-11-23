@@ -1,5 +1,5 @@
 import type { FileMeta } from 'orgnote-api';
-import type { OrgDate, OrgRepeater } from 'org-mode-ast';
+import type { OrgDate, OrgRepeater } from 'orgnote-api/parser';
 import {
   addDays,
   addHours,

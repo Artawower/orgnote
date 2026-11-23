@@ -41,7 +41,7 @@ import {
 } from './models';
 import { WebSocketClient } from './websocket/client';
 import { WidgetType } from './models/widget-type';
-import { NodeType } from 'org-mode-ast';
+import { NodeType } from './parser';
 import { ExtensionStoreDefinition } from './models/extension-store';
 import { EditorStoreDefinition } from './models/editor-store';
 import { BabelStoreDefinition } from './models/babel-store';

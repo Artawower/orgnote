@@ -11,7 +11,7 @@
 
 <script lang="ts" setup>
 import { computed } from 'vue';
-import { walkTree, type OrgNode } from 'org-mode-ast';
+import { walkTree, type OrgNode } from 'orgnote-api/parser';
 import { api } from 'src/boot/api';
 import { storeToRefs } from 'pinia';
 import AppFlex from './AppFlex.vue';

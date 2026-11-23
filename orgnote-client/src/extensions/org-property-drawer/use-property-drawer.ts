@@ -1,6 +1,6 @@
 import { computed, nextTick, onMounted, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
-import type { OrgNode } from 'org-mode-ast';
+import type { OrgNode } from 'orgnote-api/parser';
 import type { EditorView } from '@codemirror/view';
 import type { OrgPropertyEntry } from 'orgnote-api';
 import {

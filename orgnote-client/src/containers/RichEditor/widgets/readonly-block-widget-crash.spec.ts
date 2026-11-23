@@ -2,7 +2,7 @@ import { afterEach, beforeEach, expect, test } from 'vitest';
 import { EditorState } from '@codemirror/state';
 import type { DecorationSet } from '@codemirror/view';
 import { EditorView } from '@codemirror/view';
-import { NodeType, parse, withMetaInfo } from 'org-mode-ast';
+import { NodeType, parseOrgWithMeta } from 'orgnote-api/parser';
 import type { InlineEmbeddedWidget, MultilineEmbeddedWidget } from 'orgnote-api';
 import {
   orgNodeGetterFacet,
@@ -63,7 +63,7 @@ const hasDecorationsInRange = (decorations: DecorationSet, from: number, to: num
 };
 
 const createReadonlyEditorWithQuoteAndItalicWidgets = () => {
-  const orgNode = withMetaInfo(parse(DOC_QUOTE_WITH_ITALIC));
+  const orgNode = parseOrgWithMeta(DOC_QUOTE_WITH_ITALIC);
   const editorViewRef = { current: null as EditorView | null };
   const multilineField = createMultilineWidgetsField(editorViewRef);
 
@@ -119,7 +119,7 @@ test('multiline widget field keeps block widget visible when cursor moves inside
 
 test('multiline widget field preserves mapped widgets while org AST catches up to doc changes', () => {
   const doc = '#+TITLE: Some text';
-  const orgNode = withMetaInfo(parse(doc));
+  const orgNode = parseOrgWithMeta(doc);
   const editorViewRef = { current: null as EditorView | null };
   const multilineField = createMultilineWidgetsField(editorViewRef);
 
@@ -170,7 +170,7 @@ test('mousedown on multiline widget does not throw RangeError', () => {
 
 test('two identical quote blocks both get decorations when cursor moves', () => {
   const doc = '#+begin_quote\nhello\n#+end_quote\n#+begin_quote\nhello\n#+end_quote';
-  const orgNode = withMetaInfo(parse(doc));
+  const orgNode = parseOrgWithMeta(doc);
   const editorViewRef = { current: null as EditorView | null };
   const multilineField = createMultilineWidgetsField(editorViewRef);
 
@@ -198,7 +198,7 @@ test('two identical quote blocks both get decorations when cursor moves', () => 
 
 test('orgInlineWidgets does not rebuild decorations on cursor movement in readonly mode', () => {
   const doc = '/italic text/';
-  const orgNode = withMetaInfo(parse(doc));
+  const orgNode = parseOrgWithMeta(doc);
 
   const view = new EditorView({
     state: EditorState.create({
@@ -227,7 +227,7 @@ test('orgInlineWidgets does not rebuild decorations on cursor movement in readon
 
 test('multiline widget field prunes a widget whose org node was deleted from the synced tree', () => {
   const doc = '#+TITLE: \nbody';
-  let orgNode = withMetaInfo(parse(doc));
+  let orgNode = parseOrgWithMeta(doc);
   const editorViewRef = { current: null as EditorView | null };
   const multilineField = createMultilineWidgetsField(editorViewRef);
 
@@ -248,7 +248,7 @@ test('multiline widget field prunes a widget whose org node was deleted from the
   expect(countDecorationsInRange(view.state.field(multilineField), 0, doc.length)).toBe(1);
 
   const firstLineTo = view.state.doc.line(1).to;
-  orgNode = withMetaInfo(parse('body'));
+  orgNode = parseOrgWithMeta('body');
   view.dispatch({
     changes: { from: 0, to: firstLineTo + 1 },
     selection: { anchor: 0 },

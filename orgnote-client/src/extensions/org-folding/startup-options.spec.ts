@@ -1,12 +1,12 @@
 import { test, expect } from 'vitest';
-import { parse, withMetaInfo } from 'org-mode-ast';
+import { parseOrgWithMeta } from 'orgnote-api/parser';
 import {
   parseStartupOption,
   getMaxVisibleLevel,
   collectHeadlines,
 } from './startup-options';
 
-const createOrgTree = (doc: string) => withMetaInfo(parse(doc));
+const createOrgTree = (doc: string) => parseOrgWithMeta(doc);
 
 test('parseStartupOption returns null for document without STARTUP', () => {
   const root = createOrgTree('* Headline\nSome content');

@@ -15,7 +15,7 @@
     "experimentalDecorators": true,
     "sourceMap": true,
     "skipLibCheck": true,
-    "types": ["node", "org-mode-ast", "vitest/importMeta"]
+    "types": ["node", "vitest/importMeta"]
   },
   "include": ["src/**/*"],
   "exclude": ["node_modules", "**/*.spec.ts"]

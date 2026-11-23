@@ -1,5 +1,5 @@
 import type { Parser } from '@lezer/common';
-import type { OrgNode } from 'org-mode-ast';
+import type { OrgNode } from 'orgnote-api/parser';
 
 export interface OrgModeParserConfig {
   orgAstChanged?: (arg: OrgNode) => void;

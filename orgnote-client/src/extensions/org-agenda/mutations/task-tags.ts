@@ -1,10 +1,10 @@
-import { NodeType, parse, withMetaInfo, walkTree } from 'org-mode-ast';
-import type { OrgNode } from 'org-mode-ast';
+import { NodeType, parseOrgWithMeta, walkTree } from 'orgnote-api/parser';
+import type { OrgNode } from 'orgnote-api/parser';
 
 const formatTags = (tags: readonly string[]): string => (tags.length ? ` :${tags.join(':')}:` : '');
 
 const findTagListNode = (content: string, headlineStart: number): OrgNode | null => {
-  const ast = withMetaInfo(parse(content));
+  const ast = parseOrgWithMeta(content);
   let found: OrgNode | null = null;
   let inTarget = false;
 

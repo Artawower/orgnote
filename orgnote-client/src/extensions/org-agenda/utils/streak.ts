@@ -1,4 +1,4 @@
-import type { ClockEntry } from 'org-mode-ast';
+import type { ClockEntry } from 'orgnote-api/parser';
 import { differenceInCalendarDays, format, parseISO } from 'date-fns';
 
 const calendarDayFromIso = (isoDate: string): string => format(parseISO(isoDate), 'yyyy-MM-dd');

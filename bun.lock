@@ -14,7 +14,6 @@
         "diff-match-patch": "^1.0.5",
         "neverthrow": "^8.2.0",
         "openpgp": "6.3.0",
-        "org-mode-ast": "0.13.6",
         "orgnote-parser": "workspace:*",
         "partysocket": "1.1.6",
         "picomatch": "4.0.4",
@@ -69,7 +68,6 @@
         "form-data": "4.0.6",
         "neverthrow": "8.2.0",
         "openpgp": "6.3.0",
-        "org-mode-ast": "0.11.7",
         "orgnote-api": "workspace:*",
         "p-map": "7.0.4",
         "partysocket": "1.1.6",
@@ -150,7 +148,6 @@
         "medium-zoom": "1.1.0",
         "neverthrow": "8.2.0",
         "notiwind": "2.1.0",
-        "org-mode-ast": "0.13.6",
         "orgnote-api": "workspace:*",
         "orgnote-parser": "workspace:*",
         "partysocket": "1.1.6",
@@ -2896,8 +2893,6 @@
 
     "ora": ["ora@5.4.1", "", { "dependencies": { "bl": "^4.1.0", "chalk": "^4.1.0", "cli-cursor": "^3.1.0", "cli-spinners": "^2.5.0", "is-interactive": "^1.0.0", "is-unicode-supported": "^0.1.0", "log-symbols": "^4.1.0", "strip-ansi": "^6.0.0", "wcwidth": "^1.0.1" } }, "sha512-5b6Y85tPxZZ7QytO+BQzysW31HJku27cRIlkbAXaNx+BdcVi+LlRFmVXzeF6a7JCwJpyw5c4b+YSVImQIrBpuQ=="],
 
-    "org-mode-ast": ["org-mode-ast@0.13.6", "", {}, "sha512-GLRCe71D82JM4YIhVfz1FZN7OhAsLPvU8Og3Y5/NrJHNTmO1mNb7GCEHE16Vzesme18LPtVrt1xGOWfesRKRlw=="],
-
     "orgnote-api": ["orgnote-api@workspace:orgnote-api"],
 
     "orgnote-cli": ["orgnote-cli@workspace:orgnote-cli"],
@@ -4499,8 +4494,6 @@
     "orgnote-cli/fix-esm-import-path": ["fix-esm-import-path@1.10.0", "", { "dependencies": { "debug": "^4.3.2" }, "bin": { "fix-esm-import-path": "fix-esm-import-path.js" } }, "sha512-c4BoKC4qA8GFAPrApmF4j0QNDWeeaGy51C9/QQw2z671sgfdDmOwUbGmPp/bdyQ4SoThB7CEjy97PJ3LlfuvfA=="],
 
     "orgnote-cli/globals": ["globals@15.12.0", "", {}, "sha512-1+gLErljJFhbOVyaetcwJiJ4+eLe45S2E7P5UiZ9xGfeq3ATQf5DOv9G7MH3gGbKQLkzmNh2DxfZwLdw+j6oTQ=="],
-
-    "orgnote-cli/org-mode-ast": ["org-mode-ast@0.11.7", "", {}, "sha512-bIISf9uxM7NUEwpI577Qonchhd8UuhecB152xZgpW7egytxPjvjKikvoKocwXbUdVmiSx4BPF+72JNDy7oNS9w=="],
 
     "orgnote-cli/typescript": ["typescript@5.6.2", "", { "bin": { "tsc": "bin/tsc", "tsserver": "bin/tsserver" } }, "sha512-NW8ByodCSNCwZeghjN3o+JX5OFH0Ojg6sadjEKY4huZ52TqbJTJnDo5+Tw98lSy63NZvi4n+ez5m2u5d4PkZyw=="],
 

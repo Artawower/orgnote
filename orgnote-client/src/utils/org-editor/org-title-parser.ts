@@ -1,5 +1,5 @@
-import { NodeType, parse, walkTree, withMetaInfo } from 'org-mode-ast';
-import type { OrgNode } from 'org-mode-ast';
+import { NodeType, walkTree, parseOrgWithMeta } from 'orgnote-api/parser';
+import type { OrgNode } from 'orgnote-api/parser';
 
 const HEADLINE_PREFIX = '* ';
 
@@ -9,7 +9,7 @@ export interface TitlePriorityInfo {
   to: number;
 }
 
-const parseTitleAsHeadline = (title: string) => withMetaInfo(parse(`${HEADLINE_PREFIX}${title}`));
+const parseTitleAsHeadline = (title: string) => parseOrgWithMeta(`${HEADLINE_PREFIX}${title}`);
 
 export const extractPriorityFromTitle = (title: string): TitlePriorityInfo | null => {
   const ast = parseTitleAsHeadline(title);

@@ -1,7 +1,7 @@
 import type { Extension } from '@codemirror/state';
 import { EditorState } from '@codemirror/state';
 import { EditorView, placeholder as cmPlaceholder } from '@codemirror/view';
-import type { OrgNode } from 'org-mode-ast';
+import type { OrgNode } from 'orgnote-api/parser';
 import type { Parser } from '@lezer/common';
 import { createBaseEditorExtensions } from './extensions/base';
 import { createOrgLanguageExtension } from './extensions/language';

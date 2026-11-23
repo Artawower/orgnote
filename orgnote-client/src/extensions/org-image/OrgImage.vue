@@ -18,7 +18,7 @@
 </template>
 
 <script setup lang="ts">
-import type { OrgNode } from 'org-mode-ast';
+import type { OrgNode } from 'orgnote-api/parser';
 import { computed, ref, watchEffect } from 'vue';
 import { uint8ArrayToBase64, isNullable, to } from 'orgnote-api/utils';
 import { I18N } from 'orgnote-api';
@@ -46,7 +46,7 @@ const resolvedSrc = ref<string | null>(null);
 
 const currentNode = computed(() => props.nodeGetter?.() ?? props.node);
 
-const rawLink = computed(() => currentNode.value.children?.get(1)?.children?.get(1)?.value ?? '');
+const rawLink = computed(() => currentNode.value.children?.[1]?.children?.[1]?.value ?? '');
 const imagePath = computed(() => normalizeOrgResourcePath(extractOrgLinkTarget(rawLink.value)));
 
 const pane = api.core.usePane();
@@ -65,10 +65,10 @@ const truncatedPath = computed(() => {
 });
 
 const linkNameNode = computed(() =>
-  (currentNode.value.children?.length ?? 0) === 4 ? currentNode.value.children?.get(2) : null,
+  (currentNode.value.children?.length ?? 0) === 4 ? currentNode.value.children?.[2] : null,
 );
 
-const imageAlt = computed(() => linkNameNode.value?.children?.get(1)?.rawValue ?? imagePath.value);
+const imageAlt = computed(() => linkNameNode.value?.children?.[1]?.rawValue ?? imagePath.value);
 
 const readImageAsDataUrl = async (path: string): Promise<string | null> => {
   const fs = api.core.useFileSystem();

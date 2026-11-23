@@ -1,7 +1,7 @@
 import type { CommonEmbeddedWidget } from 'orgnote-api';
 import type { EditorView } from '@codemirror/view';
 import { WidgetType } from '@codemirror/view';
-import type { OrgNode } from 'org-mode-ast';
+import type { OrgNode } from 'orgnote-api/parser';
 import { useKeyboardState } from 'src/composables/use-viewport-behavior';
 import { desktopOnly, mobileOnly } from 'src/utils/platform-specific';
 

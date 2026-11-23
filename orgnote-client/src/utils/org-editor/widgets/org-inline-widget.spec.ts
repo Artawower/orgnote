@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { EditorState } from '@codemirror/state';
 import { EditorView } from '@codemirror/view';
-import { NodeType, type OrgNode } from 'org-mode-ast';
+import { NodeType, type OrgNode } from 'orgnote-api/parser';
 import type { InlineEmbeddedWidget, WidgetBuilderParams } from 'orgnote-api';
 import { OrgInlineWidget } from './org-inline-widget';
 

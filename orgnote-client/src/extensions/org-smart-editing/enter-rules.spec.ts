@@ -1,8 +1,8 @@
 import { test, expect } from 'vitest';
-import { parse, withMetaInfo, walkTree, type OrgNode } from 'org-mode-ast';
+import { parseOrgWithMeta, walkTree, type OrgNode } from 'orgnote-api/parser';
 import { enterRules } from './enter-rules';
 
-const createOrgTree = (doc: string): OrgNode => withMetaInfo(parse(doc));
+const createOrgTree = (doc: string): OrgNode => parseOrgWithMeta(doc);
 
 const findNodeAtPosition = (root: OrgNode, pos: number): OrgNode | undefined => {
   let exactMatch: OrgNode | undefined;

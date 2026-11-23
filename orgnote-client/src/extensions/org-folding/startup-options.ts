@@ -1,5 +1,5 @@
-import type { OrgNode } from 'org-mode-ast';
-import { NodeType, walkTree } from 'org-mode-ast';
+import type { OrgNode } from 'orgnote-api/parser';
+import { NodeType, walkTree } from 'orgnote-api/parser';
 
 const STARTUP_OPTIONS = [
   'showeverything',

@@ -23,7 +23,7 @@
 
 <script setup lang="ts">
 import { computed } from 'vue';
-import { NodeType, type OrgNode } from 'org-mode-ast';
+import { NodeType, type OrgNode } from 'orgnote-api/parser';
 import type { Header, Item } from 'vue3-easy-data-table';
 import { storeToRefs } from 'pinia';
 
@@ -42,7 +42,7 @@ const tooltipDelay = computed(() => config.value.ui.tooltipDelay);
 const currentNode = computed(() => props.nodeGetter?.() ?? props.node);
 
 const headers = computed<Header[]>(() =>
-  (currentNode.value.children?.first?.children ?? [])
+  (currentNode.value.children?.[0]?.children ?? [])
     .filter((n: OrgNode) => n.is(NodeType.TableCell))
     .map((h: OrgNode) => {
       const rawText = h.rawValue;

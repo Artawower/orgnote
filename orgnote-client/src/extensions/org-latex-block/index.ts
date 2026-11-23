@@ -1,6 +1,6 @@
 import type { Extension } from 'orgnote-api';
 import { WidgetType } from 'orgnote-api';
-import { NodeType } from 'org-mode-ast';
+import { NodeType } from 'orgnote-api/parser';
 import OrgLatexBlock from './OrgLatexBlock.vue';
 
 const WIDGET_ID_EXPORT = 'org-latex-export-block';

@@ -26,7 +26,7 @@
 
 <script lang="ts" setup>
 import { useI18n } from 'vue-i18n';
-import type { OrgRepeater } from 'org-mode-ast';
+import type { OrgRepeater } from 'orgnote-api/parser';
 import AppFlex from 'src/components/AppFlex.vue';
 import AppIcon from 'src/components/AppIcon.vue';
 import { extensionI18nKeys as i18nKeys } from 'src/constants/extension-i18n-keys';

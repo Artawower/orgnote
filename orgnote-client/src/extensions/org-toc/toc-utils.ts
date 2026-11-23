@@ -1,4 +1,4 @@
-import { walkTree, NodeType, type OrgNode } from 'org-mode-ast';
+import { walkTree, NodeType, type OrgNode } from 'orgnote-api/parser';
 import type { TocTreeNode } from './toc-tree';
 
 interface HeadlineData {

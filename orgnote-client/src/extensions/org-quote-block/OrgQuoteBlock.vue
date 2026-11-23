@@ -1,15 +1,13 @@
 <template>
   <div class="org-quote-wrapper">
     <blockquote class="org-quote">
-      <p v-for="(child, i) in quoteChildren" :key="i">
-        <content-renderer :node="child" />
-      </p>
+      <content-renderer v-if="quoteBody" :node="quoteBody" />
     </blockquote>
   </div>
 </template>
 
 <script setup lang="ts">
-import type { OrgNode } from 'org-mode-ast';
+import { NodeType, type OrgNode } from 'orgnote-api/parser';
 import { computed } from 'vue';
 import ContentRenderer from 'src/components/ContentRenderer.vue';
 
@@ -19,7 +17,9 @@ const props = defineProps<{
 }>();
 
 const currentNode = computed(() => props.nodeGetter?.() ?? props.node);
-const quoteChildren = computed(() => currentNode.value?.children?.get(2)?.children ?? []);
+const quoteBody = computed(() =>
+  currentNode.value?.children.find((child) => child.is(NodeType.BlockBody)),
+);
 </script>
 
 <style scoped lang="scss">
@@ -33,9 +33,5 @@ const quoteChildren = computed(() => currentNode.value?.children?.get(2)?.childr
   padding-left: var(--padding-lg);
   margin: 0;
   font-style: italic;
-
-  p {
-    margin: 0;
-  }
 }
 </style>

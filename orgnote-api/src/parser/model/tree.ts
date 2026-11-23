@@ -32,3 +32,33 @@ export const findNextSibling = (
   }
   return undefined;
 };
+
+/** Visit the ancestors of `node`, nearest first, until `callback` returns `true`. */
+export const walkThroughParents = (
+  node: OrgNode,
+  callback: (parent: OrgNode) => boolean | void
+): void => {
+  for (let parent = node.parent; parent; parent = parent.parent) {
+    if (callback(parent)) return;
+  }
+};
+
+/**
+ * The nearest ancestor matching `predicate`. A predicate may return
+ * `[found, stop]` to end the search early without a match.
+ */
+export const findParent = (
+  node: OrgNode,
+  predicate: (parent: OrgNode) => boolean | [boolean, boolean]
+): OrgNode | undefined => {
+  let found: OrgNode | undefined;
+  walkThroughParents(node, (parent) => {
+    const result = predicate(parent);
+    const [isFound, isFinished] = Array.isArray(result)
+      ? result
+      : [result, false];
+    if (isFound) found = parent;
+    return isFound || isFinished;
+  });
+  return found;
+};
