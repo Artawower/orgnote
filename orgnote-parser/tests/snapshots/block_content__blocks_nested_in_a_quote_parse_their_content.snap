@@ -1,0 +1,26 @@
+---
+source: tests/block_content.rs
+expression: "parse(\"#+begin_quote\\nout\\n#+begin_verse\\nin *b*\\n#+end_verse\\n#+end_quote\\n\")"
+---
+(root [0-63]
+  (quoteBlock [0-62]
+    (blockHeader [0-13]
+      (keyword [0-13] (text [0-13] "#+begin_quote")))
+    (newLine [13-14] "\n")
+    (blockBody [14-50]
+      (text [14-17] "out")
+      (newLine [17-18] "\n")
+      (verseBlock [18-50]
+        (blockHeader [18-31]
+          (keyword [18-31] (text [18-31] "#+begin_verse")))
+        (newLine [31-32] "\n")
+        (blockBody [32-38]
+          (text [32-35] "in ")
+          (bold [35-38] (operator [35-36] "*") (text [36-37] "b") (operator [37-38] "*")))
+        (newLine [38-39] "\n")
+        (blockFooter [39-50]
+          (keyword [39-50] (text [39-50] "#+end_verse")))))
+    (newLine [50-51] "\n")
+    (blockFooter [51-62]
+      (keyword [51-62] (text [51-62] "#+end_quote"))))
+  (newLine [62-63] "\n"))

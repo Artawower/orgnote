@@ -1,0 +1,24 @@
+---
+source: tests/block_content.rs
+expression: "parse(\"#+BEGIN_QUOTE\\nhello *bold* [[https://example.com][x]]\\nline two\\n#+END_QUOTE\\n\")"
+---
+(root [0-75]
+  (quoteBlock [0-74]
+    (blockHeader [0-13]
+      (keyword [0-13] (text [0-13] "#+BEGIN_QUOTE")))
+    (newLine [13-14] "\n")
+    (blockBody [14-62]
+      (text [14-20] "hello ")
+      (bold [20-26] (operator [20-21] "*") (text [21-25] "bold") (operator [25-26] "*"))
+      (text [26-27] " ")
+      (link [27-53]
+        (operator [27-28] "[")
+        (linkUrl [28-49] (operator [28-29] "[") (text [29-48] "https://example.com") (operator [48-49] "]"))
+        (linkName [49-52] (operator [49-50] "[") (text [50-51] "x") (operator [51-52] "]"))
+        (operator [52-53] "]"))
+      (newLine [53-54] "\n")
+      (text [54-62] "line two"))
+    (newLine [62-63] "\n")
+    (blockFooter [63-74]
+      (keyword [63-74] (text [63-74] "#+END_QUOTE"))))
+  (newLine [74-75] "\n"))

@@ -1,5 +1,6 @@
 use std::sync::Arc;
 
+use crate::parser::block_content;
 use crate::parser::builder::AstBuilder;
 use crate::parser::context::ParseContext;
 use crate::parser::handlers::inline_objects;
@@ -52,6 +53,14 @@ impl Parser {
             rewound: false,
             config,
         }
+    }
+
+    /// A parser for the body of a block with Org content, `nesting_base`
+    /// levels deep in the enclosing document.
+    pub(crate) fn nested(input: &str, config: ParserConfig, nesting_base: usize) -> Self {
+        let mut parser = Self::with_config(input, config);
+        parser.builder.arena.nesting_base = nesting_base;
+        parser
     }
 
     pub fn advance(&mut self, max_tokens: usize) -> bool {
@@ -301,7 +310,10 @@ impl Parser {
                 // Potential #+end_ — fall through to outer dispatch
                 None
             }
-            TokenKind::Star if self.ctx.at_line_start => {
+            TokenKind::Star
+                if self.ctx.at_line_start
+                    && crate::parser::block_index::is_headline(&self.input[token.start..]) =>
+            {
                 // A headline ends an unclosed block: reparse its body, then
                 // read this headline again.
                 self.ctx.block.line_only_whitespace = false;
@@ -1294,7 +1306,11 @@ impl Parser {
                 true
             }
             keyword::EndOfLineSignal::BlockEnd(kw_id) => {
+                let open = self.ctx.block.block_begin.zip(self.ctx.block.current_body);
                 block::end(&mut self.builder, &mut self.ctx, kw_id);
+                if let Some((block_id, body_id)) = open {
+                    self.parse_block_body(block_id, body_id);
+                }
                 true
             }
             keyword::EndOfLineSignal::BabelCall(kw_id) => {
@@ -1874,6 +1890,17 @@ impl Parser {
     /// Run finalization passes in-place (for the incremental OrgParser path).
     pub fn finalize_in_place(&mut self) {
         self.run_finalization_passes();
+    }
+
+    /// The tree before finalization: for a nested body, whose passes run with
+    /// the enclosing document.
+    pub(crate) fn into_raw_arena(mut self) -> Arena {
+        while !self.advance(usize::MAX) {}
+        self.builder.arena
+    }
+
+    fn parse_block_body(&mut self, block_id: NodeId, body_id: NodeId) {
+        block_content::parse_body(&mut self.builder.arena, block_id, body_id, &self.config);
     }
 
     pub fn into_arena(mut self) -> Arena {

@@ -143,6 +143,26 @@ const verifyDeepNesting = () => {
 	session.free();
 };
 
+// Lists inside blocks share the nesting cap: no call overflows the
+// stack, and the instance still parses afterwards.
+const listsAroundBlocks = (layers, indent) => {
+	const items = Array.from({ length: 100 }, (_, level) => `${" ".repeat(indent + 2 * level)}- x\n`).join("");
+	if (layers <= 1) return items;
+	const blockIndent = " ".repeat(indent + 200);
+	const inner = listsAroundBlocks(layers - 1, 0);
+	return `${items}${blockIndent}#+begin_layer${layers}\n${inner}${blockIndent}#+end_layer${layers}\n`;
+};
+
+const verifyNestingAcrossBlocks = () => {
+	const text = listsAroundBlocks(12, 0);
+	const tree = parser.parse_with_meta(text);
+	expect(tree.end === text.length, "Lists inside blocks parse");
+	const flat = parser.parse_flat(text);
+	expect(flat.types.length > 0, "Lists inside blocks flatten");
+	flat.free();
+	expect(parser.parse("ok").end === 2, "Parser works after deep block nesting");
+};
+
 // The flat tree rebuilds into exactly the nested tree of parse().
 const SLOT_FIELDS = ["children", "title", "section"];
 const rebuildFlat = (flat) => {
@@ -182,6 +202,7 @@ verifyFullParse();
 verifyFlatTree();
 verifyNestedUnclosedBlocks();
 verifyDeepNesting();
+verifyNestingAcrossBlocks();
 verifyPartialParse();
 verifyMetaBeforeFinalize();
 verifyMetaRejectsPartialParse();

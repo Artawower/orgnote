@@ -1,3 +1,4 @@
+pub mod block_content;
 pub mod block_index;
 pub mod builder;
 pub mod context;

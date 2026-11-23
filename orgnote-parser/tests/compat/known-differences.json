@@ -370,5 +370,21 @@
 			"root.meta.headings[128].end: ts=8905 rust=8772",
 			"root.children[0].section.children[0].section.children[0].section.children[0].section.children[0].section.children[0].section.children[0].section.children[0].section.children[0].section.children[0].section.children[0].section.children[0].section.children[0].section.children[0].section.children[0].section.children[0].section.children[0].section.children[0].section.children[0].section.children[0].section.children[0].section.children[0].section.children[0].section.children[0].section.children[0].section.children[0].section.children[0].section.children[0].section.children[0].section.children[0].section.children[0].section.children[0].section.children[0].section.children[0].section.children[0].section.children[0].section.children[0].section.children[0].section.children[0].section.children[0].section.children[0].section.children[0].section.children[0].section.children[0].section.children[0].section.children[0].section.children[0].section.children[0].section.children[0].section.children[0].section.children[0].section.children[0].section.children[0].section.children[0].section.children[0].section.children[0].section.children[0].section.children[0].section.children[0].section.children[0].section.children[0].section.children[0].section.children[0].section.children[0].section.children[0].section.children[0].section.children[0].section.children[0].section.children[0].section.children[0].section.children[0].section.children[0].section.children[0].section.children[0].section.children[0].section.children[0].section.children[0].section.children[0].section.children[0].section.children[0].section.children[0].section.children[0].section.children[0].section.children[0].section.children[0].section.children[0].section.children[0].section.children[0].section.children[0].section.children[0].section.children[0].section.children[0].section.children[0].section.children[0].section.children[0].section.children[0].section.children[0].section.children[0].section.children[0].section.children[0].section.children[0].section.children[0].section.children[0].section.children[0].section.children[0].section.children[0].section.children[0].section.children[0].section.children[0].section.children[0].section.children[0].section.children[0].section.children[0].section.children[0].section.children[0].section.children[0].section.children[0].section.children[0].section.children[0].section.children[0].section.children[0].section.children[0].section.children[0].section.children[0].section.children[0].section.children[0].section.children[0]: ts=headline[8379-8905] \"\" rust=headline[8379-8509] \"\" (siblings from here: ts#7e7215a892a5 rust#94d5aa76ed4d)"
 		]
+	},
+	"verse-and-center-block-content": {
+		"tracking": [
+			"T21"
+		],
+		"differences": [
+			"root.children[0]: ts=undefined[0-34] \"\" rust=verseBlock[0-34] \"\" (siblings from here: ts#3478240143d9 rust#1f43917cfa5d)"
+		]
+	},
+	"block-body-star-lines": {
+		"tracking": [
+			"T12"
+		],
+		"differences": [
+			"root.children[0].children[2]: ts=blockBody[19-31] \"\" rust=blockBody[19-30] \"\" (siblings from here: ts#1f66f0b27ab2 rust#295e2db63549)"
+		]
 	}
 }

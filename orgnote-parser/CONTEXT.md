@@ -47,5 +47,5 @@
 - **Links**: Link, RawLink, LinkUrl, LinkName
 - **Lists**: List, ListItem, ListTag, Progress
 - **Keywords/Properties**: Keyword, Comment, FixedWidth, PropertyDrawer, Property, BlockProperty, InlineHtml
-- **Blocks**: SrcBlock, QuoteBlock, ExampleBlock, HtmlBlock, ExportBlock, CommentBlock, BlockHeader, BlockBody, BlockFooter, SrcLanguage, HeaderArg
+- **Blocks**: SrcBlock, QuoteBlock, VerseBlock, CustomBlock, ExampleBlock, HtmlBlock, ExportBlock, CommentBlock, BlockHeader, BlockBody, BlockFooter, SrcLanguage, HeaderArg. Quote, verse and custom block bodies hold parsed Org content (no paragraph wrappers); the other bodies are raw text.
 - **Tables**: Table, TableRow, TableCell, TableDelimiter
