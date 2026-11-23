@@ -7,7 +7,7 @@
 <script setup lang="ts">
 import ContentRenderer from '../ContentRenderer.vue';
 import { toRef } from 'vue';
-import type { OrgNode } from 'org-mode-ast';
+import type { OrgNode } from 'orgnote-api/parser';
 import { api } from 'src/boot/api';
 import { i18n } from 'orgnote-api';
 

@@ -2,7 +2,7 @@ import { test, expect, beforeEach, vi } from 'vitest';
 import { setActivePinia, createPinia } from 'pinia';
 import { useEditorStore } from './editor';
 import { WidgetType } from 'orgnote-api';
-import { NodeType } from 'org-mode-ast';
+import { NodeType } from 'orgnote-api/parser';
 
 vi.mock('src/utils/dynamic-component', () => ({
   useDynamicComponent: () => ({

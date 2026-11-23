@@ -1,5 +1,5 @@
 import type { TransactionSpec } from '@codemirror/state';
-import { NodeType, findParent, walkThroughParents, type OrgNode } from 'org-mode-ast';
+import { NodeType, findParent, walkThroughParents, type OrgNode } from 'orgnote-api/parser';
 
 const markupNodeTypes = [
   NodeType.Bold,
@@ -16,7 +16,7 @@ const isMarkupOperator = (node: OrgNode): boolean =>
   node.is(NodeType.Operator) && !!node.parent && isMarkupType(node.parent);
 
 const isLastChildClosingOperator = (op: OrgNode): boolean =>
-  op.is(NodeType.Operator) && op.parent?.children?.last === op;
+  op.is(NodeType.Operator) && op.parent?.children?.at(-1) === op;
 
 const resolveOutermostMarkupEnd = (closingOp: OrgNode): number => {
   if (!closingOp.parent) return closingOp.end;
@@ -25,7 +25,7 @@ const resolveOutermostMarkupEnd = (closingOp: OrgNode): number => {
   walkThroughParents(outermost, (parent) => {
     if (!isMarkupType(parent)) return true;
 
-    const parentLastChild = parent.children?.last;
+    const parentLastChild = parent.children?.at(-1);
     const isAdjacentClosingOperator =
       parentLastChild?.is(NodeType.Operator) && parentLastChild.start === outermost.end;
 
@@ -227,7 +227,7 @@ const exitList = (node: OrgNode): TransactionSpec | undefined => {
   const listItem = node.parent?.parent;
   if (!listItem) return;
 
-  const isCheckList = titleParent?.children.get(1)?.is(NodeType.Checkbox);
+  const isCheckList = titleParent?.children[1]?.is(NodeType.Checkbox);
   const rawValue = titleParent.children
     ?.slice(isCheckList ? 2 : 1)
     .map((n: OrgNode) => n.rawValue)
@@ -264,7 +264,7 @@ const exitBlockOnEmptyLines = (node: OrgNode): TransactionSpec | undefined => {
     return;
   }
 
-  const trailingNewlines = node.value.match(/\n{2,}$/);
+  const trailingNewlines = node.value?.match(/\n{2,}$/);
   if (!trailingNewlines) return;
 
   const newlinesToRemove = trailingNewlines[0].length;

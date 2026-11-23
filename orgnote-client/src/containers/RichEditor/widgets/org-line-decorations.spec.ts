@@ -1,7 +1,7 @@
 import { test, expect, beforeEach, afterEach } from 'vitest';
 import { EditorState } from '@codemirror/state';
 import { EditorView } from '@codemirror/view';
-import { NodeType, parse, withMetaInfo } from 'org-mode-ast';
+import { NodeType, parseOrgWithMeta } from 'orgnote-api/parser';
 import type { OrgLineClasses } from 'orgnote-api';
 import { orgNodeGetterFacet, lineClassesFacet } from '../facets';
 import { orgLineDecoration } from './org-line-decorations';
@@ -18,7 +18,7 @@ afterEach(() => {
 });
 
 const createEditorView = (doc: string, lineClasses: OrgLineClasses): EditorView => {
-  const orgNode = withMetaInfo(parse(doc));
+  const orgNode = parseOrgWithMeta(doc);
 
   return new EditorView({
     state: EditorState.create({

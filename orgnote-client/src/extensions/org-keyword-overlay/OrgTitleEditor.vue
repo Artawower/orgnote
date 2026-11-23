@@ -19,7 +19,7 @@
 
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
-import { parse, walkTree, type OrgNode } from 'org-mode-ast';
+import { parseOrg, walkTree, type OrgNode } from 'orgnote-api/parser';
 import type { EditorView } from '@codemirror/view';
 import { useI18n } from 'vue-i18n';
 import { I18N } from 'orgnote-api';
@@ -66,7 +66,7 @@ const isTitleNode = (node: OrgNode): boolean => getKeywordName(node) === 'title'
 const findCurrentTitleNode = (): OrgNode | undefined => {
   let titleAtStart: OrgNode | undefined;
   let firstTitle: OrgNode | undefined;
-  walkTree(parse(props.editorView.state.doc.toString()), (node) => {
+  walkTree(parseOrg(props.editorView.state.doc.toString()), (node) => {
     if (!isTitleNode(node)) return false;
     firstTitle ??= node;
     if (node.start !== props.node.start) return false;

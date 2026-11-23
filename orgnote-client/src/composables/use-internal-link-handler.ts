@@ -12,7 +12,7 @@ import { buildNoteContent } from 'src/utils/create-note-from-link';
 import { buildBufferUri, isOrgFile, type BufferScheme, type BufferViewerStore } from 'orgnote-api';
 import { to, isNullable } from 'orgnote-api/utils';
 import type { EditorView } from '@codemirror/view';
-import type { OrgNode } from 'org-mode-ast';
+import type { OrgNode } from 'orgnote-api/parser';
 import { extractOrgTitleFromPath } from 'src/utils/extract-org-title-from-path';
 import { createLinkedNote, persistLinkedNote } from 'src/composables/create-linked-note';
 

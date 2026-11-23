@@ -1,5 +1,5 @@
 import type { FileTask } from 'orgnote-api';
-import type { OrgRepeater } from 'org-mode-ast';
+import type { OrgRepeater } from 'orgnote-api/parser';
 
 export interface AgendaTask extends FileTask {
   filePath: string;

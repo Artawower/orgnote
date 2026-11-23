@@ -1,5 +1,5 @@
 import type { Component } from 'vue';
-import { NodeType } from 'org-mode-ast';
+import { NodeType } from 'orgnote-api/parser';
 import type { InlineEmbeddedWidgets, WidgetBuilder } from 'orgnote-api';
 import OrgCheckbox from 'src/components/org-nodes/OrgCheckbox.vue';
 import OrgHorizontalRule from 'src/components/org-nodes/OrgHorizontalRule.vue';

@@ -1,5 +1,5 @@
 import { foldNodeProp } from '@codemirror/language';
-import { NodeType } from 'org-mode-ast';
+import { NodeType } from 'orgnote-api/parser';
 
 export const orgFoldProps = foldNodeProp.add({
   [NodeType.Headline]: (context) => {

@@ -2,7 +2,7 @@ import { expect, test, vi } from 'vitest';
 import { Decoration } from '@codemirror/view';
 import { EditorState } from '@codemirror/state';
 import type { EditorView } from '@codemirror/view';
-import { NodeType, type OrgNode } from 'org-mode-ast';
+import { NodeType, type OrgNode } from 'orgnote-api/parser';
 import type { InlineEmbeddedWidgets } from 'orgnote-api';
 import { buildInlineWidgetDecorations } from './build-inline-widget-decorations';
 
@@ -14,7 +14,7 @@ const createMockOrgNode = (overrides: Partial<OrgNode> = {}): OrgNode =>
     value: '[ ]',
     type: NodeType.Checkbox,
     parent: null,
-    children: null,
+    children: [],
     is: (t: NodeType) => t === NodeType.Checkbox,
     isNot: (t: NodeType) => t !== NodeType.Checkbox,
     ...overrides,

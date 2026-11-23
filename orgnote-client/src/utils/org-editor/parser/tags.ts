@@ -1,7 +1,7 @@
 import { cmNodes } from './node-ids';
 import type { Tag } from '@lezer/highlight';
 import { Tag as TagClass, styleTags, tags as t } from '@lezer/highlight';
-import { NodeType } from 'org-mode-ast';
+import { NodeType } from 'orgnote-api/parser';
 
 const orgStyledNodes = [
   NodeType.Bold,

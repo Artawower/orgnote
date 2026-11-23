@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
-import { NodeType } from 'org-mode-ast';
-import type { OrgNode } from 'org-mode-ast';
+import { NodeType } from 'orgnote-api/parser';
+import type { OrgNode } from 'orgnote-api/parser';
 import type { InlineEmbeddedWidget } from 'orgnote-api';
 import { findHighestPriorityWidget } from './find-highest-priority-widget';
 

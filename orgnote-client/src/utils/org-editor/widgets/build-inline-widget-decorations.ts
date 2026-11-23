@@ -1,8 +1,8 @@
 import { Decoration } from '@codemirror/view';
 import type { DecorationSet, EditorView } from '@codemirror/view';
 import type { Range } from '@codemirror/state';
-import { walkTree } from 'org-mode-ast';
-import type { OrgNode } from 'org-mode-ast';
+import { walkTree } from 'orgnote-api/parser';
+import type { OrgNode } from 'orgnote-api/parser';
 import type { InlineEmbeddedWidget, InlineEmbeddedWidgets } from 'orgnote-api';
 import { OrgInlineWidget } from './org-inline-widget';
 import { findHighestPriorityWidget } from './find-highest-priority-widget';

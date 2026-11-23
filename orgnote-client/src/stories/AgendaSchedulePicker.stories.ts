@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/vue3-vite';
 import { computed, ref } from 'vue';
-import type { OrgRepeater } from 'org-mode-ast';
+import type { OrgRepeater } from 'orgnote-api/parser';
 import DatePickerSheet from 'src/components/DatePickerSheet.vue';
 import AppFlex from 'src/components/AppFlex.vue';
 import AppBadge from 'src/components/AppBadge.vue';

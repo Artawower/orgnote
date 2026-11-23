@@ -1,4 +1,4 @@
-import { NodeType, type OrgNode } from 'org-mode-ast';
+import { NodeType, type OrgNode } from 'orgnote-api/parser';
 
 const TOGGLEABLE_TYPES = [NodeType.Headline, NodeType.ListItem] as const;
 
@@ -30,7 +30,7 @@ export const findNodeAtLine = (
 
 export const getHeadlinePrefix = (node: OrgNode): string => {
   if (!node.is(NodeType.Headline)) return '';
-  return '*'.repeat(node.level) + ' ';
+  return '*'.repeat(node.level ?? 0) + ' ';
 };
 
 export const getListItemPrefix = (node: OrgNode): string => {

@@ -1,6 +1,6 @@
 import type { EditorView } from '@codemirror/view';
 import { foldEffect, unfoldEffect, foldedRanges } from '@codemirror/language';
-import type { OrgNode } from 'org-mode-ast';
+import type { OrgNode } from 'orgnote-api/parser';
 import { isNullable } from 'orgnote-api/utils';
 import {
   parseStartupOption,

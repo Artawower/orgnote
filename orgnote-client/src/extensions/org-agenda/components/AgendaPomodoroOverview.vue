@@ -18,7 +18,7 @@ import MenuItem from 'src/containers/MenuItem.vue';
 import { extensionI18nKeys as i18nKeys } from 'src/constants/extension-i18n-keys';
 import { useAgendaTasksStore } from '../stores/agenda-tasks-store';
 import { formatDurationMin } from '../utils/format-duration';
-import type { ClockEntry } from 'org-mode-ast';
+import type { ClockEntry } from 'orgnote-api/parser';
 
 const { t } = useI18n({ useScope: 'global', inheritLocale: true });
 const store = useAgendaTasksStore();

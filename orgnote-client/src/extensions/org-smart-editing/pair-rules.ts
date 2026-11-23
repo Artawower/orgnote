@@ -1,5 +1,5 @@
 import type { EditorView } from '@codemirror/view';
-import { NodeType, walkTree, type OrgNode } from 'org-mode-ast';
+import { NodeType, walkTree, type OrgNode } from 'orgnote-api/parser';
 
 export interface PairConfig {
   open: string;

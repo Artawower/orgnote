@@ -1,5 +1,5 @@
-import { NodeType, parse, withMetaInfo, walkTree } from 'org-mode-ast';
-import type { OrgNode } from 'org-mode-ast';
+import { NodeType, parseOrgWithMeta, walkTree } from 'orgnote-api/parser';
+import type { OrgNode } from 'orgnote-api/parser';
 import { isPresent } from 'orgnote-api/utils';
 
 type PriorityNodes = {
@@ -9,7 +9,7 @@ type PriorityNodes = {
 };
 
 const findPriorityNodes = (content: string, headlineStart: number): PriorityNodes => {
-  const ast = withMetaInfo(parse(content));
+  const ast = parseOrgWithMeta(content);
   const result: PriorityNodes = { priorityNode: null, todoKeywordEnd: null, starEnd: null };
   let inTarget = false;
 

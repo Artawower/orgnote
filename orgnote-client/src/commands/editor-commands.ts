@@ -273,10 +273,10 @@ export const getEditorCommands = (): Command[] => {
 
         const keywords = orgNode.children?.filter((c) => c.type === 'keyword') ?? [];
         const filetagKeyword = keywords.find(
-          (k) => k.children?.first?.rawValue?.toLowerCase().startsWith('#+filetags:') ?? false,
+          (k) => k.children[0]?.rawValue?.toLowerCase().startsWith('#+filetags:') ?? false,
         );
         const titleKeyword = keywords.find(
-          (k) => k.children?.first?.rawValue?.toLowerCase().startsWith('#+title:') ?? false,
+          (k) => k.children[0]?.rawValue?.toLowerCase().startsWith('#+title:') ?? false,
         );
 
         if (filetagKeyword) {

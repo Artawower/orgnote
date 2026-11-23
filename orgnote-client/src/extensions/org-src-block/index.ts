@@ -1,7 +1,7 @@
 import type { Extension, ViewUpdateSchema } from 'orgnote-api';
 import { WidgetType } from 'orgnote-api';
-import type { OrgNode } from 'org-mode-ast';
-import { NodeType } from 'org-mode-ast';
+import type { OrgNode } from 'orgnote-api/parser';
+import { NodeType } from 'orgnote-api/parser';
 import OrgSrcBlock from './OrgSrcBlock.vue';
 import OrgSrcBlockActions from './OrgSrcBlockActions.vue';
 import styles from './styles.css?raw';

@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 import { nextDateFromRepeater } from './repeater';
-import type { OrgDate } from 'org-mode-ast';
+import type { OrgDate } from 'orgnote-api/parser';
 
 const makeScheduled = (date: string, type: string, value: number, unit: string): OrgDate => ({
   date,

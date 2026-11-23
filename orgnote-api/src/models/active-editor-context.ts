@@ -1,4 +1,4 @@
-import type { OrgNode } from 'org-mode-ast';
+import type { OrgNode } from '../parser';
 import type { EditorView } from '@codemirror/view';
 
 export interface ActiveEditorContext {

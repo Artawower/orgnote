@@ -1,6 +1,6 @@
 import type { Extension, WidgetMeta } from 'orgnote-api';
 import { WidgetType } from 'orgnote-api';
-import { NodeType, type OrgNode } from 'org-mode-ast';
+import { NodeType, type OrgNode } from 'orgnote-api/parser';
 import OrgTitleEditor from './OrgTitleEditor.vue';
 import { keywordNavigationExtension } from './keyword-navigation';
 import { getKeywordName } from './utils';

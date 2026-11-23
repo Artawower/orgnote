@@ -1,8 +1,8 @@
 import { test, expect } from 'vitest';
-import { parse, withMetaInfo } from 'org-mode-ast';
+import { parseOrg } from 'orgnote-api/parser';
 import { findHeadlinePosition } from './find-headline-position';
 
-const parseDoc = (content: string) => withMetaInfo(parse(content));
+const parseDoc = parseOrg;
 
 test('findHeadlinePosition returns start of matching headline', () => {
   const content = `Intro text\n* First\nbody\n* Target heading\nmore`;

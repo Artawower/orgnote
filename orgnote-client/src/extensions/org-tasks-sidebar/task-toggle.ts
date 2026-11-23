@@ -1,5 +1,5 @@
-import { parse, NodeType, walkTree } from 'org-mode-ast';
-import type { OrgNode } from 'org-mode-ast';
+import { parseOrg, NodeType, walkTree } from 'orgnote-api/parser';
+import type { OrgNode } from 'orgnote-api/parser';
 import type { FileTaskKind } from 'orgnote-api';
 
 export interface ToggleTaskInput {
@@ -71,13 +71,13 @@ const isTodoKeywordDeclarationNode = (node: OrgNode): boolean => {
     return false;
   }
 
-  const key = node.children?.first?.value.trim().toLowerCase();
+  const key = node.children[0]?.value?.trim().toLowerCase();
   return key === todoKeywordDeclarationKey;
 };
 
 const extractDefaultTodoKeyword = (root: OrgNode): string => {
   const declarationNode = findNode(root, isTodoKeywordDeclarationNode);
-  const sequence = declarationNode?.children?.last?.rawValue?.trim();
+  const sequence = declarationNode?.children?.at(-1)?.rawValue?.trim();
   if (!sequence) {
     return keywordTodo;
   }
@@ -104,7 +104,7 @@ const resolveReplacement = (
 };
 
 export const toggleTaskInContent = (content: string, task: ToggleTaskInput): string | undefined => {
-  const root = parse(content);
+  const root = parseOrg(content);
   const defaultTodoKeyword = extractDefaultTodoKeyword(root);
   const taskNode = findTaskNode(root, task.start);
   if (!taskNode) return undefined;

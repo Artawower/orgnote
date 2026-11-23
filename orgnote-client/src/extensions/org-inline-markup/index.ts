@@ -1,7 +1,7 @@
 import type { Extension, LineAttributes, WidgetMeta } from 'orgnote-api';
 import { WidgetType } from 'orgnote-api';
-import { NodeType } from 'org-mode-ast';
-import type { OrgNode } from 'org-mode-ast';
+import { NodeType } from 'orgnote-api/parser';
+import type { OrgNode } from 'orgnote-api/parser';
 
 import {
   OrgCheckbox,
@@ -131,7 +131,7 @@ const inlineWidgets: WidgetMeta[] = [
     type: WidgetType.Inline,
     nodeType: NodeType.TodoKeyword,
     decorationType: 'mark',
-    classBuilder: (orgNode: OrgNode) => `org-keyword-${orgNode.value.toLowerCase()}`,
+    classBuilder: (orgNode: OrgNode) => `org-keyword-${(orgNode.value ?? '').toLowerCase()}`,
   },
   {
     id: 'inline-entity',
@@ -194,7 +194,7 @@ const inlineWidgets: WidgetMeta[] = [
     nodeType: NodeType.Text,
     decorationType: 'replace',
     satisfied: (orgNode: OrgNode) => {
-      const rawValue = orgNode.value.toLowerCase();
+      const rawValue = (orgNode.value ?? '').toLowerCase();
       const notBlockKeyword =
         rawValue.startsWith('#+') &&
         !rawValue.startsWith('#+begin_') &&
@@ -270,7 +270,7 @@ const inlineWidgets: WidgetMeta[] = [
     decorationType: 'replace',
     component: OrgLink,
     ignoreEvent: true,
-    satisfied: (orgNode: OrgNode) => orgNode.meta.linkType !== 'image',
+    satisfied: (orgNode: OrgNode) => orgNode.meta?.linkType !== 'image',
   },
 ];
 
@@ -286,7 +286,7 @@ const lineClassWidgets: WidgetMeta[] = [
     type: WidgetType.LineClass,
     nodeType: NodeType.Keyword,
     class: (orgNode: OrgNode) => {
-      const firstChild = orgNode.children?.first;
+      const firstChild = orgNode.children?.[0];
       if (!firstChild?.value) return '';
       return `org-keyword-line org-keyword-${firstChild.value
         .trim()
@@ -328,7 +328,7 @@ const lineClassWidgets: WidgetMeta[] = [
     type: WidgetType.LineClass,
     nodeType: NodeType.ListItem,
     class: (orgNode: OrgNode) => {
-      const checkedClass = orgNode.title?.children?.get(1)?.checked
+      const checkedClass = orgNode.title?.children?.[1]?.checked
         ? 'org-list-item-checked'
         : '';
       const orderedClass = orgNode.parent?.ordered

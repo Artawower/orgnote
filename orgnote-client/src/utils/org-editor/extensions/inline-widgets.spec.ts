@@ -1,7 +1,7 @@
 import { expect, test, vi } from 'vitest';
 import { EditorState } from '@codemirror/state';
 import { EditorView, Decoration } from '@codemirror/view';
-import { NodeType, type OrgNode, parse, withMetaInfo } from 'org-mode-ast';
+import { NodeType, type OrgNode, parseOrgWithMeta } from 'orgnote-api/parser';
 import { createStandaloneInlineWidgetsPlugin } from './inline-widgets';
 
 vi.mock('../widgets/org-inline-widget', () => ({
@@ -35,7 +35,7 @@ test('createStandaloneInlineWidgetsPlugin_returnsDecorationNone_whenOrgNodeIsNul
 });
 
 test('createStandaloneInlineWidgetsPlugin_alwaysShowsWidgets_inReadonlyMode', () => {
-  const orgNode = withMetaInfo(parse('- [ ] task'));
+  const orgNode = parseOrgWithMeta('- [ ] task');
 
   const checkboxWidget = {
     [NodeType.Checkbox]: [
@@ -86,7 +86,7 @@ test('createStandaloneInlineWidgetsPlugin_rebuildsDecorations_whenOrgNodeBecomes
   expect(instance).toBeDefined();
   expect(instance!.decorations).toBe(Decoration.none);
 
-  orgNode = withMetaInfo(parse('- [ ] task'));
+  orgNode = parseOrgWithMeta('- [ ] task');
   view.dispatch(view.state.update({}));
 
   expect(instance!.decorations).not.toBe(Decoration.none);

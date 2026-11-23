@@ -1,21 +1,19 @@
 import { test, expect } from 'vitest';
-import { parse, withMetaInfo } from 'org-mode-ast';
+import { parseOrgWithMeta } from 'orgnote-api/parser';
 import { collectTocTree, flattenTocTree } from './toc-utils';
 
 test('collectTocTree: returns empty array for document without headlines', () => {
-  const orgDoc = withMetaInfo(parse('Just some text'));
+  const orgDoc = parseOrgWithMeta('Just some text');
   const tree = collectTocTree(orgDoc);
 
   expect(tree).toEqual([]);
 });
 
 test('collectTocTree: skips empty headlines', () => {
-  const orgDoc = withMetaInfo(
-    parse(`* Valid
+  const orgDoc = parseOrgWithMeta(`* Valid
 * 
 *   
-* Another valid`),
-  );
+* Another valid`);
   const tree = collectTocTree(orgDoc);
   const flat = flattenTocTree(tree);
 
@@ -25,7 +23,7 @@ test('collectTocTree: skips empty headlines', () => {
 });
 
 test('collectTocTree: collects single headline', () => {
-  const orgDoc = withMetaInfo(parse('* Hello World'));
+  const orgDoc = parseOrgWithMeta('* Hello World');
   const tree = collectTocTree(orgDoc);
 
   expect(tree).toHaveLength(1);
@@ -36,11 +34,9 @@ test('collectTocTree: collects single headline', () => {
 });
 
 test('collectTocTree: creates flat list for same-level entries', () => {
-  const orgDoc = withMetaInfo(
-    parse(`* A
+  const orgDoc = parseOrgWithMeta(`* A
 * B
-* C`),
-  );
+* C`);
   const tree = collectTocTree(orgDoc);
 
   expect(tree).toHaveLength(3);
@@ -51,11 +47,9 @@ test('collectTocTree: creates flat list for same-level entries', () => {
 });
 
 test('collectTocTree: nests children under parent', () => {
-  const orgDoc = withMetaInfo(
-    parse(`* Parent
+  const orgDoc = parseOrgWithMeta(`* Parent
 ** Child 1
-** Child 2`),
-  );
+** Child 2`);
   const tree = collectTocTree(orgDoc);
 
   expect(tree).toHaveLength(1);
@@ -66,11 +60,9 @@ test('collectTocTree: nests children under parent', () => {
 });
 
 test('collectTocTree: handles deep nesting', () => {
-  const orgDoc = withMetaInfo(
-    parse(`* L1
+  const orgDoc = parseOrgWithMeta(`* L1
 ** L2
-*** L3`),
-  );
+*** L3`);
   const tree = collectTocTree(orgDoc);
 
   expect(tree).toHaveLength(1);
@@ -78,11 +70,9 @@ test('collectTocTree: handles deep nesting', () => {
 });
 
 test('collectTocTree: handles sibling after nested children', () => {
-  const orgDoc = withMetaInfo(
-    parse(`* First
+  const orgDoc = parseOrgWithMeta(`* First
 ** Child
-* Second`),
-  );
+* Second`);
   const tree = collectTocTree(orgDoc);
 
   expect(tree).toHaveLength(2);
@@ -98,12 +88,10 @@ test('flattenTocTree: returns empty array for empty tree', () => {
 });
 
 test('flattenTocTree: flattens nested structure', () => {
-  const orgDoc = withMetaInfo(
-    parse(`* A
+  const orgDoc = parseOrgWithMeta(`* A
 ** B
 *** C
-* D`),
-  );
+* D`);
   const tree = collectTocTree(orgDoc);
   const flat = flattenTocTree(tree);
 
@@ -111,11 +99,9 @@ test('flattenTocTree: flattens nested structure', () => {
 });
 
 test('flattenTocTree: preserves order', () => {
-  const orgDoc = withMetaInfo(
-    parse(`* First
+  const orgDoc = parseOrgWithMeta(`* First
 * Second
-* Third`),
-  );
+* Third`);
   const tree = collectTocTree(orgDoc);
   const flat = flattenTocTree(tree);
   const [first, second, third] = flat;

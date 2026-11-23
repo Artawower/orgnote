@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import type { ClockEntry } from 'org-mode-ast';
+import type { ClockEntry } from 'orgnote-api/parser';
 import type { AgendaHabitView } from '../types';
 import { buildHabitView, buildWeekDays, getCompletionLevel } from './use-habits';
 

@@ -12,8 +12,9 @@ import {
 } from '@codemirror/language';
 import type { Input, PartialParse } from '@lezer/common';
 import { NodeType, Parser, Tree } from '@lezer/common';
-import type { OrgNode } from 'org-mode-ast';
-import { NodeType as OrgNodeType, parse, withMetaInfo } from 'org-mode-ast';
+import type { OrgNode } from 'orgnote-api/parser';
+import { NodeType as OrgNodeType, parseOrgWithMeta } from 'orgnote-api/parser';
+import { isPresent } from 'orgnote-api/utils';
 
 let lastParsedOrgNode: OrgNode | null = null;
 
@@ -26,7 +27,7 @@ class OrgNodeParser extends Parser {
 
   createParse(input: Input): PartialParse {
     const doc = input.read(0, input.length);
-    const parsedDoc = withMetaInfo(parse(doc));
+    const parsedDoc = parseOrgWithMeta(doc);
 
     lastParsedOrgNode = parsedDoc;
     this.config?.orgAstChanged?.(parsedDoc);
@@ -45,16 +46,7 @@ class OrgNodeParser extends Parser {
   }
 
   private convertOrgModeTreeToCmTree(orgNode: OrgNode, input: string): Tree {
-    const sectionChildren = [];
-    if (orgNode.title) {
-      sectionChildren.push(orgNode.title);
-    }
-
-    if (orgNode.section) {
-      sectionChildren.push(orgNode.section);
-    }
-
-    const children = orgNode.children ?? sectionChildren;
+    const children = [orgNode.title, orgNode.section, ...orgNode.children].filter(isPresent);
 
     const nestedParsedTree = this.tryParseNestedCodeBlock(input, orgNode);
     if (nestedParsedTree) {
@@ -69,8 +61,8 @@ class OrgNodeParser extends Parser {
         top: orgNode.is(OrgNodeType.Root),
         props: [orgTagsStyles, orgFoldProps, orgIndentProps],
       }),
-      children?.map((c) => this.convertOrgModeTreeToCmTree(c, input)) ?? [],
-      children?.map((c) => c.start - orgNode.start),
+      children.map((c) => this.convertOrgModeTreeToCmTree(c, input)),
+      children.map((c) => c.start - orgNode.start),
       orgNode.length,
     );
   }
@@ -106,7 +98,7 @@ class OrgNodeParser extends Parser {
       return null;
     }
 
-    const language = parent.properties.language?.toLowerCase();
+    const language = parent.properties?.language?.toLowerCase();
     if (!language && !parent.is(OrgNodeType.HtmlBlock)) {
       return null;
     }

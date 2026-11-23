@@ -1,5 +1,5 @@
 import { test, expect } from 'vitest';
-import { parse, withMetaInfo } from 'org-mode-ast';
+import { parseOrgWithMeta } from 'orgnote-api/parser';
 import {
   createLineToggle,
   isHeadline,
@@ -12,7 +12,7 @@ import { createMockView, getDispatchCall } from '../../test/editor-test-helpers'
 globalThis.requestAnimationFrame = (cb: FrameRequestCallback) =>
   setTimeout(cb, 0) as unknown as number;
 
-const createOrgNode = (doc: string) => withMetaInfo(parse(doc));
+const createOrgNode = (doc: string) => parseOrgWithMeta(doc);
 
 test('createLineToggle inserts headline on empty line', () => {
   const doc = 'plain text';
@@ -259,41 +259,41 @@ test('createLineToggle handles undefined orgNode', () => {
 
 test('isHeadline returns true for headline node', () => {
   const orgNode = createOrgNode('* headline');
-  const headline = orgNode.children?.first;
+  const headline = orgNode.children?.[0];
   expect(headline && isHeadline(headline)).toBe(true);
 });
 
 test('isBulletList returns true for bullet list item', () => {
   const orgNode = createOrgNode('- item');
-  const list = orgNode.children?.first;
-  const listItem = list?.children?.first;
+  const list = orgNode.children?.[0];
+  const listItem = list?.children?.[0];
   expect(listItem && isBulletList(listItem)).toBe(true);
 });
 
 test('isBulletList returns false for numeric list', () => {
   const orgNode = createOrgNode('1. item');
-  const list = orgNode.children?.first;
-  const listItem = list?.children?.first;
+  const list = orgNode.children?.[0];
+  const listItem = list?.children?.[0];
   expect(listItem && isBulletList(listItem)).toBe(false);
 });
 
 test('isNumericList returns true for numeric list item', () => {
   const orgNode = createOrgNode('1. item');
-  const list = orgNode.children?.first;
-  const listItem = list?.children?.first;
+  const list = orgNode.children?.[0];
+  const listItem = list?.children?.[0];
   expect(listItem && isNumericList(listItem)).toBe(true);
 });
 
 test('isCheckboxList returns true for checkbox item', () => {
   const orgNode = createOrgNode('- [ ] task');
-  const list = orgNode.children?.first;
-  const listItem = list?.children?.first;
+  const list = orgNode.children?.[0];
+  const listItem = list?.children?.[0];
   expect(listItem && isCheckboxList(listItem)).toBe(true);
 });
 
 test('isCheckboxList returns false for regular bullet', () => {
   const orgNode = createOrgNode('- item');
-  const list = orgNode.children?.first;
-  const listItem = list?.children?.first;
+  const list = orgNode.children?.[0];
+  const listItem = list?.children?.[0];
   expect(listItem && isCheckboxList(listItem)).toBe(false);
 });

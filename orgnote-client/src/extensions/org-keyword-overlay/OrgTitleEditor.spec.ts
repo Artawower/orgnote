@@ -2,7 +2,7 @@ import { EditorState, type TransactionSpec } from '@codemirror/state';
 import { deleteCharBackward } from '@codemirror/commands';
 import { markRaw, nextTick } from 'vue';
 import { mount } from '@vue/test-utils';
-import type { OrgNode } from 'org-mode-ast';
+import type { OrgNode } from 'orgnote-api/parser';
 import { afterEach, expect, test, vi } from 'vitest';
 import {
   EMBEDDED_WIDGET_COMMAND,

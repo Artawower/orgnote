@@ -1,7 +1,7 @@
 import type { Extension } from 'orgnote-api';
 import { WidgetType } from 'orgnote-api';
-import type { OrgNode } from 'org-mode-ast';
-import { NodeType } from 'org-mode-ast';
+import type { OrgNode } from 'orgnote-api/parser';
+import { NodeType } from 'orgnote-api/parser';
 import OrgImage from './OrgImage.vue';
 
 const WIDGET_ID = 'org-image';

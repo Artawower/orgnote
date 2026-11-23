@@ -1,6 +1,6 @@
 import { EditorState, type TransactionSpec } from '@codemirror/state';
 import { expect, test } from 'vitest';
-import { parse, type OrgNode } from 'org-mode-ast';
+import { parseOrg, type OrgNode } from 'orgnote-api/parser';
 import {
   getPropertyWidgetRange,
   insertEmptyPropertyDrawer,
@@ -41,14 +41,14 @@ const expectNode = (node: OrgNode | undefined): OrgNode => {
 };
 
 test('property source detects root property sequence after keywords', () => {
-  const root = parse('#+title: X\n:PROPERTIES:\n:type: note\n:END:\n\n* H\n');
+  const root = parseOrg('#+title: X\n:PROPERTIES:\n:type: note\n:END:\n\n* H\n');
   const propertyStart = expectNode(root.childrenList.find((node) => node.rawValue === ':PROPERTIES:'));
   expect(isRootPropertySequenceStart(propertyStart)).toBe(true);
   expect(getPropertyWidgetRange(propertyStart)).toEqual({ from: 11, to: 41 });
 });
 
 test('property source replaces current drawer range', () => {
-  const root = parse(':PROPERTIES:\n:type: old\n:END:\n');
+  const root = parseOrg(':PROPERTIES:\n:type: old\n:END:\n');
   const drawer = expectNode(root.childrenList[0]);
   const { calls, view } = createFakeView(root.rawValue);
 
@@ -61,7 +61,7 @@ test('property source replaces current drawer range', () => {
 });
 
 test('property source replaces repeated edits without leaving stale source tails', () => {
-  const root = parse(':PROPERTIES:\n:ID: old\n:END:\n');
+  const root = parseOrg(':PROPERTIES:\n:ID: old\n:END:\n');
   const drawer = expectNode(root.childrenList[0]);
   const view = createMutableFakeView(root.rawValue);
 
@@ -72,7 +72,7 @@ test('property source replaces repeated edits without leaving stale source tails
 });
 
 test('property source reports applied drawer replacement', () => {
-  const root = parse(':PROPERTIES:\n:type: old\n:END:\n');
+  const root = parseOrg(':PROPERTIES:\n:type: old\n:END:\n');
   const drawer = expectNode(root.childrenList[0]);
   const { calls, view } = createFakeView(root.rawValue);
   let applied = false;
@@ -86,7 +86,7 @@ test('property source reports applied drawer replacement', () => {
 });
 
 test('property source keeps Enter inside property value on one source line', () => {
-  const root = parse(':PROPERTIES:\n:ID: old\n:END:\n');
+  const root = parseOrg(':PROPERTIES:\n:ID: old\n:END:\n');
   const drawer = expectNode(root.childrenList[0]);
   const { calls, view } = createFakeView(root.rawValue);
 
@@ -98,7 +98,7 @@ test('property source keeps Enter inside property value on one source line', () 
 });
 
 test('property source uses current AST range as the replacement boundary', () => {
-  const root = parse(':PROPERTIES:\n:ID: SOME_ID\n:END:\n');
+  const root = parseOrg(':PROPERTIES:\n:ID: SOME_ID\n:END:\n');
   const drawer = expectNode(root.childrenList[0]);
   const currentContent = ':PROPERTIES:\n:ID: SOME_ID123\n:END:\n';
   const { calls, view } = createFakeView(currentContent);
@@ -115,7 +115,7 @@ test('property source uses current AST range as the replacement boundary', () =>
 });
 
 test('property source follows a page drawer shifted by title edits', () => {
-  const root = parse('#+TITLE: X\n:PROPERTIES:\n:ID: old\n:END:\n');
+  const root = parseOrg('#+TITLE: X\n:PROPERTIES:\n:ID: old\n:END:\n');
   const drawer = expectNode(root.childrenList[1]);
   const currentContent = '#+TITLE: Longer title\n:PROPERTIES:\n:ID: old\n:END:\n';
   const { calls, view } = createFakeView(currentContent);

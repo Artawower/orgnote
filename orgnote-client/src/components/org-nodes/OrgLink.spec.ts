@@ -1,7 +1,7 @@
 import { defineComponent } from 'vue';
 import { mount } from '@vue/test-utils';
 import { beforeEach, expect, test, vi } from 'vitest';
-import type { OrgNode } from 'org-mode-ast';
+import { NodeType, parseOrg, walkTree, type OrgNode } from 'orgnote-api/parser';
 import type { EditorView } from '@codemirror/view';
 import OrgLink from './OrgLink.vue';
 
@@ -30,18 +30,15 @@ vi.mock('src/composables/use-internal-link-handler', () => ({
   }),
 }));
 
-const createLinkNode = (target: string, source: string, title?: string): OrgNode => {
-  const linkUrl = {
-    children: { get: (index: number) => (index === 1 ? { value: target } : undefined) },
-  };
-  const linkName = title
-    ? { children: { get: (index: number) => (index === 1 ? { rawValue: title } : undefined) } }
-    : undefined;
-  const children = {
-    length: title ? 4 : 2,
-    get: (index: number) => (index === 1 ? linkUrl : index === 2 ? linkName : undefined),
-  };
-  return { rawValue: source, children } as unknown as OrgNode;
+const parseLinkNode = (source: string): OrgNode => {
+  let link: OrgNode | undefined;
+  walkTree(parseOrg(source), (node) => {
+    if (node.isNot(NodeType.Link)) return false;
+    link = node;
+    return true;
+  });
+  if (!link) throw new Error(`No link in ${source}`);
+  return link;
 };
 
 beforeEach(() => {
@@ -50,7 +47,7 @@ beforeEach(() => {
 
 test('OrgLink exposes the original Org source to its context menu', () => {
   const wrapper = mount(OrgLink, {
-    props: { node: createLinkNode('id:abc', '[[id:abc][Title]]', 'Title') },
+    props: { node: parseLinkNode('[[id:abc][Title]]') },
   });
   const contextMenu = wrapper.findComponent({ name: 'ContextMenuStub' });
 
@@ -65,7 +62,7 @@ test('OrgLink exposes the original Org source to its context menu', () => {
 test('OrgLink renders external links with the external context group', () => {
   const wrapper = mount(OrgLink, {
     props: {
-      node: createLinkNode('https://example.com', '[[https://example.com][Example]]', 'Example'),
+      node: parseLinkNode('[[https://example.com][Example]]'),
     },
   });
   const link = wrapper.find('a');
@@ -77,7 +74,7 @@ test('OrgLink renders external links with the external context group', () => {
 
 test('OrgLink renders heading links as app-handled links without new tab', () => {
   const wrapper = mount(OrgLink, {
-    props: { node: createLinkNode('*Heading', '[[*Heading]]') },
+    props: { node: parseLinkNode('[[*Heading]]') },
   });
   const link = wrapper.find('a');
 
@@ -87,7 +84,7 @@ test('OrgLink renders heading links as app-handled links without new tab', () =>
 
 test('OrgLink navigates to heading on click instead of following href', async () => {
   const wrapper = mount(OrgLink, {
-    props: { node: createLinkNode('*Heading', '[[*Heading]]') },
+    props: { node: parseLinkNode('[[*Heading]]') },
   });
   const clickEvent = new MouseEvent('click', { cancelable: true, bubbles: true });
 
@@ -108,7 +105,7 @@ test('OrgLink passes its own editor view and document to heading navigation', as
   const rootNode = { id: 'widget-root' } as unknown as OrgNode;
   const wrapper = mount(OrgLink, {
     props: {
-      node: createLinkNode('*Heading', '[[*Heading]]'),
+      node: parseLinkNode('[[*Heading]]'),
       editorView,
       rootNodeSrc: () => rootNode,
     },
@@ -121,7 +118,7 @@ test('OrgLink passes its own editor view and document to heading navigation', as
 
 test('OrgLink shows copy-only context menu for heading links', () => {
   const wrapper = mount(OrgLink, {
-    props: { node: createLinkNode('*Heading', '[[*Heading]]') },
+    props: { node: parseLinkNode('[[*Heading]]') },
   });
   const contextMenu = wrapper.findComponent({ name: 'ContextMenuStub' });
 

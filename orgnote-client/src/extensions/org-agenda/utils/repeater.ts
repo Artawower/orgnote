@@ -1,4 +1,4 @@
-import type { OrgDate, OrgRepeater, TimeUnit } from 'org-mode-ast';
+import type { OrgDate, OrgRepeater, TimeUnit } from 'orgnote-api/parser';
 
 const msPerUnit: Record<Exclude<TimeUnit, 'm' | 'y'>, number> = {
   h: 60 * 60 * 1000,

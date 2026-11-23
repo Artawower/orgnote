@@ -1,12 +1,12 @@
 import { test, expect } from 'vitest';
-import { parse, withMetaInfo } from 'org-mode-ast';
+import { parseOrgWithMeta } from 'orgnote-api/parser';
 import { createOrgEditing } from './org-editing';
 import { createMockView } from '../../test/editor-test-helpers';
 
 globalThis.requestAnimationFrame = (cb: FrameRequestCallback) =>
   setTimeout(cb, 0) as unknown as number;
 
-const createOrgNode = (doc: string) => withMetaInfo(parse(doc));
+const createOrgNode = (doc: string) => parseOrgWithMeta(doc);
 
 test('createOrgEditing bold inserts asterisks', () => {
   const doc = 'plain text';

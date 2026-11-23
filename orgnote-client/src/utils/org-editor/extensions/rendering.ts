@@ -1,8 +1,8 @@
 import { Decoration, EditorView, WidgetType, ViewPlugin } from '@codemirror/view';
 import type { DecorationSet, ViewUpdate } from '@codemirror/view';
 import type { Extension, Range } from '@codemirror/state';
-import { NodeType, walkTree, parse, withMetaInfo } from 'org-mode-ast';
-import type { OrgNode } from 'org-mode-ast';
+import { NodeType, walkTree, parseOrgWithMeta } from 'orgnote-api/parser';
+import type { OrgNode } from 'orgnote-api/parser';
 import { isPresent } from 'orgnote-api';
 
 const MARKUP_PARENT_TYPES = [
@@ -155,7 +155,7 @@ const findTagAtPos = (
   doc: string,
   pos: number,
 ): { tag: string; from: number; to: number } | null => {
-  const ast = withMetaInfo(parse(`${HEADLINE_PREFIX}${doc}`));
+  const ast = parseOrgWithMeta(`${HEADLINE_PREFIX}${doc}`);
   let found: { tag: string; from: number; to: number } | null = null;
   walkTree(ast, (node: OrgNode): boolean => {
     if (!node.is(NodeType.Text) || !node.parent?.is(NodeType.TagList)) return false;
@@ -200,7 +200,7 @@ const makeTagClickPlugin = (onTagClick: TagClickHandler): Extension =>
 
 const buildPriorityDecorations = (view: EditorView): DecorationSet => {
   const doc = view.state.doc.toString();
-  const ast = withMetaInfo(parse(`${HEADLINE_PREFIX}${doc}`));
+  const ast = parseOrgWithMeta(`${HEADLINE_PREFIX}${doc}`);
   const ranges: Range<Decoration>[] = [];
 
   walkTree(ast, (node: OrgNode): boolean => {
@@ -238,7 +238,7 @@ const makePriorityPlugin = () =>
 
 const buildTagMarkDecorations = (view: EditorView): DecorationSet => {
   const doc = view.state.doc.toString();
-  const ast = withMetaInfo(parse(`${HEADLINE_PREFIX}${doc}`));
+  const ast = parseOrgWithMeta(`${HEADLINE_PREFIX}${doc}`);
   const ranges: Range<Decoration>[] = [];
 
   walkTree(ast, (node: OrgNode): boolean => {

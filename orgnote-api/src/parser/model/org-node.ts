@@ -111,6 +111,15 @@ export class OrgNode {
     return parts.map((part) => part.rawValue).join('');
   }
 
+  /** The text without markup operators and line breaks between parts. */
+  get cleanValue(): string {
+    if (this.value) return this.value;
+    return this.parts()
+      .filter((part) => part.isNot(NodeType.Operator, NodeType.NewLine))
+      .map((part) => part.cleanValue)
+      .join('');
+  }
+
   is(...types: NodeType[]): boolean {
     return types.includes(this.type);
   }

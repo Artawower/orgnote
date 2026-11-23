@@ -1,4 +1,4 @@
-import { walkTree, NodeType, type OrgNode } from 'org-mode-ast';
+import { walkTree, NodeType, type OrgNode } from 'orgnote-api/parser';
 import { isPresent } from 'orgnote-api/utils';
 
 const NON_TITLE_TEXT_NODES = [
@@ -12,11 +12,10 @@ const NON_TITLE_TEXT_NODES = [
 const normalizeWhitespace = (text: string): string => text.replace(/\s+/g, ' ').trim();
 
 const getTitleTextNodes = (headline: OrgNode): OrgNode[] =>
-  headline.title?.children?.asArray().filter((child) => child.isNot(...NON_TITLE_TEXT_NODES)) ??
-  [];
+  headline.title?.children.filter((child) => child.isNot(...NON_TITLE_TEXT_NODES)) ?? [];
 
 const findLinkLabel = (link: OrgNode): OrgNode | undefined => {
-  const parts = link.children?.asArray() ?? [];
+  const parts = link.children;
   return parts.find((part) => part.is(NodeType.LinkName)) ?? parts.find((part) => part.is(NodeType.LinkUrl));
 };
 

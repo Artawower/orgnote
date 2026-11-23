@@ -1,4 +1,4 @@
-import { NodeType } from 'org-mode-ast';
+import { NodeType } from 'orgnote-api/parser';
 
 export const cmNodes = [
   'FileTag',

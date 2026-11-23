@@ -1,6 +1,6 @@
 import { addDays, eachDayOfInterval, format, startOfDay } from 'date-fns';
 import { join, type FileMeta, type FileTask } from 'orgnote-api';
-import type { ClockEntry } from 'org-mode-ast';
+import type { ClockEntry } from 'orgnote-api/parser';
 import type { CalendarHeatmapEntry } from 'src/components/charts/calendar-heatmap-types';
 import { extractOrgTitleFromPath } from 'src/utils/extract-org-title-from-path';
 

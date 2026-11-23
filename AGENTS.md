@@ -47,7 +47,7 @@ Name what you found and reused, or state that nothing fitted.
   ```
 
 - Every error is handled, logged or re-thrown; never swallow it silently.
-- Recursive `org-mode-ast` traversal uses `walkTree` from `org-mode-ast` (true tree walks: `title` → `section` → `children`). Flat iteration over `node.childrenList` stays a plain array method.
+- Recursive Org tree traversal uses `walkTree` from `orgnote-api/parser` (true tree walks: `title` → `section` → `children`). Flat iteration over `node.childrenList` stays a plain array method.
 - Do not disable ESLint rules without explicit approval.
 
 ## Tests (Vitest)

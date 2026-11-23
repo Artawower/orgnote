@@ -6,7 +6,7 @@ import { Prec } from '@codemirror/state';
 import type { EditorView } from '@codemirror/view';
 import { keymap } from '@codemirror/view';
 import { insertNewlineAndIndent } from '@codemirror/commands';
-import { walkTree, type OrgNode } from 'org-mode-ast';
+import { walkTree, type OrgNode } from 'orgnote-api/parser';
 import { enterRules } from './enter-rules';
 import { orgSmartEditingManifest } from './manifest';
 import {

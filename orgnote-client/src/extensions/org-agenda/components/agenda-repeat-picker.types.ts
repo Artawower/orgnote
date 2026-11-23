@@ -1,4 +1,4 @@
-import type { OrgRepeater } from 'org-mode-ast';
+import type { OrgRepeater } from 'orgnote-api/parser';
 import type { extensionI18nKeys } from 'src/constants/extension-i18n-keys';
 
 export interface RepeatPreset {

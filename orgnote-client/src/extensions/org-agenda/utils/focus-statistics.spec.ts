@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 import type { FileMeta, FileTask } from 'orgnote-api';
-import type { ClockEntry } from 'org-mode-ast';
+import type { ClockEntry } from 'orgnote-api/parser';
 import {
   createFocusCalendarEntries,
   extractFocusIntervals,

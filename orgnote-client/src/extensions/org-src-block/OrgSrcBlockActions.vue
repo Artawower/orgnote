@@ -18,7 +18,7 @@
 </template>
 
 <script setup lang="ts">
-import type { OrgNode } from 'org-mode-ast';
+import type { OrgNode } from 'orgnote-api/parser';
 import { computed } from 'vue';
 import ActionButton from 'src/components/ActionButton.vue';
 import { api } from 'src/boot/api';

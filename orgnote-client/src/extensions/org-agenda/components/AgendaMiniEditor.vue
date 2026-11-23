@@ -43,7 +43,7 @@
 <script lang="ts" setup>
 import { onMounted, onUnmounted } from 'vue';
 import { format } from 'date-fns';
-import type { OrgRepeater } from 'org-mode-ast';
+import type { OrgRepeater } from 'orgnote-api/parser';
 import { useI18n } from 'vue-i18n';
 import { api } from 'src/boot/api';
 import { extensionI18nKeys as i18nKeys } from 'src/constants/extension-i18n-keys';

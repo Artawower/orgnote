@@ -1,6 +1,6 @@
 import type { EditorView } from '@codemirror/view';
-import type { OrgNode } from 'org-mode-ast';
-import { NodeType, parse, walkTree } from 'org-mode-ast';
+import type { OrgNode } from 'orgnote-api/parser';
+import { NodeType, parseOrg, walkTree } from 'orgnote-api/parser';
 import type { OrgPropertyEntry } from 'orgnote-api';
 import { selectOrgDocument } from 'orgnote-api/utils';
 import type { PropertyEditorState, PropertyScope } from './property-model';
@@ -51,7 +51,7 @@ const findCurrentPagePropertyNode = (root: OrgNode): OrgNode | undefined =>
   root.childrenList.find(isPagePropertyWidgetNode);
 
 const findCurrentPropertyNode = (content: string, sourceNode: OrgNode): OrgNode | undefined => {
-  const root = parse(content);
+  const root = parseOrg(content);
   if (getPropertyScope(sourceNode) === 'page') {
     return findCurrentPagePropertyNode(root) ?? findCurrentPropertyNodeAtStart(root, sourceNode);
   }
@@ -111,30 +111,15 @@ export const insertEmptyPropertyDrawer = (view: EditorView, position: number): v
 
 const nodeText = (node: OrgNode): string => node.rawValue.trim();
 
-/**
- * Transitional until the editor uses the Rust parser (P4, see "Deferred items"
- * in docs/plan/rust-parser-replacement.md). The members the root-property
- * checks read: editor nodes (`org-mode-ast`) and document nodes
- * (`orgnote-api/parser`) both satisfy it, so the checks compare `type` instead
- * of calling `is()`, whose enum differs between them.
- */
-interface PropertyNodeView {
-  readonly type: string;
-  readonly start: number;
-  readonly rawValue: string;
-  readonly parent?: PropertyNodeView | null;
-  readonly childrenList: readonly PropertyNodeView[];
-}
+const isRootPropertyStart = (node: OrgNode): boolean =>
+  node.is(NodeType.Property) &&
+  nodeText(node) === PROPERTY_HEAD &&
+  Boolean(node.parent?.is(NodeType.Root));
 
-const isRootPropertyStart = (node: PropertyNodeView): boolean =>
-  node.type === NodeType.Property &&
-  node.rawValue.trim() === PROPERTY_HEAD &&
-  node.parent?.type === NodeType.Root;
+const firstHeadlineStart = (root: OrgNode): number =>
+  root.childrenList.find((child) => child.is(NodeType.Headline))?.start ?? Number.POSITIVE_INFINITY;
 
-const firstHeadlineStart = (root: PropertyNodeView): number =>
-  root.childrenList.find((child) => child.type === NodeType.Headline)?.start ?? Number.POSITIVE_INFINITY;
-
-export const isRootPropertySequenceStart = (node: PropertyNodeView): boolean => {
+export const isRootPropertySequenceStart = (node: OrgNode): boolean => {
   const root = isRootPropertyStart(node) ? node.parent : undefined;
   return Boolean(root && node.start < firstHeadlineStart(root));
 };

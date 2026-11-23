@@ -5,7 +5,7 @@
 </template>
 
 <script setup lang="ts">
-import type { OrgNode } from 'org-mode-ast';
+import type { OrgNode } from 'orgnote-api/parser';
 import { toRef } from 'vue';
 import ContentRenderer from '../ContentRenderer.vue';
 

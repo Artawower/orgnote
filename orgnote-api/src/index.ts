@@ -1,6 +1,6 @@
 export * from './api';
 export * from './models';
-import type * as ast from 'org-mode-ast';
+import type * as ast from './parser';
 export * from './encryption';
 export * from './utils';
 export * from './files-api';

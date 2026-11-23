@@ -3,8 +3,8 @@
 </template>
 
 <script setup lang="ts">
-import type { OrgNode } from 'org-mode-ast';
-import { NodeType } from 'org-mode-ast';
+import type { OrgNode } from 'orgnote-api/parser';
+import { NodeType } from 'orgnote-api/parser';
 import { computed } from 'vue';
 
 const props = defineProps<{
@@ -18,7 +18,7 @@ const currentNode = computed(() => props.nodeGetter?.() ?? props.node);
 const formulaIndex = computed(() => (currentNode.value.is(NodeType.LatexFragment) ? 1 : 2));
 
 const latexFormula = computed(
-  () => currentNode.value.children?.get(formulaIndex.value)?.rawValue ?? currentNode.value.value,
+  () => currentNode.value.children?.[formulaIndex.value]?.rawValue ?? currentNode.value.value,
 );
 
 const container = computed(() => props.container ?? 'div');
