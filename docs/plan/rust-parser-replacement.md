@@ -1,6 +1,6 @@
 # Replace org-mode-ast with the Rust parser
 
-**Status: IN PROGRESS** — P0–P2 done; P3 integrated on `feat/rust-parser` (parser workspace, API facade and node model, `org-edit` and file search on Rust). P4 started: the editor, widgets and extensions use the Rust node model and `org-mode-ast` is removed from all workspaces. The editor parses in slices through a Rust session (`createParseSession`): on a 30k-line document an edit takes about 5 ms instead of about 520 ms, but building the finished tree is still one task of about 460 ms (Rust finalization and flat export about 135 ms, `buildOrgTree` about 90 ms, CodeMirror conversion about 260 ms), which the next P4 steps split. See [Deferred items](#deferred-items).  
+**Status: IN PROGRESS** — P0–P2 done; P3 integrated on `feat/rust-parser` (parser workspace, API facade and node model, `org-edit` and file search on Rust). P4 started: the editor, widgets and extensions use the Rust node model and `org-mode-ast` is removed from all workspaces. The editor parses in slices through a Rust session (`createParseSession`): on a 30k-line document an edit takes about 5 ms instead of about 520 ms, but building the finished tree is still one task of about 290 ms (Rust finalization and flat export about 135 ms, `buildOrgTree` about 90 ms, CodeMirror conversion from a buffer about 50 ms, down from about 260 ms), which the next P4 step splits. See [Deferred items](#deferred-items).  
 **Created: 2026-11-12**  
 **Scope:** Rust core, WASM package, shared API, client editor and parser consumers.
 

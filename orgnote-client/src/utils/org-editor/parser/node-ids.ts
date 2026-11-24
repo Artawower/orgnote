@@ -1,5 +1,3 @@
-import { NodeType } from 'orgnote-api/parser';
-
 export const cmNodes = [
   'FileTag',
   'ListBullet',
@@ -16,10 +14,3 @@ export const cmNodes = [
   'Headline-11',
   'Headline-12',
 ];
-export const nodeIds = [...Object.keys(NodeType), ...cmNodes];
-
-type NodeId = (typeof nodeIds)[number];
-
-export const getOrgNodeId = (nodeId: NodeId): number => {
-  return nodeIds.indexOf(nodeId);
-};
