@@ -3,6 +3,7 @@ import { orgFoldProps } from './folding';
 import { orgIndentProps } from './indent';
 import { getOrgNodeId } from './node-ids';
 import { orgHighlightStyle } from './syntax-highlighting';
+import { documentParse } from './document-parse';
 import { orgTagsStyles } from './tags';
 import {
   Language,
@@ -13,7 +14,7 @@ import {
 import type { Input, PartialParse } from '@lezer/common';
 import { NodeType, Parser, Tree } from '@lezer/common';
 import type { OrgNode } from 'orgnote-api/parser';
-import { NodeType as OrgNodeType, parseOrgWithMeta } from 'orgnote-api/parser';
+import { NodeType as OrgNodeType, createParseSession } from 'orgnote-api/parser';
 import { isPresent } from 'orgnote-api/utils';
 
 let lastParsedOrgNode: OrgNode | null = null;
@@ -21,28 +22,51 @@ let lastParsedOrgNode: OrgNode | null = null;
 export const getLastParsedOrgNode = (): OrgNode | null => lastParsedOrgNode;
 
 class OrgNodeParser extends Parser {
+  private startedParses = 0;
+  private publishedParse = 0;
+
   constructor(private config?: OrgModeParserConfig) {
     super();
   }
 
+  /**
+   * Parses in slices: `advance()` returns null until the Rust session has
+   * parsed the text or reached `stopAt`, so CodeMirror can yield in between.
+   * Org is a top-level language, so the input is read whole; fragments are
+   * not reused yet (see docs/plan/rust-parser-replacement.md, P6). A session
+   * is released when it builds its tree; one CodeMirror drops unfinished is
+   * released by the garbage collector.
+   */
   createParse(input: Input): PartialParse {
     const doc = input.read(0, input.length);
-    const parsedDoc = parseOrgWithMeta(doc);
-
-    lastParsedOrgNode = parsedDoc;
-    this.config?.orgAstChanged?.(parsedDoc);
+    const session = createParseSession(doc);
+    const parseId = ++this.startedParses;
+    let tree: Tree | undefined;
+    const finish = (): Tree => {
+      tree ??= this.finishParse(session.finish(), doc, parseId);
+      return tree;
+    };
 
     return {
-      advance: (): Tree | null => {
-        const tree = this.convertOrgModeTreeToCmTree(parsedDoc, doc);
-        return tree;
+      advance: (): Tree | null => (session.advance() ? finish() : null),
+      get parsedPos() {
+        return session.parsedPos;
       },
-      parsedPos: input.length,
-      stopAt: () => {
-        // pass
+      stopAt: (pos: number) => session.stopAt(pos),
+      get stoppedAt() {
+        return session.stoppedAt ?? null;
       },
-      stoppedAt: input.length,
     };
+  }
+
+  /** Publish the tree unless a parse started later already published one. */
+  private finishParse(orgNode: OrgNode, doc: string, parseId: number): Tree {
+    if (parseId > this.publishedParse) {
+      this.publishedParse = parseId;
+      lastParsedOrgNode = orgNode;
+      this.config?.orgAstChanged?.(orgNode);
+    }
+    return this.convertOrgModeTreeToCmTree(orgNode, doc);
   }
 
   private convertOrgModeTreeToCmTree(orgNode: OrgNode, input: string): Tree {
@@ -123,5 +147,8 @@ function initLanguage(config?: OrgModeParserConfig): Language {
 }
 
 export function orgMode(config?: OrgModeParserConfig): LanguageSupport {
-  return new LanguageSupport(initLanguage(config), [syntaxHighlighting(orgHighlightStyle)]);
+  return new LanguageSupport(initLanguage(config), [
+    syntaxHighlighting(orgHighlightStyle),
+    documentParse,
+  ]);
 }

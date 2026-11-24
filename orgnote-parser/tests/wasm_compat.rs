@@ -9,7 +9,7 @@ fn make_arena(input: &str) -> Arena {
 
 #[test]
 fn wasm_parser_distinguishes_partial_finish_from_document_completion() {
-    let mut parser = OrgParser::new("first second");
+    let mut parser = OrgParser::new("first second\nthird\n");
     parser.stop_at(5);
 
     assert!(parser.advance());

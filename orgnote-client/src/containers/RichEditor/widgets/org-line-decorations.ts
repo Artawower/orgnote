@@ -6,6 +6,7 @@ import type { OrgNode } from 'orgnote-api/parser';
 import { NodeType, findParent, walkTree } from 'orgnote-api/parser';
 import type { LineAttributes, OrgLineClasses, OrgLineClass } from 'orgnote-api';
 import { resolveValue } from 'src/utils/resolve-value';
+import { syntaxTreeChanged } from 'src/utils/org-editor/parser';
 import { orgNodeGetterFacet, lineClassesFacet } from '../facets';
 
 type LineDecorationRange = Range<Decoration>;
@@ -145,7 +146,7 @@ export const orgLineDecoration = ViewPlugin.fromClass(
     }
 
     public update(update: ViewUpdate): void {
-      if (update.docChanged || update.viewportChanged) {
+      if (update.docChanged || update.viewportChanged || syntaxTreeChanged(update)) {
         this.decorations = this.buildDecorations(update.view);
       }
     }

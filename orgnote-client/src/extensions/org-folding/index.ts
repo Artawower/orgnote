@@ -7,7 +7,7 @@ import {
   ViewPlugin,
   WidgetType as CMWidgetType,
 } from '@codemirror/view';
-import type { DecorationSet } from '@codemirror/view';
+import type { DecorationSet, ViewUpdate } from '@codemirror/view';
 import { codeFolding, foldKeymap, foldAll, unfoldAll } from '@codemirror/language';
 
 import { collectHeadlines, type HeadlineInfo } from './startup-options';
@@ -15,6 +15,7 @@ import { applyStartupFolding, toggleFoldAtCursor } from './fold-commands';
 import HeadlineFoldTrigger from './HeadlineFoldTrigger.vue';
 import styles from './styles.css?raw';
 import type { DynamicComponentInstance } from 'src/utils/dynamic-component';
+import { coversDocument, syntaxTreeChanged } from 'src/utils/org-editor/parser';
 
 class FoldTriggerWidget extends CMWidgetType {
   private instance: DynamicComponentInstance | null = null;
@@ -85,8 +86,8 @@ const createFoldWidgetPlugin = (params: EditorExtensionParams) => {
         this.decorations = buildDecorations(view);
       }
 
-      update(update: { view: EditorView; docChanged: boolean }) {
-        if (update.docChanged) {
+      update(update: ViewUpdate) {
+        if (update.docChanged || syntaxTreeChanged(update)) {
           this.decorations = buildDecorations(update.view);
         }
       }
@@ -137,7 +138,8 @@ const createInitialFoldingPlugin = (params: EditorExtensionParams) =>
       if (applied) return;
 
       const root = params.orgNodeGetter();
-      if (!root) return;
+      // STARTUP options are document metadata: only a complete parse has them.
+      if (!root || !coversDocument(root, view.state)) return;
 
       applied = true;
       queueMicrotask(() => applyStartupFolding(view, root));

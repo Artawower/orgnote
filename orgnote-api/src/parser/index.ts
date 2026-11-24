@@ -12,6 +12,8 @@ import { assertParserReady } from './runtime';
 
 export { initParser, initParserSync, isParserReady } from './runtime';
 export { ParserNotReadyError } from './parser-not-ready-error';
+export { createParseSession } from './session';
+export type { OrgParseSession } from './session';
 export type {
   ClockEntry,
   Heading,

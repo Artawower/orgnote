@@ -675,7 +675,7 @@ insta = { version = "1", features = ["yaml"] }
 1. **Parser never panics** — unknown input → text or `Unresolved` node
 2. **JSON output shape** — matches JS `OrgNode.toJson()`, except the recorded deviations T1–T20 and the approved `paragraph` wrapper
 3. **Source fidelity** — leaves tile the input exactly, so unedited text can be rebuilt from the tree
-4. **`stop_at` is respected** — `advance()` stops once `parsed_pos >= stop_at`; it may finish the current token or construct first. Stopped and resumed parses equal a full parse
+4. **`stop_at` is respected** — `advance()` stops at the end of the line holding `stop_at`, so the tree covers whole lines; a stop on the last line lets the parse complete. Stopped and resumed parses equal a full parse
 5. **`with_meta_info()` requires a completed parse** — it finalizes first, otherwise returns `Err`
 6. **Bounded nesting** — headlines, lists and blocks with Org content nest at most `MAX_NESTING_DEPTH` (128) levels, across block bodies
 7. **`Unresolved` nodes** — always temporary, may appear in final tree only if unclosed markup

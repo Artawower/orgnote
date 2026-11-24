@@ -1939,12 +1939,27 @@ impl Parser {
         self.complete
     }
 
+    /// Stop at the end of the line holding UTF-16 `pos`, so the tree parsed so
+    /// far covers whole lines (constructs such as headline stars and block
+    /// keywords resolve at a newline). An earlier stop wins. A stop on the last
+    /// line is dropped: the parse then completes, with end-of-file handling.
     pub fn set_stop_at(&mut self, pos: usize) {
-        let stop = self.ctx.stop_at.map_or(pos, |current| current.min(pos));
+        let byte = PositionMap::byte_offset_for_utf16(&self.input, pos);
+        let line_end = self.safe_line_end(byte);
+        if line_end >= self.input.len() {
+            return;
+        }
+        let stop = self.input[..line_end].encode_utf16().count();
+        if self.ctx.stop_at.is_some_and(|current| current <= stop) {
+            return;
+        }
         self.ctx.stop_at = Some(stop);
-        let byte = PositionMap::byte_offset_for_utf16(&self.input, stop);
-        let scan_limit = self.safe_line_end(byte);
-        self.builder.set_scan_limit(Some(scan_limit));
+        self.builder.set_scan_limit(Some(line_end));
+    }
+
+    /// Where an incomplete parse stopped (UTF-16), at a line end.
+    pub fn stopped_at(&self) -> Option<usize> {
+        self.ctx.stop_at.filter(|_| !self.complete)
     }
 
     pub fn clear_stop_at(&mut self) {
