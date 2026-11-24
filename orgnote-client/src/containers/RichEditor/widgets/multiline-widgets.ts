@@ -7,6 +7,7 @@ import { walkTree } from 'orgnote-api/parser';
 import type { MultilineEmbeddedWidget } from 'orgnote-api';
 import { findHighestPriorityWidget } from 'src/utils/org-editor/widgets/find-highest-priority-widget';
 import { hasIntersection } from 'src/utils/has-intersection';
+import { syntaxTreeChanged } from 'src/utils/org-editor/parser';
 import { multilineWidgetsFacet, orgNodeGetterFacet, readonlyFacet } from '../facets';
 import { OrgMultilineWidget } from './org-multiline-widget';
 
@@ -167,6 +168,7 @@ const pruneStaleWidgets = (
 const hasSignificantChanges = (tr: Transaction): boolean => {
   if (tr.docChanged) return true;
   if (tr.reconfigured) return true;
+  if (syntaxTreeChanged(tr)) return true;
   if (tr.state.selection.eq(tr.startState.selection)) return false;
 
   const current = tr.state.selection.main;

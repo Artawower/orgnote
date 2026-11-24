@@ -190,8 +190,16 @@ impl OrgParser {
         self.finished
     }
 
+    /// Stop at the end of the line holding UTF-16 `pos`; see `stopped_at`.
     pub fn stop_at(&mut self, pos: usize) {
         self.inner.set_stop_at(pos);
+    }
+
+    /// Where an incomplete parse stopped: the end of the line holding the
+    /// earliest requested stop. `undefined` once the whole text is parsed,
+    /// or when every stop fell on the last line.
+    pub fn stopped_at(&self) -> Option<usize> {
+        self.inner.stopped_at()
     }
 
     pub fn clear_stop_at(&mut self) {
@@ -237,6 +245,20 @@ impl OrgParser {
         self.inner.finalize_in_place();
         self.inner.builder.arena.meta = Default::default();
         self.finalized = true;
+    }
+
+    /// Finalize the tree parsed so far and return it flat, as `parse_flat`.
+    /// Only a complete parse carries document metadata; a stopped one covers
+    /// the text up to where it stopped.
+    #[wasm_bindgen(js_name = finishFlat)]
+    pub fn finish_flat(&mut self) -> FlatOrgTree {
+        self.finalize_once();
+        if self.inner.is_complete() {
+            meta::with_meta_info_config(&mut self.inner.builder.arena, &self.config);
+        }
+        FlatOrgTree {
+            inner: tools::flat::flatten(&self.inner.builder.arena, self.inner.positions()),
+        }
     }
 
     pub fn to_sexp(&self) -> String {

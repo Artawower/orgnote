@@ -4,6 +4,7 @@ import type { OrgNode } from 'orgnote-api/parser';
 import type { MultilineEmbeddedWidgets } from 'orgnote-api';
 import { buildInlineWidgetDecorations } from 'src/utils/org-editor/widgets/build-inline-widget-decorations';
 import { findHighestPriorityWidget } from 'src/utils/org-editor/widgets/find-highest-priority-widget';
+import { syntaxTreeChanged } from 'src/utils/org-editor/parser';
 import {
   inlineWidgetsFacet,
   multilineWidgetsFacet,
@@ -69,6 +70,7 @@ export const orgInlineWidgets = ViewPlugin.fromClass(
         update.viewportChanged ||
         update.focusChanged ||
         facetsReconfigured ||
+        syntaxTreeChanged(update) ||
         shouldRebuildForCaret ||
         (!readonly && selectionStarted)
       ) {

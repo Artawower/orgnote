@@ -16,7 +16,7 @@
 
 **PartialParse** — CodeMirror 6 interface (`advance() → Tree | null`, `stopAt(pos)`, `parsedPos`). TypeScript adapter in `orgnote-client` wraps `OrgParser` to implement this interface.
 
-**stop_at** — position, in UTF-16 code units like every public range, where the parser should stop (set by CodeMirror for viewport optimization). The parser stops once `parsed_pos >= stop_at`, after finishing the current token or construct.
+**stop_at** — position, in UTF-16 code units like every public range, where the parser should stop (set by CodeMirror for viewport optimization). It is rounded on to the end of its line, so a stopped tree covers whole lines and at least the requested position; the earliest stop wins. A stop on the last line is dropped and the parse completes, so end-of-file handling and metadata still run. `stopped_at` reports the effective stop.
 
 **Paragraph** — NEW node type. Wraps consecutive non-structural content (Text, markup, links) within a Section or Root. Ends at blank line (`\n\n`) or structural element (Headline, List, SrcBlock, Table).
 

@@ -1,5 +1,8 @@
 import { expect, test } from 'vitest';
-import type { Tree } from '@lezer/common';
+import type { PartialParse, Tree } from '@lezer/common';
+import { EditorState } from '@codemirror/state';
+import { ensureSyntaxTree } from '@codemirror/language';
+import type { OrgNode } from 'orgnote-api/parser';
 import { orgMode } from './parser';
 import { getLastParsedOrgNode } from './index';
 
@@ -42,4 +45,100 @@ test('orgMode parser exposes the parsed document with metadata', () => {
   parseDocument('#+TITLE: Fake note\n* A\n');
 
   expect(getLastParsedOrgNode()?.meta?.title).toBe('Fake note');
+});
+
+const LONG_DOCUMENT = Array.from(
+  { length: 400 },
+  (_, index) => `* Heading ${index}\nSome *bold* text ${index}\n`,
+).join('');
+
+const runToTree = (parse: PartialParse): { tree: Tree; slices: number } => {
+  let slices = 1;
+  let tree = parse.advance();
+  while (!tree) {
+    slices += 1;
+    tree = parse.advance();
+  }
+  return { tree, slices };
+};
+
+test('orgMode parser returns no tree until a long document is parsed', () => {
+  const parse = orgMode().language.parser.startParse(LONG_DOCUMENT);
+  const { tree, slices } = runToTree(parse);
+
+  expect(slices).toBeGreaterThan(1);
+  expect(tree.length).toBe(LONG_DOCUMENT.length);
+  expect(parse.stoppedAt).toBe(null);
+  expect(parse.parsedPos).toBe(LONG_DOCUMENT.length);
+});
+
+test('orgMode parser reports growing progress while parsing', () => {
+  const parse = orgMode().language.parser.startParse(LONG_DOCUMENT);
+  const positions: number[] = [];
+  while (!parse.advance()) positions.push(parse.parsedPos);
+
+  expect(positions.length).toBeGreaterThan(0);
+  expect(positions).toEqual([...positions].sort((a, b) => a - b));
+});
+
+test('orgMode parser stops at the end of the stopAt line with a partial tree', () => {
+  const parse = orgMode().language.parser.startParse(LONG_DOCUMENT);
+  parse.stopAt(200);
+  const { tree } = runToTree(parse);
+  const lineEnd = LONG_DOCUMENT.indexOf('\n', 200) + 1;
+
+  expect(parse.stoppedAt).toBe(lineEnd);
+  expect(tree.length).toBeGreaterThanOrEqual(lineEnd);
+  expect(tree.length).toBeLessThan(LONG_DOCUMENT.length);
+});
+
+test('orgMode parser publishes the tree of a stopped parse for its own text', () => {
+  const published: OrgNode[] = [];
+  const parse = orgMode({ orgAstChanged: (node) => void published.push(node) }).language.parser.startParse(
+    LONG_DOCUMENT,
+  );
+  parse.stopAt(200);
+  runToTree(parse);
+
+  expect(published).toHaveLength(1);
+  expect(LONG_DOCUMENT.startsWith(published[0]!.rawValue)).toBe(true);
+  expect(published[0]?.meta?.title).toBe(undefined);
+});
+
+test('orgMode parser ignores a parse that finishes after a newer one', () => {
+  const published: string[] = [];
+  const parser = orgMode({ orgAstChanged: (node) => void published.push(node.rawValue) }).language
+    .parser;
+  const older = parser.startParse('* Older\n');
+  const newer = parser.startParse('* Newer\n');
+  runToTree(newer);
+  runToTree(older);
+
+  expect(published).toEqual(['* Newer\n']);
+  expect(getLastParsedOrgNode()?.rawValue).toBe('* Newer\n');
+});
+
+test('orgMode parser builds the tree once per parse', () => {
+  const published: OrgNode[] = [];
+  const parse = orgMode({ orgAstChanged: (node) => void published.push(node) }).language.parser.startParse(
+    '* A\n',
+  );
+  const first = runToTree(parse).tree;
+
+  expect(parse.advance()).toBe(first);
+  expect(published).toHaveLength(1);
+});
+
+test('orgMode parser covers the whole document in an editor state, also after an edit', () => {
+  const state = EditorState.create({ doc: LONG_DOCUMENT, extensions: [orgMode()] });
+  const full = ensureSyntaxTree(state, state.doc.length, 5000);
+
+  expect(full?.length).toBe(LONG_DOCUMENT.length);
+  const edited = state.update({ changes: { from: 0, insert: '* New\n' } }).state;
+  const tree = ensureSyntaxTree(edited, edited.doc.length, 5000);
+  const names: string[] = [];
+  tree?.iterate({ enter: (node) => void names.push(node.name), to: 10 });
+
+  expect(tree?.length).toBe(edited.doc.length);
+  expect(names).toContain('Headline-1');
 });

@@ -26,7 +26,7 @@ fn parse_newline_only() {
 
 #[test]
 fn stop_at_position() {
-    let mut parser = Parser::new("Hello world");
+    let mut parser = Parser::new("Hello world\nsecond line\n");
     parser.set_stop_at(5);
     while !parser.advance(256) {}
     let arena = parser.into_arena();
@@ -35,7 +35,7 @@ fn stop_at_position() {
 
 #[test]
 fn stopped_parse_is_not_a_complete_document() {
-    let mut parser = Parser::new("first second");
+    let mut parser = Parser::new("first second\nthird\n");
     parser.set_stop_at(5);
 
     assert!(parser.advance(256));
@@ -49,10 +49,21 @@ fn stopped_parse_is_not_a_complete_document() {
 
 #[test]
 fn stop_position_uses_utf16_code_units() {
-    let mut parser = Parser::new("Ж Ж tail");
+    let mut parser = Parser::new("Ж Ж\ntail\n");
     parser.set_stop_at(2);
 
     assert!(parser.advance(256));
-    assert_eq!(parser.current_pos(), 3);
-    assert_eq!(parser.current_utf16_pos(), 2);
+    assert_eq!(parser.current_pos(), "Ж Ж\n".len());
+    assert_eq!(parser.current_utf16_pos(), 4);
+    assert_eq!(parser.stopped_at(), Some(4));
+}
+
+#[test]
+fn a_stop_on_the_last_line_lets_the_parse_complete() {
+    let mut parser = Parser::new("Hello world");
+    parser.set_stop_at(5);
+    while !parser.advance(256) {}
+
+    assert!(parser.is_complete());
+    assert_eq!(parser.stopped_at(), None);
 }
