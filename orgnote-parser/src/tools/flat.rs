@@ -2,7 +2,7 @@ use serde_json::{Map, Value, json};
 
 use crate::tools::json::map_meta_positions;
 use crate::tools::position::PositionMap;
-use crate::types::{arena::Arena, node::NodeId, node::OrgNode};
+use crate::types::{arena::Arena, node::OrgNode};
 
 /// Parent of the root in [`FlatTree::parents`].
 pub const NO_PARENT: i32 = -1;
@@ -34,19 +34,17 @@ pub fn flatten(arena: &Arena, positions: &PositionMap) -> FlatTree {
         let index = tree.push(arena.get(node_id), positions, (parent, slot));
         let parent = index as i32;
         let node = arena.get(node_id);
-        let ordered = node
-            .title
-            .map(|id| (id, SLOT_TITLE))
-            .into_iter()
-            .chain(node.section.map(|id| (id, SLOT_SECTION)))
-            .chain(arena.plain_children(node_id).map(|id| (id, SLOT_CHILD)))
-            .collect::<Vec<(NodeId, u8)>>();
-        stack.extend(
-            ordered
-                .into_iter()
-                .rev()
-                .map(|(id, slot)| (id, parent, slot)),
-        );
+        // Pushed in reverse, so they pop as title, section, then children.
+        let children = node
+            .children
+            .iter()
+            .rev()
+            .copied()
+            .filter(|&id| Some(id) != node.title && Some(id) != node.section)
+            .map(|id| (id, parent, SLOT_CHILD));
+        stack.extend(children);
+        stack.extend(node.section.map(|id| (id, parent, SLOT_SECTION)));
+        stack.extend(node.title.map(|id| (id, parent, SLOT_TITLE)));
     }
     tree.add_root_meta(arena, positions);
     tree
@@ -96,6 +94,15 @@ impl FlatTree {
 /// The optional node fields other than `value`, as in the JSON tree.
 fn node_extra(node: &OrgNode) -> Map<String, Value> {
     let mut extra = Map::new();
+    let has_properties = node.properties.as_ref().is_some_and(|p| !p.is_empty());
+    let has_fields = node.level.is_some()
+        || node.ordered.is_some()
+        || node.checked.is_some()
+        || has_properties
+        || node.link_type.is_some();
+    if !has_fields {
+        return extra;
+    }
     let fields = [
         ("level", node.level.map(|level| json!(level))),
         ("ordered", node.ordered.map(|ordered| json!(ordered))),
