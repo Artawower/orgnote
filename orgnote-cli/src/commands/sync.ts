@@ -167,7 +167,7 @@ const isPlanEmpty = (plan: SyncPlan): boolean =>
   plan.toDeleteLocal.length === 0 &&
   plan.toDeleteRemote.length === 0;
 
-interface SyncStats {
+export interface SyncStats {
   uploaded: number;
   downloaded: number;
   deletedLocal: number;
@@ -354,7 +354,7 @@ const createSyncContext = (
 
 export const syncFiles = async (
   config: OrgNotePublishedConfig
-): Promise<void> => {
+): Promise<SyncStats> => {
   logger.info('Starting sync for account: %s', config.name);
   logger.info('Root folder: %s', config.rootFolder);
 
@@ -378,11 +378,12 @@ export const syncFiles = async (
 
   if (isPlanEmpty(plan)) {
     logger.info('Everything is up to date.');
-    return;
+    return createStats();
   }
 
   const ctx = createSyncContext(deps, serverTime);
   const stats = await executePlan(plan, ctx);
 
   logStats(stats);
+  return stats;
 };
