@@ -22,6 +22,11 @@ export interface DiskFile {
   ctime?: number;
   mtime: number;
   uri?: string;
+  /**
+   * Set by adapters for a symlink whose target is missing. Report such entries
+   * instead of omitting them: an omitted synced path is treated as deleted.
+   */
+  isBrokenLink?: boolean;
 }
 
 export class ErrorDirectoryNotFound extends Error {

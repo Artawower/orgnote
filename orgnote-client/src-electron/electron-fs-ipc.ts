@@ -3,6 +3,7 @@ import { dialog, ipcMain } from 'electron';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import type { DiskFile, FileSystemChange } from 'orgnote-api';
+import { isMissingEntryError, to } from 'orgnote-api/utils';
 import { ELECTRON_FS_CHANNELS } from './electron-fs-channels';
 import { createVaultChangeTracker, type VaultChange } from './vault-change-tracker';
 import { isPathInsideRoot } from './vault-tree';
@@ -137,12 +138,24 @@ const createElectronFsIpcRuntime = (
     return toDiskFile(absolutePath, stat);
   };
 
+  const toBrokenLinkDiskFile = async (absolutePath: string): Promise<DiskFile | undefined> => {
+    const result = await to(() => fs.lstat(absolutePath))();
+    if (result.isOk()) return { ...toDiskFile(absolutePath, result.value), isBrokenLink: true };
+    if (!isMissingEntryError(result.error)) throw result.error;
+    return undefined;
+  };
+
+  const readDirEntry = async (absolutePath: string): Promise<DiskFile | undefined> => {
+    const result = await to(toSafeDiskFile)(absolutePath);
+    if (result.isOk()) return result.value;
+    if (!isMissingEntryError(result.error)) throw result.error;
+    return toBrokenLinkDiskFile(absolutePath);
+  };
+
   const readDir = async (logicalPath: string): Promise<DiskFile[]> => {
     const resolvedPath = await resolveExistingInsideRoot(logicalPath);
     const entries = await fs.readdir(resolvedPath);
-    const files = await Promise.all(
-      entries.map((entry) => toSafeDiskFile(path.join(resolvedPath, entry))),
-    );
+    const files = await Promise.all(entries.map((entry) => readDirEntry(path.join(resolvedPath, entry))));
     return files.filter((file): file is DiskFile => Boolean(file));
   };
 

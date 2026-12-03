@@ -4,7 +4,7 @@ import fs from 'node:fs/promises';
 import { syncBuiltinESMExports } from 'node:module';
 import os from 'node:os';
 import path from 'node:path';
-import type { FileSystemChange } from 'orgnote-api';
+import type { DiskFile, FileSystemChange } from 'orgnote-api';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { ELECTRON_FS_CHANNELS } from './electron-fs-channels';
 
@@ -28,6 +28,8 @@ const PROBE_INTERVAL = 150;
 const BURST_WRITES = 5;
 const BURST_WRITE_GAP = 40;
 const IS_SINGLE_HANDLE_PLATFORM = process.platform !== 'linux';
+const NO_EXECUTE_MODE = 0o600;
+const DEFAULT_DIRECTORY_MODE = 0o755;
 
 interface WatchEventPayload {
   watchId: number;
@@ -268,4 +270,55 @@ test('watchStart closes the native watcher when the initial vault scan fails', a
   await expect(invoke(ELECTRON_FS_CHANNELS.watchStart)).rejects.toBe(scanFailure);
 
   expect(native.watcher.close).toHaveBeenCalledTimes(1);
+});
+
+const readDirEntries = async (logicalPath: string): Promise<DiskFile[]> => {
+  await invoke(ELECTRON_FS_CHANNELS.mountRoot, vaultPath);
+  return (await invoke(ELECTRON_FS_CHANNELS.readDir, logicalPath)) as DiskFile[];
+};
+
+const readDirNames = async (logicalPath: string): Promise<string[]> => {
+  const entries = await readDirEntries(logicalPath);
+  return entries.map((entry) => entry.name).sort();
+};
+
+const findEntry = async (logicalPath: string, name: string): Promise<DiskFile | undefined> => {
+  const entries = await readDirEntries(logicalPath);
+  return entries.find((entry) => entry.name === name);
+};
+
+test('readDir marks dangling symlinks as broken links', async () => {
+  await fs.symlink('user@host.99999:1764670000', path.join(vaultPath, 'dir-0', '.#note-0.org'));
+
+  const entry = await findEntry('/dir-0', '.#note-0.org');
+
+  expect(entry).toMatchObject({ path: '/dir-0/.#note-0.org', isBrokenLink: true });
+});
+
+test('readDir marks broken symlinks that point outside the vault as broken links', async () => {
+  await fs.symlink(path.join(outsidePath, 'missing.org'), path.join(vaultPath, 'dir-0', 'outside.org'));
+
+  const entry = await findEntry('/dir-0', 'outside.org');
+
+  expect(entry).toMatchObject({ path: '/dir-0/outside.org', isBrokenLink: true });
+});
+
+test('readDir skips symlinks that resolve outside the vault', async () => {
+  await fs.writeFile(path.join(outsidePath, 'secret.org'), '* fake secret');
+  await fs.symlink(path.join(outsidePath, 'secret.org'), path.join(vaultPath, 'dir-0', 'outside.org'));
+
+  const names = await readDirNames('/dir-0');
+
+  expect(names).not.toContain('outside.org');
+});
+
+test('readDir rethrows when entries cannot be accessed', async () => {
+  const directory = path.join(vaultPath, 'dir-0');
+  await fs.chmod(directory, NO_EXECUTE_MODE);
+
+  try {
+    await expect(readDirNames('/dir-0')).rejects.toMatchObject({ code: 'EACCES' });
+  } finally {
+    await fs.chmod(directory, DEFAULT_DIRECTORY_MODE);
+  }
 });
