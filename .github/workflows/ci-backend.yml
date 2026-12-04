@@ -32,9 +32,9 @@ jobs:
         with:
           go-version-file: orgnote-backend/go.mod
           cache-dependency-path: orgnote-backend/go.sum
-      - uses: golangci/golangci-lint-action@v6
+      - uses: golangci/golangci-lint-action@v9
         with:
-          version: latest
+          version: v2.15
           working-directory: orgnote-backend
 
   build:

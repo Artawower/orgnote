@@ -3,8 +3,10 @@ services:
     container_name: orgnote-backend-prod
     restart: always
     depends_on:
-      - orgnote-mongo-prod
-      - orgnote-minio-prod
+      orgnote-mongo-prod:
+        condition: service_started
+      orgnote-minio-prod:
+        condition: service_healthy
     build:
       context: .
       dockerfile: Dockerfile

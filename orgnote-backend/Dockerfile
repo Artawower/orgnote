@@ -1,4 +1,4 @@
-FROM golang:1.24-alpine
+FROM golang:1.26-alpine
 
 WORKDIR /workspace
 ENV GO111MODULE=on
