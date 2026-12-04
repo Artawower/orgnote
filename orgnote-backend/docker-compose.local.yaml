@@ -1,8 +1,10 @@
 services:
   orgnote-backend-local:
     depends_on:
-      - orgnote-mongo-local
-      - orgnote-minio-local
+      orgnote-mongo-local:
+        condition: service_started
+      orgnote-minio-local:
+        condition: service_healthy
     build:
       context: .
       dockerfile: Dockerfile-dev

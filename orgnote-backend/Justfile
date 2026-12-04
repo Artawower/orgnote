@@ -31,7 +31,7 @@ check-subscription-api:
     ./check-subscription-api.sh
 
 local:
-    docker compose -f docker-compose.db.local.yaml -f docker-compose.local.yaml --env-file .env up -d orgnote-mongo-local orgnote-minio-local orgnote-minio-init-local
+    docker compose -f docker-compose.db.local.yaml -f docker-compose.local.yaml --env-file .env up -d orgnote-mongo-local orgnote-minio-local
     docker compose -f docker-compose.db.local.yaml -f docker-compose.local.yaml --env-file .env up --build orgnote-backend-local
 
 local-down:
@@ -43,7 +43,7 @@ local-reset:
 
 # iOS local development (uses .env.ios with separate GitHub OAuth App)
 local-ios:
-    docker compose -f docker-compose.db.local.yaml -f docker-compose.local.yaml -f docker-compose.local.ios.yaml up -d orgnote-mongo-local orgnote-minio-local orgnote-minio-init-local
+    docker compose -f docker-compose.db.local.yaml -f docker-compose.local.yaml -f docker-compose.local.ios.yaml up -d orgnote-mongo-local orgnote-minio-local
     docker compose -f docker-compose.db.local.yaml -f docker-compose.local.yaml -f docker-compose.local.ios.yaml up --build orgnote-backend-local
 
 local-ios-down:

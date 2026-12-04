@@ -16,7 +16,7 @@ services:
     command: [--auth]
 
   orgnote-minio-local:
-    image: minio/minio:latest
+    image: cgr.dev/chainguard/minio:latest@sha256:3b6e40c30ecd5cea627e382ff0b82ca841f58c52294578787043ee80c8ef7c82
     container_name: orgnote-minio-local
     command: server /data --console-address ":9001"
     environment:
@@ -34,21 +34,6 @@ services:
       interval: 5s
       timeout: 5s
       retries: 5
-
-  orgnote-minio-init-local:
-    image: minio/mc:latest
-    container_name: orgnote-minio-init-local
-    depends_on:
-      orgnote-minio-local:
-        condition: service_healthy
-    entrypoint: >
-      /bin/sh -c "
-      mc alias set orgnote http://orgnote-minio-local:9000 ${S3_ACCESS_KEY} ${S3_SECRET_KEY};
-      mc mb --ignore-existing orgnote/${S3_BUCKET:-orgnote-files};
-      echo 'Bucket created successfully';
-      "
-    networks:
-      - orgnote-local-network
 
 volumes:
   orgnote-mongo-local-data:
