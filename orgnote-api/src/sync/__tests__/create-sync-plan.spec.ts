@@ -221,3 +221,38 @@ test('createSyncPlan does not delete tracked conflict artifacts remotely', async
 
   expect(plan.toDeleteRemote).toHaveLength(0);
 });
+
+test('createSyncPlan keeps remote files inside an ignored directory', async () => {
+  const fs = createFsMock(
+    [{ name: 'project~', path: '/project~', type: 'directory', size: 0, mtime: 10 }],
+    async () => new Uint8Array()
+  );
+  const state = createMemorySyncState({
+    files: {
+      '/project~/todo.org': { mtime: 10, size: 10, version: 1, status: 'synced' },
+    },
+  });
+
+  const plan = await createSyncPlan({ fs, api: createSyncApiMock(), state, rootPath: '/' });
+
+  expect(plan.toDeleteRemote).toEqual([]);
+});
+
+test('createSyncPlan does not download files into an ignored directory', async () => {
+  const remoteFile = {
+    path: '/drafts/a.org',
+    version: 2,
+    updatedAt: '2024-01-01T00:00:00Z',
+  } as RemoteFile;
+  const fs = createFsMock([], async () => new Uint8Array());
+
+  const plan = await createSyncPlan({
+    fs,
+    api: createSyncApiMock([remoteFile]),
+    state: createMemorySyncState(),
+    rootPath: '/',
+    ignorePatterns: ['drafts'],
+  });
+
+  expect(plan.toDownload).toEqual([]);
+});

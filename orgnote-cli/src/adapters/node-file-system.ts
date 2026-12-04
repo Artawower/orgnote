@@ -3,6 +3,7 @@ import {
   writeFileSync,
   readdirSync,
   statSync,
+  lstatSync,
   renameSync,
   unlinkSync,
   rmdirSync,
@@ -13,11 +14,21 @@ import {
 import { join, basename } from 'path';
 import type { FileSystem, DiskFile } from 'orgnote-api';
 import { toAbsolutePath } from 'orgnote-api';
+import { isMissingEntryError, isPresent, to } from 'orgnote-api/utils';
+import { getLogger } from '../logger.js';
 
-const statToDiskFile = (absolutePath: string, relativePath: string, name: string): DiskFile => {
-  const stat = statSync(absolutePath);
+const logger = getLogger();
+
+type StatReader = typeof statSync;
+
+const readDiskFile = (
+  readStat: StatReader,
+  absolutePath: string,
+  relativePath: string
+): DiskFile => {
+  const stat = readStat(absolutePath);
   return {
-    name,
+    name: basename(relativePath),
     path: toAbsolutePath(relativePath),
     type: stat.isDirectory() ? 'directory' : 'file',
     size: stat.size,
@@ -25,6 +36,27 @@ const statToDiskFile = (absolutePath: string, relativePath: string, name: string
     ctime: stat.ctimeMs,
     mtime: stat.mtimeMs,
   };
+};
+
+const readDanglingEntry = (
+  absolutePath: string,
+  relativePath: string
+): DiskFile | undefined => {
+  const result = to(readDiskFile)(lstatSync, absolutePath, relativePath);
+  if (result.isOk()) return { ...result.value, isBrokenLink: true };
+  if (!isMissingEntryError(result.error)) throw result.error;
+  logger.debug('Skipped a directory entry removed during scan');
+  return undefined;
+};
+
+const readDirEntry = (
+  absolutePath: string,
+  relativePath: string
+): DiskFile | undefined => {
+  const result = to(readDiskFile)(statSync, absolutePath, relativePath);
+  if (result.isOk()) return result.value;
+  if (!isMissingEntryError(result.error)) throw result.error;
+  return readDanglingEntry(absolutePath, relativePath);
 };
 
 export const createNodeFileSystem = (rootPath: string): FileSystem => ({
@@ -54,12 +86,9 @@ export const createNodeFileSystem = (rootPath: string): FileSystem => ({
 
   readDir: async (path: string) => {
     const fullPath = join(rootPath, path);
-    const entries = readdirSync(fullPath, { withFileTypes: true });
-    return entries.map((entry) => {
-      const absolutePath = join(fullPath, entry.name);
-      const relativePath = join(path, entry.name);
-      return statToDiskFile(absolutePath, relativePath, entry.name);
-    });
+    return readdirSync(fullPath)
+      .map((name) => readDirEntry(join(fullPath, name), join(path, name)))
+      .filter(isPresent);
   },
 
   fileInfo: async (path: string) => {
@@ -67,7 +96,7 @@ export const createNodeFileSystem = (rootPath: string): FileSystem => ({
     if (!existsSync(fullPath)) {
       return undefined;
     }
-    return statToDiskFile(fullPath, path, basename(path));
+    return readDiskFile(statSync, fullPath, path);
   },
 
   rename: async (path: string, newPath: string) => {

@@ -21,3 +21,6 @@ plans
 WORKFLOW.md
 log/*
 BUGS.org
+
+# Rust parser build output (left behind when switching from parser revisions)
+orgnote-parser/target/

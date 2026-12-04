@@ -14,6 +14,9 @@ const DEFAULT_IGNORE_PATTERNS = [
   '.sync-state',
   '.Trash',
   '.orgnote/extensions/**',
+  '.#*',
+  '#*#',
+  '*~',
 ];
 
 type IgnoreMatcher = (input: string) => boolean;
@@ -27,11 +30,8 @@ export const createSyncPathIgnore = (
 ): ShouldIgnorePath => {
   const matchers = compileMatchers([...DEFAULT_IGNORE_PATTERNS, ...ignorePatterns]);
 
-  return (path: string): boolean => {
-    const relativePath = toRelativePath(path);
-    const name = relativePath.split('/').pop() ?? relativePath;
-    return isSyncConflictPath(path) || shouldIgnore(name, relativePath, matchers);
-  };
+  return (path: string): boolean =>
+    isSyncConflictPath(path) || shouldIgnore(toRelativePath(path), matchers);
 };
 
 export async function scanLocalFiles(
@@ -62,6 +62,10 @@ async function processEntry(
   entry: DiskFile,
   shouldIgnorePath: ShouldIgnorePath
 ): Promise<LocalFile[]> {
+  if (entry.isBrokenLink) {
+    throw new Error(`Cannot sync broken symlink: ${toAbsolutePath(entry.path)}`);
+  }
+
   if (entry.type === 'directory') {
     return scanDir(fs, entry.path, shouldIgnorePath);
   }
@@ -75,12 +79,21 @@ const toLocalFile = (entry: DiskFile): LocalFile => ({
   size: entry.size,
 });
 
+const toMatchCandidates = (relativePath: string): string[] => {
+  const segments = relativePath.split('/');
+  const ancestorPaths = segments.map((_, index) =>
+    segments.slice(0, index + 1).join('/')
+  );
+  return [...segments, ...ancestorPaths];
+};
+
 const shouldIgnore = (
-  name: string,
   relativePath: string,
   matchers: IgnoreMatcher[]
-): boolean =>
-  matchers.some((match) => match(name) || match(relativePath));
+): boolean => {
+  const candidates = toMatchCandidates(relativePath);
+  return matchers.some((match) => candidates.some((candidate) => match(candidate)));
+};
 
 export const findDeletedLocally = (
   localFiles: LocalFile[],

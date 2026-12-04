@@ -1,6 +1,7 @@
 import type { BigIntStats, Dirent } from 'node:fs';
 import fs from 'node:fs/promises';
 import path from 'node:path';
+import { isMissingEntryError } from 'orgnote-api/utils';
 
 export type VaultEntryKind = 'file' | 'directory';
 
@@ -13,11 +14,7 @@ export type VaultEntryState = { kind: 'missing' } | (VaultEntry & { mtime: numbe
 
 export type VaultTree = Map<string, VaultEntry>;
 
-const MISSING_ENTRY_CODES = new Set(['ENOENT', 'ENOTDIR']);
 const UNKNOWN_INODE = 0n;
-
-const isMissingEntryError = (error: unknown): boolean =>
-  error instanceof Error && 'code' in error && MISSING_ENTRY_CODES.has(String(error.code));
 
 const ignoreMissingEntry = (error: unknown): undefined => {
   if (isMissingEntryError(error)) return undefined;

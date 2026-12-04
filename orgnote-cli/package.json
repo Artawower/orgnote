@@ -1,6 +1,6 @@
 {
   "name": "orgnote-cli",
-  "version": "0.64.0",
+  "version": "0.65.0",
   "description": "Project for synchronizing org roam notes and Org Note ",
   "type": "module",
   "main": "dist/index.js",
@@ -22,16 +22,10 @@
     "url": "git+https://github.com/Artawower/orgnote.git",
     "directory": "orgnote-cli"
   },
-  "keywords": [
-    "org",
-    "roam",
-    "Org Note"
-  ],
+  "keywords": ["org", "roam", "Org Note"],
   "author": "darkawower <app.orgnote@gmail.com> (https://about.org-note.com)",
   "license": "MIT",
-  "files": [
-    "dist/**"
-  ],
+  "files": ["dist/**"],
   "bin": {
     "orgnote-cli": "dist/index.js"
   },
