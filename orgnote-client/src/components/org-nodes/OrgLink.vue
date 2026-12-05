@@ -8,6 +8,7 @@
 
 <script setup lang="ts">
 import type { OrgNode } from 'org-mode-ast';
+import type { EditorView } from '@codemirror/view';
 import AppLink from 'src/components/AppLink.vue';
 import ContextMenu from 'src/components/ContextMenu.vue';
 import { computed, toRef } from 'vue';
@@ -15,6 +16,7 @@ import {
   isInternalLink,
   extractInternalId,
   isRelativeFileLink,
+  isHeadingLink,
   extractOrgLinkTarget,
   normalizeOrgResourcePath,
 } from 'src/utils/org-link';
@@ -23,6 +25,8 @@ import type { LinkMenuData } from 'src/models/link-menu-data';
 
 const props = defineProps<{
   node: OrgNode;
+  editorView?: EditorView;
+  rootNodeSrc?: () => OrgNode | null;
 }>();
 
 defineEmits<{
@@ -36,7 +40,8 @@ const linkAddress = computed(() => normalizeOrgResourcePath(extractOrgLinkTarget
 
 const internal = computed(() => isInternalLink(linkAddress.value));
 const relativeFile = computed(() => isRelativeFileLink(linkAddress.value));
-const handledByApp = computed(() => internal.value || relativeFile.value);
+const heading = computed(() => isHeadingLink(linkAddress.value));
+const handledByApp = computed(() => internal.value || relativeFile.value || heading.value);
 
 const href = computed(() => {
   if (!handledByApp.value) return linkAddress.value;
@@ -51,7 +56,14 @@ const displayText = computed(
   () => linkNameNode.value?.children?.get(1)?.rawValue ?? linkAddress.value,
 );
 
-const contextMenuGroup = computed(() => (handledByApp.value ? 'org-link' : 'external-link'));
+const ORG_LINK_MENU_GROUP = 'org-link';
+// Shared copy-only menu: opening in a new tab or pane does not apply to in-file headings.
+const COPY_ONLY_MENU_GROUP = 'external-link';
+
+const contextMenuGroup = computed(() => {
+  if (heading.value || !handledByApp.value) return COPY_ONLY_MENU_GROUP;
+  return ORG_LINK_MENU_GROUP;
+});
 const contextMenuData = computed<LinkMenuData>(() =>
   handledByApp.value
     ? {
@@ -62,7 +74,11 @@ const contextMenuData = computed<LinkMenuData>(() =>
     : { kind: 'external', url: linkAddress.value },
 );
 
-const { handleClick: handleInternalLink, handleFileLink } = useInternalLinkHandler();
+const {
+  handleClick: handleInternalLink,
+  handleFileLink,
+  handleHeadingLink,
+} = useInternalLinkHandler();
 
 const handleClick = async (event: MouseEvent): Promise<void> => {
   if (!handledByApp.value) return;
@@ -70,6 +86,14 @@ const handleClick = async (event: MouseEvent): Promise<void> => {
 
   if (internal.value) {
     await handleInternalLink(extractInternalId(linkAddress.value), displayText.value);
+    return;
+  }
+
+  if (heading.value) {
+    handleHeadingLink(linkAddress.value, {
+      editorView: props.editorView,
+      rootNode: props.rootNodeSrc?.(),
+    });
     return;
   }
 

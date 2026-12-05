@@ -4,10 +4,15 @@ import {
   resolveInternalNoteUri,
   resolveRelativeOrgFilePath,
   resolveBufferSchemeFromRouteName,
+  extractHeadingTitle,
 } from 'src/utils/org-link';
+import { findHeadlinePosition } from 'src/utils/find-headline-position';
+import { getEditorScrollYMargin, navigateToPosition } from 'src/utils/editor-navigation';
 import { buildNoteContent } from 'src/utils/create-note-from-link';
 import { buildBufferUri, isOrgFile, type BufferScheme, type BufferViewerStore } from 'orgnote-api';
-import { to } from 'orgnote-api/utils';
+import { to, isNullable } from 'orgnote-api/utils';
+import type { EditorView } from '@codemirror/view';
+import type { OrgNode } from 'org-mode-ast';
 import { extractOrgTitleFromPath } from 'src/utils/extract-org-title-from-path';
 import { createLinkedNote, persistLinkedNote } from 'src/composables/create-linked-note';
 
@@ -86,6 +91,17 @@ const ensureLocalLinkFileExists = async (scheme: BufferScheme, path: string): Pr
   return true;
 };
 
+export interface HeadingLinkSource {
+  editorView?: EditorView;
+  rootNode?: OrgNode | null;
+}
+
+const resolveHeadingLinkSource = (widgetSource?: HeadingLinkSource): HeadingLinkSource => {
+  if (widgetSource?.editorView) return widgetSource;
+  const activeContext = api.core.useEditor().activeContext;
+  return { editorView: activeContext?.editorViewGetter?.(), rootNode: activeContext?.orgNode };
+};
+
 export const useInternalLinkHandler = () => {
   const handleClick = async (
     noteId: string,
@@ -139,5 +155,22 @@ export const useInternalLinkHandler = () => {
     await openBufferUri(uri, target);
   };
 
-  return { handleClick, handleFileLink };
+  const handleHeadingLink = (rawLink: string, widgetSource?: HeadingLinkSource): void => {
+    const title = extractHeadingTitle(rawLink);
+    const { editorView, rootNode } = resolveHeadingLinkSource(widgetSource);
+    if (!editorView) {
+      reporter.reportError(new Error('Cannot open heading link: no active editor'));
+      return;
+    }
+
+    const position = rootNode ? findHeadlinePosition(rootNode, title) : undefined;
+    if (isNullable(position)) {
+      reporter.reportError(new Error(`Heading not found: ${title}`));
+      return;
+    }
+
+    navigateToPosition(editorView, position, { yMargin: getEditorScrollYMargin() });
+  };
+
+  return { handleClick, handleFileLink, handleHeadingLink };
 };
