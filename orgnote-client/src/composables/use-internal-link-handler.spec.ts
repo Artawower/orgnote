@@ -1,4 +1,7 @@
 import { test, expect, vi, beforeEach } from 'vitest';
+import { parse, withMetaInfo, type OrgNode } from 'org-mode-ast';
+
+const MOCK_SCROLL_Y_MARGIN = 42;
 
 const {
   mockGetById,
@@ -9,6 +12,7 @@ const {
   mockOpenInNewTab,
   mockOpenInAdjacentPane,
   mockReportError,
+  mockNavigateToPosition,
 } = vi.hoisted(() => ({
   mockGetById: vi.fn(),
   mockWriteFile: vi.fn(),
@@ -18,9 +22,14 @@ const {
   mockOpenInNewTab: vi.fn(),
   mockOpenInAdjacentPane: vi.fn(),
   mockReportError: vi.fn(),
+  mockNavigateToPosition: vi.fn(),
 }));
 
-let mockActiveContext: { filePath?: string } | null = null;
+let mockActiveContext: {
+  filePath?: string;
+  orgNode?: OrgNode;
+  editorViewGetter?: () => unknown;
+} | null = null;
 let mockEditorConfig: { autoCreateMissingNotes?: boolean } = { autoCreateMissingNotes: true };
 let mockCurrentRouteName = 'File';
 
@@ -63,6 +72,11 @@ vi.mock('src/boot/report', () => ({
   reporter: {
     reportError: mockReportError,
   },
+}));
+
+vi.mock('src/utils/editor-navigation', () => ({
+  navigateToPosition: mockNavigateToPosition,
+  getEditorScrollYMargin: () => MOCK_SCROLL_Y_MARGIN,
 }));
 
 import { useInternalLinkHandler } from './use-internal-link-handler';
@@ -276,4 +290,114 @@ test('useInternalLinkHandler handleFileLink reports error when current file path
 
   expect(mockReportError).toHaveBeenCalledOnce();
   expect(mockOpen).not.toHaveBeenCalled();
+});
+
+const HEADING_DOC = `* Intro\ntext\n* Target heading\nbody`;
+const fakeEditorView = { state: { doc: { length: HEADING_DOC.length } } };
+
+const setHeadingContext = (): void => {
+  mockActiveContext = {
+    filePath: 'notes/current.org',
+    orgNode: withMetaInfo(parse(HEADING_DOC)),
+    editorViewGetter: () => fakeEditorView,
+  };
+};
+
+test('useInternalLinkHandler handleHeadingLink scrolls to matching headline', () => {
+  setHeadingContext();
+  const { handleHeadingLink } = useInternalLinkHandler();
+
+  handleHeadingLink('*Target heading');
+
+  expect(mockNavigateToPosition).toHaveBeenCalledWith(
+    fakeEditorView,
+    HEADING_DOC.indexOf('* Target heading'),
+    { yMargin: MOCK_SCROLL_Y_MARGIN },
+  );
+  expect(mockReportError).not.toHaveBeenCalled();
+});
+
+test('useInternalLinkHandler handleHeadingLink does not open any buffer', () => {
+  setHeadingContext();
+  const { handleHeadingLink } = useInternalLinkHandler();
+
+  handleHeadingLink('*Target heading');
+
+  expect(mockOpen).not.toHaveBeenCalled();
+});
+
+test('useInternalLinkHandler handleHeadingLink reports error when headline is missing', () => {
+  setHeadingContext();
+  const { handleHeadingLink } = useInternalLinkHandler();
+
+  handleHeadingLink('*Missing heading');
+
+  expect(mockNavigateToPosition).not.toHaveBeenCalled();
+  expect(mockReportError).toHaveBeenCalledWith(new Error('Heading not found: Missing heading'));
+});
+
+test('useInternalLinkHandler handleHeadingLink reports error when no editor is active', () => {
+  mockActiveContext = null;
+  const { handleHeadingLink } = useInternalLinkHandler();
+
+  handleHeadingLink('*Target heading');
+
+  expect(mockNavigateToPosition).not.toHaveBeenCalled();
+  expect(mockReportError).toHaveBeenCalledWith(
+    new Error('Cannot open heading link: no active editor'),
+  );
+});
+
+test('useInternalLinkHandler handleHeadingLink reports error when org tree is missing', () => {
+  mockActiveContext = { editorViewGetter: () => fakeEditorView };
+  const { handleHeadingLink } = useInternalLinkHandler();
+
+  handleHeadingLink('*Target heading');
+
+  expect(mockNavigateToPosition).not.toHaveBeenCalled();
+  expect(mockReportError).toHaveBeenCalledWith(new Error('Heading not found: Target heading'));
+});
+
+test('useInternalLinkHandler handleHeadingLink uses widget source over active editor', () => {
+  setHeadingContext();
+  const widgetDoc = `* Other pane heading`;
+  const widgetView = { state: { doc: { length: widgetDoc.length } } };
+  const { handleHeadingLink } = useInternalLinkHandler();
+
+  handleHeadingLink('*Other pane heading', {
+    editorView: widgetView as never,
+    rootNode: withMetaInfo(parse(widgetDoc)),
+  });
+
+  expect(mockNavigateToPosition).toHaveBeenCalledWith(widgetView, 0, {
+    yMargin: MOCK_SCROLL_Y_MARGIN,
+  });
+  expect(mockReportError).not.toHaveBeenCalled();
+});
+
+test('useInternalLinkHandler handleHeadingLink does not search active document for widget link', () => {
+  setHeadingContext();
+  const widgetView = { state: { doc: { length: 0 } } };
+  const { handleHeadingLink } = useInternalLinkHandler();
+
+  handleHeadingLink('*Target heading', {
+    editorView: widgetView as never,
+    rootNode: withMetaInfo(parse('* Unrelated')),
+  });
+
+  expect(mockNavigateToPosition).not.toHaveBeenCalled();
+  expect(mockReportError).toHaveBeenCalledWith(new Error('Heading not found: Target heading'));
+});
+
+test('useInternalLinkHandler handleHeadingLink falls back to active editor without widget view', () => {
+  setHeadingContext();
+  const { handleHeadingLink } = useInternalLinkHandler();
+
+  handleHeadingLink('*Target heading', { rootNode: withMetaInfo(parse('* Unrelated')) });
+
+  expect(mockNavigateToPosition).toHaveBeenCalledWith(
+    fakeEditorView,
+    HEADING_DOC.indexOf('* Target heading'),
+    { yMargin: MOCK_SCROLL_Y_MARGIN },
+  );
 });

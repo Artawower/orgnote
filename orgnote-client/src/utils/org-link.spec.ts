@@ -11,6 +11,8 @@ import {
   buildContextualBufferUri,
   resolveRemoteResourceUrl,
   resolveBufferSchemeFromRouteName,
+  isHeadingLink,
+  extractHeadingTitle,
 } from './org-link';
 import { RouteNames } from 'orgnote-api';
 
@@ -183,4 +185,33 @@ test('org-link resolveInternalNoteUri returns ok undefined for empty note id', a
   const result = await resolveInternalNoteUri('', getFileMeta);
   expect(result.isOk()).toBe(true);
   expect(result._unsafeUnwrap()).toBeUndefined();
+});
+
+test('org-link isHeadingLink returns true for star prefixed link', () => {
+  expect(isHeadingLink('*Heading')).toBe(true);
+});
+
+test('org-link isHeadingLink returns true for star link with spaces', () => {
+  expect(isHeadingLink('* Heading with words')).toBe(true);
+});
+
+test('org-link isHeadingLink returns false for bare star', () => {
+  expect(isHeadingLink('*')).toBe(false);
+  expect(isHeadingLink('*   ')).toBe(false);
+});
+
+test('org-link isHeadingLink returns false for other links', () => {
+  expect(isHeadingLink('id:abc')).toBe(false);
+  expect(isHeadingLink('./note.org')).toBe(false);
+  expect(isHeadingLink('https://example.com')).toBe(false);
+  expect(isHeadingLink('')).toBe(false);
+});
+
+test('org-link extractHeadingTitle strips star prefix and trims', () => {
+  expect(extractHeadingTitle('*Heading')).toBe('Heading');
+  expect(extractHeadingTitle('* Spaced heading ')).toBe('Spaced heading');
+});
+
+test('org-link extractHeadingTitle returns empty string for non heading link', () => {
+  expect(extractHeadingTitle('id:abc')).toBe('');
 });

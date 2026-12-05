@@ -11,6 +11,7 @@ import type { ResultAsync } from 'neverthrow';
 import { getFileDirPath } from './get-file-dir-path';
 
 const idLinkPrefix = 'id:';
+const headingLinkPrefix = '*';
 const defaultScheme = 'file';
 const orgLocationSeparator = '::';
 const pathSegmentSeparator = '/';
@@ -84,6 +85,14 @@ const normalizeAbsolutePath = (path: string): string =>
 
 export const isInternalLink = (rawLink: string): boolean =>
   rawLink.startsWith(idLinkPrefix) && rawLink.length > idLinkPrefix.length;
+
+export const isHeadingLink = (rawLink: string): boolean =>
+  rawLink.startsWith(headingLinkPrefix) && rawLink.slice(headingLinkPrefix.length).trim().length > 0;
+
+export const extractHeadingTitle = (rawLink: string): string => {
+  if (!isHeadingLink(rawLink)) return '';
+  return rawLink.slice(headingLinkPrefix.length).trim();
+};
 
 export const isExternalResourceLink = (path: string): boolean => externalUrlPattern.test(path);
 

@@ -19,13 +19,9 @@ import { storeToRefs } from 'pinia';
 import { i18n } from 'orgnote-api';
 import { api } from 'src/boot/api';
 import AppTree from 'src/components/AppTree.vue';
-import { getNumericCssVar } from 'src/utils/css-utils';
-import { navigateToPosition } from 'src/utils/editor-navigation';
+import { getEditorScrollYMargin, navigateToPosition } from 'src/utils/editor-navigation';
 import { collectTocTree, flattenTocTree } from './toc-utils';
 import type { TocTreeNode } from './toc-tree';
-
-const SCROLL_Y_MARGIN_FALLBACK = 10;
-const SCROLL_Y_MARGIN_EXTRA_GAP = 8;
 
 const { t } = useI18n();
 const editorStore = api.core.useEditor();
@@ -67,20 +63,6 @@ const isValidRange = (start: number, end: number, docLength: number): boolean =>
 
 const { tabletBelow } = api.ui.useScreenDetection();
 
-const getHeaderOffsetFromVars = (): number => {
-  const headerHeight = getNumericCssVar('header-height') ?? 0;
-  const headerWrapperPaddingY = getNumericCssVar('header-wrapper-padding-y') ?? 0;
-
-  const offset = headerHeight + headerWrapperPaddingY * 2;
-  if (offset <= 0) return SCROLL_Y_MARGIN_FALLBACK;
-
-  return offset + SCROLL_Y_MARGIN_EXTRA_GAP;
-};
-
-const getScrollYMargin = (): number => {
-  return getHeaderOffsetFromVars();
-};
-
 const navigateTo = (node: TocTreeNode) => {
   const editorView = activeContext.value?.editorViewGetter();
   if (!editorView) return;
@@ -88,7 +70,7 @@ const navigateTo = (node: TocTreeNode) => {
   const docLength = editorView.state.doc.length;
   if (!isValidRange(node.position, node.endPosition, docLength)) return;
 
-  navigateToPosition(editorView, node.position, { yMargin: getScrollYMargin() });
+  navigateToPosition(editorView, node.position, { yMargin: getEditorScrollYMargin() });
 
   if (tabletBelow.value) api.ui.useRightSidebar().close();
 };
