@@ -1,8 +1,11 @@
 import type { OrgNoteApi } from 'orgnote-api';
 import { EditorView } from '@codemirror/view';
+import { getNumericCssVar } from './css-utils';
 
 const POLL_INTERVAL_MS = 50;
 const WAIT_TIMEOUT_MS = 3000;
+const SCROLL_Y_MARGIN_FALLBACK = 10;
+const SCROLL_Y_MARGIN_EXTRA_GAP = 8;
 
 interface NavigateOptions {
   yMargin?: number;
@@ -25,6 +28,16 @@ export const waitForEditorView = (
     };
     poll();
   });
+
+export const getEditorScrollYMargin = (): number => {
+  const headerHeight = getNumericCssVar('header-height') ?? 0;
+  const headerWrapperPaddingY = getNumericCssVar('header-wrapper-padding-y') ?? 0;
+
+  const offset = headerHeight + headerWrapperPaddingY * 2;
+  if (offset <= 0) return SCROLL_Y_MARGIN_FALLBACK;
+
+  return offset + SCROLL_Y_MARGIN_EXTRA_GAP;
+};
 
 export const navigateToPosition = (
   view: EditorView,
