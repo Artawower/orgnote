@@ -50,6 +50,7 @@ This project is based on the Zettelkasten approach, and borrows a lot of ideas f
 - [[https://github.com/Artawower/orgnote/releases][Download official application]] 
 - [[https://github.com/Artawower/orgnote/tree/master/orgnote-backend][Org Note backend]]
 - [[https://github.com/Artawower/orgnote/tree/master/orgnote-client][Org Note client]]
+- [[https://github.com/Artawower/orgnote/blob/master/orgnote-client/public/docs/installation.org#connecting-to-a-self-hosted-server-experimental][Connecting to a self-hosted server (experimental)]]
 - [[https://github.com/Artawower/orgnote/tree/master/orgnote-cli][CLI NPM binary package for note syncing]]
 - [[https://github.com/Artawower/orgnote.el][Emacs package for note synchronization.]] 
 - [[https://github.com/Artawower/orgnote-extensions][List of extensions and themes]]
