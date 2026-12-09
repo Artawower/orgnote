@@ -87,6 +87,19 @@ Go to [[https://dev.org-note.com/?execute=%7B%22command%22%3A%22synchronisation+
 
 This token will be used for synchronization with CLI tools.
 
+** Connecting to a self-hosted server (experimental)
+There is no custom-server settings UI yet. To connect to your own ~orgnote-backend~, edit ~.orgnote/config.toml~ inside the notes storage selected in the app. This is separate from the CLI configuration at ~~/.config/orgnote/config.toml~.
+
+Set the API and WebSocket URLs under ~[network]~, replacing ~notes.example.com~ with your server's host:
+
+#+BEGIN_SRC toml
+[network]
+apiUrl = "https://notes.example.com/api/v1/"
+wsUrl = "wss://notes.example.com/api/ws/events"
+#+END_SRC
+
+Use ~wss://~ for an HTTPS deployment and reload the client after saving the file. The self-hosted backend must be reachable from the client and configured for the same API. Backend setup and the custom-server UI are still incomplete; back up your notes before changing synchronization settings.
+
 ** Config file for CLI and emacs package
 You can download the CLI config from the account settings page. Go to [[https://dev.org-note.com/?execute=%7B%22command%22%3A%22synchronisation+settings%22%7D][synchronization settings]] and click "Download local sync config", or use the direct link [[https://dev.org-note.com/?execute=%7B%22command%22%3A%22download+local+sync+config%22%7D][here]]. The only additional step is to set the ~rootFolder~ path in the TOML file: ~rootFolder = "~/tmp/org-roam"~
 
