@@ -3,6 +3,7 @@ import { orgHighlightStyle } from './syntax-highlighting';
 import { OrgPartialParse } from './org-partial-parse';
 import { documentParse } from './document-parse';
 import {
+  DocInput,
   Language,
   LanguageSupport,
   defineLanguageFacet,
@@ -10,14 +11,34 @@ import {
 } from '@codemirror/language';
 import type { Input, PartialParse } from '@lezer/common';
 import { Parser } from '@lezer/common';
-import type { Extension } from '@codemirror/state';
+import type { Extension, Text } from '@codemirror/state';
 import { ViewPlugin } from '@codemirror/view';
 import type { OrgNode } from 'orgnote-api/parser';
-import { createParseSession } from 'orgnote-api/parser';
+import { createParseSession, parseOrg } from 'orgnote-api/parser';
 
 let lastParsedOrgNode: OrgNode | null = null;
+const fullTrees = new WeakMap<Text, OrgNode>();
 
 export const getLastParsedOrgNode = (): OrgNode | null => lastParsedOrgNode;
+
+const rememberFullTree = (doc: Text | undefined, root: OrgNode): void => {
+  if (doc && root.end >= doc.length) fullTrees.set(doc, root);
+};
+
+export const orgTreeOf = (doc: Text): OrgNode => {
+  const known = fullTrees.get(doc);
+  if (known) return known;
+  const root = parseOrg(doc.toString());
+  fullTrees.set(doc, root);
+  return root;
+};
+
+interface CompletedParse {
+  parse: OrgPartialParse;
+  root: OrgNode;
+  parseId: number;
+  doc?: Text;
+}
 
 export const STALE_PARSE_MS = 1000;
 
@@ -34,12 +55,13 @@ class OrgNodeParser extends Parser {
   createParse(input: Input): PartialParse {
     const text = input.read(0, input.length);
     const parseId = ++this.startedParses;
+    const doc = input instanceof DocInput ? input.doc : undefined;
     const parse: OrgPartialParse = new OrgPartialParse({
       startSession: () => createParseSession(text),
       text,
       parsers: this.config?.wrap,
       onAdvance: () => this.markAdvanced(parse),
-      onTree: (root) => this.complete(parse, root, parseId),
+      onTree: (root) => this.complete({ parse, root, parseId, doc }),
     });
     return parse;
   }
@@ -65,11 +87,12 @@ class OrgNodeParser extends Parser {
     });
   }
 
-  private complete(parse: OrgPartialParse, root: OrgNode, parseId: number): void {
+  private complete({ parse, root, parseId, doc }: CompletedParse): void {
     this.lastAdvanced.delete(parse);
     if (parseId <= this.publishedParse) return;
     this.publishedParse = parseId;
     lastParsedOrgNode = root;
+    rememberFullTree(doc, root);
     this.config?.orgAstChanged?.(root);
   }
 }
