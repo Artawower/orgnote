@@ -1,12 +1,23 @@
 use orgnote_parser::{FlatOrgTree, OrgParser, parse_flat_with_meta};
 
-fn columns(tree: &FlatOrgTree) -> (Vec<u8>, Vec<u32>, Vec<u32>, Vec<i32>, String, String) {
+type Columns = (
+    Vec<u8>,
+    Vec<u32>,
+    Vec<u32>,
+    Vec<i32>,
+    String,
+    Vec<i32>,
+    String,
+);
+
+fn columns(tree: &FlatOrgTree) -> Columns {
     (
         tree.types(),
         tree.starts(),
         tree.ends(),
         tree.parents(),
-        tree.values(),
+        tree.value_text(),
+        tree.value_ends(),
         tree.extras(),
     )
 }
@@ -203,4 +214,107 @@ fn a_parse_resumes_to_eof_after_a_slice_ends_on_the_last_token() {
 
     assert!(parser.is_done());
     assert!(parser.finish_flat().extras().contains("Fake note"));
+}
+
+fn finish_in_steps(parser: &mut OrgParser) -> (FlatOrgTree, usize) {
+    let mut steps = 1;
+    while !parser.finish_step() {
+        assert!(parser.take_flat().is_none(), "no tree before the last step");
+        steps += 1;
+    }
+    (
+        parser.take_flat().expect("a tree after the last step"),
+        steps,
+    )
+}
+
+/// Enough nodes for the flat export to take several steps.
+fn many_nodes_document() -> String {
+    (0..3000)
+        .map(|index| {
+            format!("* Heading {index}\n- item *bold* /it/ [[https://example.com][link]]\n")
+        })
+        .collect()
+}
+
+#[test]
+fn finishing_in_steps_equals_finish_flat_of_a_complete_parse() {
+    let text = format!("#+TITLE: Fake note\n{}", many_nodes_document());
+    let mut parser = OrgParser::new(&text);
+    parse_to_end(&mut parser);
+    let (tree, steps) = finish_in_steps(&mut parser);
+
+    assert!(
+        steps > 9,
+        "passes, metadata and several flatten steps: {steps}"
+    );
+    assert_eq!(columns(&tree), columns(&parse_flat_with_meta(&text)));
+}
+
+#[test]
+fn finishing_a_stopped_parse_in_steps_equals_finish_flat() {
+    let text = many_nodes_document();
+    let stopped = |text: &str| {
+        let mut parser = OrgParser::new(text);
+        parser.stop_at(text.len() / 2);
+        parse_to_end(&mut parser);
+        parser
+    };
+    let (stepped, _) = finish_in_steps(&mut stopped(&text));
+
+    assert_eq!(columns(&stepped), columns(&stopped(&text).finish_flat()));
+}
+
+#[test]
+fn take_flat_gives_the_tree_once_and_finish_flat_still_works() {
+    let mut parser = OrgParser::new("* A\ntext\n");
+    parse_to_end(&mut parser);
+    let (tree, _) = finish_in_steps(&mut parser);
+
+    assert!(parser.take_flat().is_none());
+    assert!(parser.finish_step());
+    assert_eq!(columns(&parser.finish_flat()), columns(&tree));
+}
+
+#[test]
+fn finish_step_ends_parsing_early() {
+    let text = long_document();
+    let mut parser = OrgParser::new(&text);
+    parser.advance();
+    let (tree, _) = finish_in_steps(&mut parser);
+
+    assert!(parser.advance());
+    assert!(!parser.is_done());
+    assert!((tree.ends()[0] as usize) < text.len());
+}
+
+#[test]
+fn clear_stop_at_does_not_resume_parsing_once_finishing_started() {
+    let text = "* A\n[[https://a.test]]\n* B\n[[https://b.test]]\n";
+    let mut parser = OrgParser::new(text);
+    parser.stop_at(text.find("* B").unwrap());
+    parse_to_end(&mut parser);
+    parser.finish_step();
+    parser.clear_stop_at();
+
+    assert!(parser.advance());
+    assert!(!parser.is_done());
+    assert_eq!(parser.stopped_at(), Some(text.find("* B").unwrap()));
+    let root_end = parser.finish_flat().ends()[0] as usize;
+    assert_eq!(root_end, text.find("* B").unwrap());
+}
+
+#[test]
+fn clear_stop_at_before_finishing_resumes_to_the_whole_tree() {
+    let text = "* A\n[[https://a.test]]\n* B\n[[https://b.test]]\n";
+    let mut parser = OrgParser::new(text);
+    parser.stop_at(text.find("* B").unwrap());
+    parse_to_end(&mut parser);
+    parser.clear_stop_at();
+    parse_to_end(&mut parser);
+
+    assert_eq!(
+        columns(&parser.finish_flat()),
+        columns(&parse_flat_with_meta(text))
+    );
 }

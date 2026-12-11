@@ -168,14 +168,21 @@ const SLOT_FIELDS = ["children", "title", "section"];
 const rebuildFlat = (flat) => {
 	const names = flat.typeNames;
 	const [types, starts, ends, parents, slots] = [flat.types, flat.starts, flat.ends, flat.parents, flat.slots];
-	const values = JSON.parse(flat.values);
+	const [valueText, valueEnds] = [flat.valueText, flat.valueEnds];
 	const extras = JSON.parse(flat.extras);
 	flat.free();
+	let valueStart = 0;
+	const valueAt = (index) => {
+		if (valueEnds[index] < 0) return {};
+		const value = valueText.slice(valueStart, valueEnds[index]);
+		valueStart = valueEnds[index];
+		return { value };
+	};
 	const nodes = Array.from(types, (type, index) => ({
 		type: names[type],
 		start: starts[index],
 		end: ends[index],
-		...(values[index] === null ? {} : { value: values[index] }),
+		...valueAt(index),
 		...extras[index],
 	}));
 	nodes.forEach((node, index) => {

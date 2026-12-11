@@ -1,4 +1,4 @@
-import type { Parser } from '@lezer/common';
+import type { Parser, PartialParse } from '@lezer/common';
 import { NodeSet, NodeType as CmNodeType, Tree } from '@lezer/common';
 import type { OrgNode } from 'orgnote-api/parser';
 import { NodeType } from 'orgnote-api/parser';
@@ -70,36 +70,114 @@ const nestedParserFor = (node: OrgNode, parsers?: NestedParsers): Parser | undef
 const parts = (node: OrgNode): OrgNode[] =>
   [node.title, node.section, ...node.children].filter((part): part is OrgNode => !!part);
 
-interface BufferBuild {
-  buffer: number[];
-  reused: Tree[];
-  text: string;
-  parsers?: NestedParsers;
+/** Node visits per {@link SyntaxTreeBuilder.step}: a few milliseconds of work. */
+export const SYNTAX_VISITS_PER_STEP = 32_768;
+/** One `advance()` of a nested language parser costs about this many visits. */
+const NESTED_ADVANCE_COST = 16;
+
+/** A source or HTML block body being parsed by its own language. */
+interface NestedParse {
+  parse: PartialParse;
+  node: OrgNode;
 }
 
-/** Postfix order: a node's record follows its subtree; `size` counts both. */
-const appendNode = (build: BufferBuild, node: OrgNode): void => {
-  const nested = nestedParserFor(node, build.parsers);
-  if (nested) {
-    build.reused.push(nested.parse(build.text.slice(node.start, node.end)));
-    build.buffer.push(build.reused.length - 1, node.start, node.end, REUSED_RECORD);
-    return;
+interface Frame {
+  node: OrgNode;
+  parts: OrgNode[];
+  next: number;
+  bufferStart: number;
+}
+
+const frameOf = (node: OrgNode, bufferStart: number): Frame => ({
+  node,
+  parts: parts(node),
+  next: 0,
+  bufferStart,
+});
+
+/**
+ * Builds the editor syntax tree of `root` (a whole or partial parse of
+ * `text`) in steps, so a caller can yield between them. The buffer is in
+ * postfix order: a node's record follows its subtree, and `size` counts both.
+ */
+export class SyntaxTreeBuilder {
+  private readonly buffer: number[] = [];
+  private readonly reused: Tree[] = [];
+  private readonly stack: Frame[];
+  private nested?: NestedParse;
+
+  constructor(
+    private readonly root: OrgNode,
+    private readonly text: string,
+    private readonly parsers?: NestedParsers,
+  ) {
+    this.stack = [frameOf(root, 0)];
   }
-  const subtreeStart = build.buffer.length;
-  parts(node).forEach((part) => appendNode(build, part));
-  const id = NODE_IDS.get(nodeName(node)) ?? TEXT_ID;
-  build.buffer.push(id, node.start, node.end, build.buffer.length - subtreeStart + RECORD_SIZE);
-};
+
+  /** Visit up to `maxVisits` more nodes; the tree once every node is in. */
+  step(maxVisits = SYNTAX_VISITS_PER_STEP): Tree | undefined {
+    let visits = 0;
+    while (visits < maxVisits && this.stack.length > 0) {
+      visits += this.nested ? this.advanceNested(this.nested) : this.visit();
+    }
+    return this.stack.length > 0 ? undefined : this.build();
+  }
+
+  private visit(): number {
+    this.visitNext(this.stack[this.stack.length - 1]!);
+    return 1;
+  }
+
+  /** Nested trees go into the buffer in place, so the walk waits for them. */
+  private advanceNested({ parse, node }: NestedParse): number {
+    const tree = parse.advance();
+    if (tree) {
+      this.nested = undefined;
+      this.reused.push(tree);
+      this.buffer.push(this.reused.length - 1, node.start, node.end, REUSED_RECORD);
+    }
+    return NESTED_ADVANCE_COST;
+  }
+
+  private visitNext(frame: Frame): void {
+    const part = frame.parts[frame.next];
+    if (!part) {
+      this.stack.pop();
+      this.close(frame);
+      return;
+    }
+    frame.next += 1;
+    this.open(part);
+  }
+
+  private open(node: OrgNode): void {
+    const nested = nestedParserFor(node, this.parsers);
+    if (!nested) {
+      this.stack.push(frameOf(node, this.buffer.length));
+      return;
+    }
+    this.nested = { parse: nested.startParse(this.text.slice(node.start, node.end)), node };
+  }
+
+  /** The root is the tree's top node, not a buffer record. */
+  private close({ node, bufferStart }: Frame): void {
+    if (node === this.root) return;
+    const id = NODE_IDS.get(nodeName(node)) ?? TEXT_ID;
+    const size = this.buffer.length - bufferStart + RECORD_SIZE;
+    this.buffer.push(id, node.start, node.end, size);
+  }
+
+  private build(): Tree {
+    return Tree.build({
+      buffer: this.buffer,
+      nodeSet: orgNodeSet,
+      topID: ROOT_ID,
+      length: this.root.end,
+      reused: this.reused,
+    });
+  }
+}
 
 /** The editor syntax tree of `root` (a whole or partial parse of `text`). */
-export const buildSyntaxTree = (root: OrgNode, text: string, parsers?: NestedParsers): Tree => {
-  const build: BufferBuild = { buffer: [], reused: [], text, parsers };
-  parts(root).forEach((part) => appendNode(build, part));
-  return Tree.build({
-    buffer: build.buffer,
-    nodeSet: orgNodeSet,
-    topID: ROOT_ID,
-    length: root.end,
-    reused: build.reused,
-  });
-};
+export const buildSyntaxTree = (root: OrgNode, text: string, parsers?: NestedParsers): Tree =>
+  new SyntaxTreeBuilder(root, text, parsers).step(Number.POSITIVE_INFINITY) as Tree;

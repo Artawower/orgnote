@@ -12,6 +12,8 @@ use types::config::ParserConfig;
 use wasm_bindgen::{JsCast, prelude::*};
 
 const TOKENS_PER_ADVANCE: usize = 256;
+/// Nodes flattened per `finish_step`: a few milliseconds of work.
+const FLATTEN_NODES_PER_STEP: usize = 16_384;
 
 #[wasm_bindgen(typescript_custom_section)]
 const TYPESCRIPT_TYPES: &str = r#"
@@ -152,6 +154,16 @@ pub struct OrgParser {
     config: ParserConfig,
     finished: bool,
     finalized: bool,
+    stage: FinishStage,
+}
+
+/// Work left once parsing stops, done one bounded step per `finish_step`.
+enum FinishStage {
+    Finalize,
+    Meta,
+    Flatten(tools::flat::Flattener),
+    Ready(tools::flat::FlatTree),
+    Taken,
 }
 
 #[wasm_bindgen]
@@ -174,6 +186,7 @@ impl OrgParser {
             config,
             finished: false,
             finalized: false,
+            stage: FinishStage::Finalize,
         }
     }
 
@@ -202,9 +215,14 @@ impl OrgParser {
         self.inner.stopped_at()
     }
 
+    /// Resume a stopped parse. Does nothing once finishing has started:
+    /// passes already run would miss the nodes parsed afterwards.
     pub fn clear_stop_at(&mut self) {
+        if self.finishing_started() {
+            return;
+        }
         self.inner.clear_stop_at();
-        if !self.inner.is_complete() && !self.finalized {
+        if !self.inner.is_complete() {
             self.finished = false;
         }
     }
@@ -239,25 +257,75 @@ impl OrgParser {
     /// instead of surviving with stale positions.
     fn finalize_once(&mut self) {
         self.finished = true;
-        if self.finalized {
-            return;
+        while !self.finalize_pass() {}
+    }
+
+    fn finishing_started(&self) -> bool {
+        self.finalized
+            || !matches!(self.stage, FinishStage::Finalize)
+            || self.inner.finalization_started()
+    }
+
+    fn finalize_pass(&mut self) -> bool {
+        if !self.finalized && self.inner.finalize_step() {
+            self.inner.builder.arena.meta = Default::default();
+            self.finalized = true;
         }
-        self.inner.finalize_in_place();
-        self.inner.builder.arena.meta = Default::default();
-        self.finalized = true;
+        self.finalized
     }
 
     /// Finalize the tree parsed so far and return it flat, as `parse_flat`.
     /// Only a complete parse carries document metadata; a stopped one covers
-    /// the text up to where it stopped.
+    /// the text up to where it stopped. Runs any steps `finishStep` left.
     #[wasm_bindgen(js_name = finishFlat)]
     pub fn finish_flat(&mut self) -> FlatOrgTree {
-        self.finalize_once();
-        if self.inner.is_complete() {
-            meta::with_meta_info_config(&mut self.inner.builder.arena, &self.config);
-        }
-        FlatOrgTree {
+        while !self.finish_step() {}
+        self.take_flat().unwrap_or_else(|| FlatOrgTree {
             inner: tools::flat::flatten(&self.inner.builder.arena, self.inner.positions()),
+        })
+    }
+
+    /// Do one bounded step of finishing the tree parsed so far: a
+    /// finalization pass, metadata (complete parses only), or part of the
+    /// flat export. Ends parsing. True once `takeFlat` has a tree.
+    #[wasm_bindgen(js_name = finishStep)]
+    pub fn finish_step(&mut self) -> bool {
+        self.finished = true;
+        let stage = std::mem::replace(&mut self.stage, FinishStage::Taken);
+        self.stage = self.next_finish_stage(stage);
+        matches!(self.stage, FinishStage::Ready(_) | FinishStage::Taken)
+    }
+
+    /// The flat tree once `finishStep` returned true; `undefined` before, or
+    /// when it was already taken.
+    #[wasm_bindgen(js_name = takeFlat)]
+    pub fn take_flat(&mut self) -> Option<FlatOrgTree> {
+        match std::mem::replace(&mut self.stage, FinishStage::Taken) {
+            FinishStage::Ready(inner) => Some(FlatOrgTree { inner }),
+            other => {
+                self.stage = other;
+                None
+            }
+        }
+    }
+
+    fn next_finish_stage(&mut self, stage: FinishStage) -> FinishStage {
+        match stage {
+            FinishStage::Finalize if self.finalize_pass() => FinishStage::Meta,
+            FinishStage::Meta => {
+                if self.inner.is_complete() {
+                    meta::with_meta_info_config(&mut self.inner.builder.arena, &self.config);
+                }
+                FinishStage::Flatten(tools::flat::Flattener::new(&self.inner.builder.arena))
+            }
+            FinishStage::Flatten(mut flattener) => {
+                let (arena, positions) = (&self.inner.builder.arena, self.inner.positions());
+                if !flattener.step(arena, positions, FLATTEN_NODES_PER_STEP) {
+                    return FinishStage::Flatten(flattener);
+                }
+                FinishStage::Ready(flattener.finish(arena, positions))
+            }
+            other => other,
         }
     }
 
@@ -373,9 +441,17 @@ impl FlatOrgTree {
         self.inner.slots.clone()
     }
 
-    #[wasm_bindgen(getter)]
-    pub fn values(&self) -> String {
-        serde_json::to_string(&self.inner.values).unwrap_or_default()
+    /// Every node value, concatenated in document order.
+    #[wasm_bindgen(getter, js_name = valueText)]
+    pub fn value_text(&self) -> String {
+        self.inner.value_text.clone()
+    }
+
+    /// Per node, the UTF-16 end of its value in `valueText`, which starts at
+    /// the end of the previous value; -1 for a node without a value.
+    #[wasm_bindgen(getter, js_name = valueEnds)]
+    pub fn value_ends(&self) -> Vec<i32> {
+        self.inner.value_ends.clone()
     }
 
     #[wasm_bindgen(getter)]

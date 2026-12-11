@@ -2,7 +2,7 @@ import { expect, test } from 'vitest';
 import type { Input, PartialParse } from '@lezer/common';
 import { NodeSet, NodeType as CmNodeType, Parser, Tree } from '@lezer/common';
 import { NodeType, parseOrgWithMeta, walkTree, type OrgNode } from 'orgnote-api/parser';
-import { buildSyntaxTree } from './syntax-tree';
+import { buildSyntaxTree, SyntaxTreeBuilder } from './syntax-tree';
 
 interface Span {
   name: string;
@@ -31,6 +31,30 @@ class FakeCodeParser extends Parser {
     this.inputs.push(input.read(0, input.length));
     const tree = new Tree(FAKE_CODE_TYPES.types[0]!, [], [], input.length);
     return { advance: () => tree, parsedPos: input.length, stopAt: () => undefined, stoppedAt: null };
+  }
+}
+
+/** A fake language parser that needs `advances` calls to finish. */
+class SteppedFakeParser extends Parser {
+  advanceCalls = 0;
+
+  constructor(private readonly advances: number) {
+    super();
+  }
+
+  createParse(input: Input): PartialParse {
+    const tree = new Tree(FAKE_CODE_TYPES.types[0]!, [], [], input.length);
+    let remaining = this.advances;
+    return {
+      advance: () => {
+        this.advanceCalls += 1;
+        remaining -= 1;
+        return remaining > 0 ? null : tree;
+      },
+      parsedPos: 0,
+      stopAt: () => undefined,
+      stoppedAt: null,
+    };
   }
 }
 
@@ -128,4 +152,44 @@ test('buildSyntaxTree uses the length of a partial tree', () => {
   const root = parseOrgWithMeta('* A\n');
 
   expect(buildSyntaxTree(root, text).length).toBe(4);
+});
+
+test('SyntaxTreeBuilder builds in small steps the same tree as buildSyntaxTree', () => {
+  const root = parseOrgWithMeta(SAMPLE);
+  const builder = new SyntaxTreeBuilder(root, SAMPLE);
+  let tree: Tree | undefined;
+  let steps = 0;
+  while (!tree) {
+    tree = builder.step(5);
+    steps += 1;
+  }
+
+  expect(steps).toBeGreaterThan(5);
+  expect(treeSpans(tree)).toEqual(treeSpans(buildSyntaxTree(root, SAMPLE)));
+});
+
+test('SyntaxTreeBuilder returns nothing until every node is visited', () => {
+  const builder = new SyntaxTreeBuilder(parseOrgWithMeta(SAMPLE), SAMPLE);
+
+  expect(builder.step(1)).toBe(undefined);
+  expect(builder.step(Number.POSITIVE_INFINITY)?.length).toBe(SAMPLE.length);
+});
+
+test('SyntaxTreeBuilder advances a nested language parse across steps', () => {
+  const text = 'Intro\n#+begin_src fake\nconst x = 1;\n#+end_src\nAfter\n';
+  const root = parseOrgWithMeta(text);
+  const parser = new SteppedFakeParser(10_000);
+  const builder = new SyntaxTreeBuilder(root, text, { fake: parser });
+  let tree: Tree | undefined;
+  let steps = 0;
+  while (!tree) {
+    tree = builder.step(1024);
+    steps += 1;
+  }
+  const body = text.indexOf('const');
+
+  expect(steps).toBeGreaterThan(100);
+  expect(parser.advanceCalls).toBe(10_000);
+  expect(treeSpans(tree)).toContainEqual({ name: 'FakeCode', from: body, to: body + 'const x = 1;'.length });
+  expect(treeSpans(tree)).toEqual(treeSpans(buildSyntaxTree(root, text, { fake: new SteppedFakeParser(3) })));
 });
