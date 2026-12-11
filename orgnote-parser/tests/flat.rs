@@ -65,7 +65,7 @@ fn flatten_uses_utf16_ranges_and_keeps_values() {
     let text = (0..tree.types.len())
         .find(|&index| type_at(&tree, index) == "text")
         .expect("text node");
-    assert_eq!(tree.values[text].as_deref(), Some("😀 a"));
+    assert_eq!(tree.value(text).as_deref(), Some("😀 a"));
     assert_eq!((tree.starts[text], tree.ends[text]), (0, 4));
 }
 

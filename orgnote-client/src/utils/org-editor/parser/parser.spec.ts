@@ -142,3 +142,44 @@ test('orgMode parser covers the whole document in an editor state, also after an
   expect(tree?.length).toBe(edited.doc.length);
   expect(names).toContain('Headline-1');
 });
+
+/** Enough nodes for building the trees to take several steps. */
+const MANY_NODES = Array.from(
+  { length: 3000 },
+  (_, index) => `* Heading ${index}\n- item *bold* /it/ [[https://example.com][link]]\n`,
+).join('');
+
+test('orgMode parser keeps yielding while it builds the trees after parsing', () => {
+  const parse = orgMode().language.parser.startParse(MANY_NODES);
+  let stepsAfterParsing = 0;
+  let tree = parse.advance();
+  while (!tree) {
+    if (parse.parsedPos === MANY_NODES.length) stepsAfterParsing += 1;
+    tree = parse.advance();
+  }
+
+  expect(stepsAfterParsing).toBeGreaterThan(10);
+  expect(tree.length).toBe(MANY_NODES.length);
+});
+
+test('orgMode parser publishes the Org tree only when its syntax tree is ready', () => {
+  const published: OrgNode[] = [];
+  const parse = orgMode({ orgAstChanged: (node) => void published.push(node) }).language.parser.startParse(
+    MANY_NODES,
+  );
+  while (parse.parsedPos < MANY_NODES.length) parse.advance();
+  Array.from({ length: 5 }).forEach(() => parse.advance());
+  expect(published).toHaveLength(0);
+
+  runToTree(parse);
+
+  expect(published).toHaveLength(1);
+  expect(published[0]?.end).toBe(MANY_NODES.length);
+});
+
+test('orgMode parser returns the same tree when advanced after it is done', () => {
+  const parse = orgMode().language.parser.startParse('* A\n');
+  const { tree } = runToTree(parse);
+
+  expect(parse.advance()).toBe(tree);
+});

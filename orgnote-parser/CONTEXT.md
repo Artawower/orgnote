@@ -18,6 +18,8 @@
 
 **stop_at** — position, in UTF-16 code units like every public range, where the parser should stop (set by CodeMirror for viewport optimization). It is rounded on to the end of its line, so a stopped tree covers whole lines and at least the requested position; the earliest stop wins. A stop on the last line is dropped and the parse completes, so end-of-file handling and metadata still run. `stopped_at` reports the effective stop.
 
+**finish_step** — one bounded step of finishing a session's tree once parsing stops: a finalization pass, metadata (complete parses only), or part of the flat export. `takeFlat` hands over the flat tree after the last step; `finishFlat` runs whatever steps are left at once.
+
 **Paragraph** — NEW node type. Wraps consecutive non-structural content (Text, markup, links) within a Section or Root. Ends at blank line (`\n\n`) or structural element (Headline, List, SrcBlock, Table).
 
 **StrikeThrough** — the Rust name of JS `Crossed`. Represents `+...+` markup. It still serializes as `crossed`, so the JS API keeps every TS node type name.

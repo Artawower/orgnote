@@ -182,3 +182,39 @@ test('createParseSession tree is an ordinary editable node tree', () => {
   headline?.setLevel(2);
   expect(headline?.rawValue).toBe('** A\n');
 });
+
+/** Enough nodes for finishing to take several steps. */
+const MANY_NODES = Array.from(
+  { length: 3000 },
+  (_, index) => `* Heading ${index}\n- item *bold* /it/ [[https://example.com][link]]\n`
+).join('');
+
+test('createParseSession builds the tree in several steps after parsing ends', () => {
+  const session = createParseSession(MANY_NODES);
+  let stepsAfterParsing = 0;
+  while (!session.advance()) {
+    if (session.parsedPos === MANY_NODES.length) stepsAfterParsing += 1;
+  }
+
+  expect(stepsAfterParsing).toBeGreaterThan(9);
+  expect(shape(session.finish())).toEqual(shape(parseOrgWithMeta(MANY_NODES)));
+});
+
+test('createParseSession ignores a stop once parsing has ended', () => {
+  const session = createParseSession(MANY_NODES);
+  while (session.parsedPos < MANY_NODES.length) session.advance();
+  session.advance();
+  session.stopAt(10);
+
+  expect(session.stoppedAt).toBe(undefined);
+  expect(session.finish().end).toBe(MANY_NODES.length);
+});
+
+test('createParseSession dispose while building the tree releases it', () => {
+  const session = createParseSession(MANY_NODES);
+  while (session.parsedPos < MANY_NODES.length) session.advance();
+  Array.from({ length: 12 }).forEach(() => session.advance());
+  session.dispose();
+
+  expect(() => session.finish()).toThrow(/released/);
+});

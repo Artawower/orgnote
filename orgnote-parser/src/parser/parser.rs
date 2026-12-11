@@ -30,7 +30,23 @@ pub struct Parser {
     /// must not overwrite the restored state.
     rewound: bool,
     config: ParserConfig,
+    /// The next finalization pass to run, see [`Parser::finalize_step`].
+    next_pass: usize,
 }
+
+type FinalizationPass = fn(&mut Parser);
+
+/// Passes run in order once parsing stops; each walks the arena once.
+const FINALIZATION_PASSES: [FinalizationPass; 7] = [
+    Parser::annotate_link_types,
+    |parser| crate::parser::property_keyword::collect_property_keywords(&mut parser.builder.arena),
+    // Wrapping needs final child ranges.
+    |parser| finalize_positions(&mut parser.builder.arena),
+    |parser| crate::parser::inline_html::wrap_inline_html(&mut parser.builder.arena),
+    |parser| finalize_positions(&mut parser.builder.arena),
+    |parser| crate::parser::paragraph::wrap_paragraphs(&mut parser.builder.arena),
+    |parser| finalize_positions(&mut parser.builder.arena),
+];
 
 impl Parser {
     pub fn new(input: &str) -> Self {
@@ -52,6 +68,7 @@ impl Parser {
             block_index: None,
             rewound: false,
             config,
+            next_pass: 0,
         }
     }
 
@@ -1889,7 +1906,22 @@ impl Parser {
 
     /// Run finalization passes in-place (for the incremental OrgParser path).
     pub fn finalize_in_place(&mut self) {
-        self.run_finalization_passes();
+        while !self.finalize_step() {}
+    }
+
+    /// Whether any finalization pass has run.
+    pub fn finalization_started(&self) -> bool {
+        self.next_pass > 0
+    }
+
+    /// Run the next finalization pass, so a caller can yield between passes.
+    /// True once every pass has run.
+    pub fn finalize_step(&mut self) -> bool {
+        if let Some(pass) = FINALIZATION_PASSES.get(self.next_pass) {
+            pass(self);
+            self.next_pass += 1;
+        }
+        self.next_pass >= FINALIZATION_PASSES.len()
     }
 
     /// The tree before finalization: for a nested body, whose passes run with
@@ -1904,19 +1936,8 @@ impl Parser {
     }
 
     pub fn into_arena(mut self) -> Arena {
-        self.run_finalization_passes();
+        self.finalize_in_place();
         self.builder.arena
-    }
-
-    fn run_finalization_passes(&mut self) {
-        self.annotate_link_types();
-        crate::parser::property_keyword::collect_property_keywords(&mut self.builder.arena);
-        // Wrapping needs final child ranges.
-        finalize_positions(&mut self.builder.arena);
-        crate::parser::inline_html::wrap_inline_html(&mut self.builder.arena);
-        finalize_positions(&mut self.builder.arena);
-        crate::parser::paragraph::wrap_paragraphs(&mut self.builder.arena);
-        finalize_positions(&mut self.builder.arena);
     }
 
     pub fn current_pos(&self) -> usize {
