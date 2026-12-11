@@ -67,7 +67,7 @@ pub fn try_export_snippet(builder: &mut AstBuilder, token: &Token) -> Option<Nod
 /// `<<<TEXT>>>` → RadioTarget; `<<TEXT>>` → Target.
 pub fn try_target(builder: &mut AstBuilder, token: &Token) -> Option<NodeId> {
     let start = token.start;
-    let raw: String = builder.line_from(start).to_string();
+    let raw = builder.line_from(start);
 
     if let Some(after_open) = raw.strip_prefix("<<<") {
         let close = after_open.find(">>>").map(|i| i + 3)?;
@@ -120,7 +120,7 @@ pub fn try_target(builder: &mut AstBuilder, token: &Token) -> Option<NodeId> {
 /// Pattern: `{{{NAME}}}` or `{{{NAME(ARGS)}}}`
 pub fn try_macro(builder: &mut AstBuilder, token: &Token) -> Option<NodeId> {
     let start = token.start;
-    let raw: String = builder.line_from(start).to_string();
+    let raw = builder.line_from(start);
     if !raw.starts_with("{{{") {
         return None;
     }
@@ -192,7 +192,7 @@ pub fn try_macro(builder: &mut AstBuilder, token: &Token) -> Option<NodeId> {
 ///   `[fn:LABEL: DEFINITION]`— labeled inline footnote
 pub fn try_footnote_ref(builder: &mut AstBuilder, token: &Token) -> Option<NodeId> {
     let start = token.start;
-    let raw: String = builder.line_from(start).to_string();
+    let raw = builder.line_from(start);
     if !raw.starts_with("[fn:") {
         return None;
     }
@@ -267,7 +267,7 @@ pub fn try_sub_superscript(
 ) -> Option<NodeId> {
     debug_assert!(matches!(kind, NodeType::Subscript | NodeType::Superscript));
     let start = token.start;
-    let raw: String = builder.line_from(start).to_string();
+    let raw = builder.line_from(start);
     let marker = if matches!(kind, NodeType::Subscript) {
         "_"
     } else {
@@ -354,7 +354,7 @@ fn make_text(builder: &mut AstBuilder, start: usize, end: usize, value: &str) ->
 /// Called when a `Text` token starts with `src_`.
 pub fn try_inline_src(builder: &mut AstBuilder, token: &Token) -> Option<NodeId> {
     let start = token.start;
-    let raw: String = builder.line_from(start).to_string();
+    let raw = builder.line_from(start);
 
     if !raw.starts_with("src_") {
         return None;
@@ -439,7 +439,7 @@ pub fn try_inline_src(builder: &mut AstBuilder, token: &Token) -> Option<NodeId>
 /// Try to parse `call_NAME(ARGS)`, `call_NAME[H](ARGS)`, or `call_NAME[H](ARGS)[H]`.
 pub fn try_inline_babel_call(builder: &mut AstBuilder, token: &Token) -> Option<NodeId> {
     let start = token.start;
-    let raw: String = builder.line_from(start).to_string();
+    let raw = builder.line_from(start);
 
     if !raw.starts_with("call_") {
         return None;
@@ -546,7 +546,7 @@ pub fn try_inline_babel_call(builder: &mut AstBuilder, token: &Token) -> Option<
 /// Called when `<` (AngleOpen) is seen and `%%` follows.
 pub fn try_diary_sexp(builder: &mut AstBuilder, token: &Token) -> Option<NodeId> {
     let start = token.start;
-    let raw: String = builder.line_from(start).to_string();
+    let raw = builder.line_from(start);
 
     if !raw.starts_with("<%%(") {
         return None;
@@ -583,7 +583,7 @@ pub fn try_diary_sexp(builder: &mut AstBuilder, token: &Token) -> Option<NodeId>
 /// Try to parse a LaTeX fragment starting at `$` or `\`, on one line.
 pub fn try_latex_fragment(builder: &mut AstBuilder, token: &Token) -> Option<NodeId> {
     let start = token.start;
-    let line = builder.line_from(start).to_string();
+    let line = builder.line_from(start);
     if let Some(len) = named_fragment_len(&line) {
         return Some(named_fragment(builder, start, &line[..len]));
     }

@@ -123,7 +123,7 @@ impl Parser {
                     .get(self.cursor.saturating_sub(1))
                     .map_or(token_end, |consumed| consumed.end);
             }
-            if completed_line || self.cursor >= 256 {
+            if completed_line {
                 self.discard_consumed_tokens();
             }
             if self.body_job.is_some() {
@@ -684,7 +684,7 @@ impl Parser {
         let line = self
             .builder
             .line_from(self.builder.arena.get(indent_id).start);
-        let Some(indent) = list::continuation_indent(line) else {
+        let Some(indent) = list::continuation_indent(&line) else {
             self.builder.get_or_create_section(&mut self.ctx);
             return;
         };
@@ -1009,11 +1009,8 @@ impl Parser {
 
     fn try_raw_link(&mut self, token: &Token) -> Option<NodeId> {
         let remaining = &self.input[token.start..self.builder.input_len()];
-        let line = remaining
-            .split_once('\n')
-            .map_or(remaining, |(line, _)| line);
-        let url_len = link::network_url_len(line)?;
-        let raw = line[..url_len].trim_end_matches(['.', ',', ';', '!', '?']);
+        let url_len = link::network_url_len(remaining)?;
+        let raw = remaining[..url_len].trim_end_matches(['.', ',', ';', '!', '?']);
         let end = token.start + raw.len();
         let node = crate::types::node::OrgNode::new_with_value(
             NodeType::RawLink,
@@ -1156,7 +1153,7 @@ impl Parser {
         fixed_width::end_of_line(&mut self.ctx);
         let line_start = self.input[..start].rfind('\n').map_or(0, |index| index + 1);
         let line = self.input[line_start..start].to_string();
-        let next_line = self.builder.line_from(start + 1).to_string();
+        let next_line = self.builder.line_from(start + 1);
         if let Some(section_id) =
             list::check_list_ended(&mut self.builder, &mut self.ctx, [&line, &next_line])
         {

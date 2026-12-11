@@ -1,3 +1,5 @@
+use std::cell::Cell;
+use std::ops::Deref;
 use std::sync::Arc;
 
 use crate::parser::{context::ParseContext, handlers::section, paragraph::is_paragraph_able};
@@ -11,6 +13,27 @@ pub struct AstBuilder {
     pub last_pos: usize,
     input: Arc<str>,
     scan_limit: usize,
+    known_line: Cell<Option<KnownLine>>,
+}
+
+#[derive(Clone, Copy)]
+struct KnownLine {
+    from: usize,
+    newline: usize,
+}
+
+pub struct SourceLine {
+    input: Arc<str>,
+    start: usize,
+    end: usize,
+}
+
+impl Deref for SourceLine {
+    type Target = str;
+
+    fn deref(&self) -> &str {
+        &self.input[self.start..self.end]
+    }
 }
 
 impl AstBuilder {
@@ -23,6 +46,7 @@ impl AstBuilder {
             last_pos: 0,
             input: Arc::from(""),
             scan_limit: 0,
+            known_line: Cell::default(),
         }
     }
 
@@ -60,11 +84,29 @@ impl AstBuilder {
     /// timestamps, so this greedy scan is correct in practice.
     /// A `stop_at` boundary in the middle of a multi-char construct
     /// may produce a partial node — acceptable for the streaming use case.
-    /// Source from `start` to the end of its line. Inline objects stay on one
-    /// line: the parser's token buffer holds a single line.
-    pub fn line_from(&self, start: usize) -> &str {
-        let rest = self.input_slice(start, self.input_len());
-        rest.split('\n').next().unwrap_or_default()
+    pub fn line_from(&self, start: usize) -> SourceLine {
+        let start = start.min(self.input_len());
+        SourceLine {
+            input: Arc::clone(&self.input),
+            start,
+            end: self.newline_at_or_after(start).min(self.input_len()),
+        }
+    }
+
+    fn newline_at_or_after(&self, start: usize) -> usize {
+        if let Some(known) = self.known_line.get()
+            && (known.from..=known.newline).contains(&start)
+        {
+            return known.newline;
+        }
+        let newline = self.input[start..]
+            .find('\n')
+            .map_or(self.input.len(), |offset| start + offset);
+        self.known_line.set(Some(KnownLine {
+            from: start,
+            newline,
+        }));
+        newline
     }
 
     pub fn find_closing(&self, start: usize, close: char) -> Option<usize> {
