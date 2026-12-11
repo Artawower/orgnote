@@ -168,7 +168,7 @@ Work postponed while implementing this plan. Each item names where it closes; de
 | Agenda edits rewrite a time range `<… 10:00-11:30>` (T18, `OrgDate.to`) as the equivalent full date range `<… 10:00>--<… 11:30>`. | `orgnote-api/src/utils/org-edit/features/create-task.ts`, agenda edit draft | P5 |
 | WASM loading is verified in Node (the API and client test suites) and in headless Chromium against the SSR build. The SSR server itself only builds, installs and starts: the parser boot is client-only (`server: false`), so server-side initialization is untested and currently unused. | `orgnote-client/src/boot/parser.ts` | P5 runtime matrix: PWA offline, Electron, Capacitor Android/iOS; SSR server only if a server path starts parsing |
 | WASM release profile: the size-optimized build (`opt-level = "z"`, LTO, `panic = "abort"`) is 98 KB brotli against 119 KB; adopt it only after a parse-speed and startup benchmark. | `orgnote-parser/Cargo.toml` | P5 benchmarks |
-| A closed quote, verse or custom block parses its body in one step when its `#+end_` line is read, outside the `advance()` token budget; nested blocks reparse their bodies per level (at most `MAX_NESTING_DEPTH`). | `orgnote-parser/src/parser/block_content.rs` | P4 bounded work |
+| Quote, verse and custom block bodies are parsed and grafted in steps within the `advance()` token budget, but nested blocks still reparse their bodies once per level (at most `MAX_NESTING_DEPTH`), so total work grows with nesting depth. | `orgnote-parser/src/parser/block_content.rs` | P5 performance |
 
 ## Validation and completion gates
 

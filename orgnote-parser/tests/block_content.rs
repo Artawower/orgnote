@@ -234,3 +234,71 @@ fn many_list_and_block_layers_keep_the_tree_shallow() {
     assert!(max_nesting_levels(&arena) <= MAX_LEVELS_WITH_TEXT_BLOCK);
     assert!(max_tree_depth(&arena) <= 3 * MAX_NESTING_DEPTH + 8);
 }
+
+const BODY_LINES: usize = 20_000;
+
+fn large_quote() -> String {
+    let body: String = (0..BODY_LINES)
+        .map(|index| format!("- item *{index}* with [[https://example.com][a link]]\n"))
+        .collect();
+    format!("* Fake heading\n#+begin_quote\n{body}#+end_quote\nAfter the block\n")
+}
+
+fn stepped_sexp(input: &str, budget: usize) -> String {
+    let mut parser = Parser::new(input);
+    while !parser.advance(budget) {}
+    parser.into_arena().to_sexp()
+}
+
+#[test]
+fn large_quote_body_is_parsed_over_many_advance_calls() {
+    let input = large_quote();
+    let mut parser = Parser::new(&input);
+    let mut calls_without_progress = 0;
+    let mut position = parser.current_pos();
+    while !parser.advance(256) {
+        if parser.current_pos() == position {
+            calls_without_progress += 1;
+        }
+        position = parser.current_pos();
+    }
+
+    assert!(calls_without_progress > BODY_LINES / 100);
+}
+
+#[test]
+fn stepped_quote_body_equals_the_one_shot_parse() {
+    let nested = "#+begin_quote\nouter *bold*\n#+begin_verse\ninner /it/\n#+end_verse\n- a\n- b\n#+end_quote\n";
+    let input = format!("{}{nested}", large_quote());
+
+    assert_eq!(stepped_sexp(&input, 3), stepped_sexp(&input, usize::MAX));
+    assert_eq!(stepped_sexp(nested, 1), stepped_sexp(nested, usize::MAX));
+}
+
+#[test]
+fn quote_body_closed_by_the_last_line_without_newline_is_parsed() {
+    let input = "#+begin_quote\n*bold* text\n#+end_quote";
+
+    assert_eq!(stepped_sexp(input, 1), stepped_sexp(input, usize::MAX));
+    assert!(body_types(input).contains(&NodeType::Bold));
+}
+
+#[test]
+fn grafting_a_wide_quote_body_adds_at_most_the_budget_per_advance() {
+    let items: String = (0..10_000).map(|_| "- x\n").collect();
+    let input = format!("#+begin_quote\n{items}#+end_quote\n");
+    let mut parser = Parser::new(&input);
+    let mut position = parser.current_pos();
+    let mut nodes = parser.node_count();
+    let mut largest_stationary_growth = 0;
+    while !parser.advance(256) {
+        if parser.current_pos() == position {
+            largest_stationary_growth = largest_stationary_growth.max(parser.node_count() - nodes);
+        }
+        position = parser.current_pos();
+        nodes = parser.node_count();
+    }
+
+    assert!(largest_stationary_growth > 0);
+    assert!(largest_stationary_growth <= 256);
+}
