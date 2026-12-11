@@ -1,6 +1,8 @@
 import type { EditorView } from '@codemirror/view';
 import type { OrgNode } from 'orgnote-api/parser';
-import { NodeType, parseOrg, walkTree } from 'orgnote-api/parser';
+import { NodeType, walkTree } from 'orgnote-api/parser';
+import type { Text } from '@codemirror/state';
+import { orgTreeOf } from 'src/utils/org-editor/parser';
 import type { OrgPropertyEntry } from 'orgnote-api';
 import { selectOrgDocument } from 'orgnote-api/utils';
 import type { PropertyEditorState, PropertyScope } from './property-model';
@@ -50,8 +52,8 @@ const findCurrentPropertyNodeAtStart = (root: OrgNode, sourceNode: OrgNode): Org
 const findCurrentPagePropertyNode = (root: OrgNode): OrgNode | undefined =>
   root.childrenList.find(isPagePropertyWidgetNode);
 
-const findCurrentPropertyNode = (content: string, sourceNode: OrgNode): OrgNode | undefined => {
-  const root = parseOrg(content);
+const findCurrentPropertyNode = (doc: Text, sourceNode: OrgNode): OrgNode | undefined => {
+  const root = orgTreeOf(doc);
   if (getPropertyScope(sourceNode) === 'page') {
     return findCurrentPagePropertyNode(root) ?? findCurrentPropertyNodeAtStart(root, sourceNode);
   }
@@ -59,7 +61,7 @@ const findCurrentPropertyNode = (content: string, sourceNode: OrgNode): OrgNode 
 };
 
 const getCurrentPropertyWidgetRange = (view: EditorView, node: OrgNode): { from: number; to: number } =>
-  getPropertyWidgetRange(findCurrentPropertyNode(documentText(view), node) ?? node);
+  getPropertyWidgetRange(findCurrentPropertyNode(view.state.doc, node) ?? node);
 
 export const replacePropertyItems = (
   view: EditorView,

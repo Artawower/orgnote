@@ -1,10 +1,10 @@
 import { expect, test } from 'vitest';
 import type { PartialParse, Tree } from '@lezer/common';
-import { EditorState } from '@codemirror/state';
+import { EditorState, Text } from '@codemirror/state';
 import { ensureSyntaxTree } from '@codemirror/language';
 import type { OrgNode } from 'orgnote-api/parser';
 import { orgMode } from './parser';
-import { getLastParsedOrgNode } from './index';
+import { getLastParsedOrgNode, orgTreeOf } from './index';
 
 const parseDocument = (doc: string): Tree => orgMode().language.parser.parse(doc);
 
@@ -181,4 +181,47 @@ test('orgMode parser returns the same tree when advanced after it is done', () =
   const { tree } = runToTree(parse);
 
   expect(parse.advance()).toBe(tree);
+});
+
+test('orgTreeOf reuses the editor tree of a fully parsed document', () => {
+  const state = EditorState.create({ doc: '#+TITLE: Fake\n* A\n', extensions: [orgMode()] });
+  ensureSyntaxTree(state, state.doc.length, 5000);
+
+  expect(orgTreeOf(state.doc)).toBe(getLastParsedOrgNode());
+});
+
+test('orgTreeOf parses a document version the editor has not parsed', () => {
+  const state = EditorState.create({ doc: '* A\n', extensions: [orgMode()] });
+  ensureSyntaxTree(state, state.doc.length, 5000);
+  const edited = state.doc.replace(0, 0, Text.of(['* Newer', '']));
+
+  const tree = orgTreeOf(edited);
+
+  expect(tree).not.toBe(getLastParsedOrgNode());
+  expect(tree.end).toBe(edited.length);
+  expect(tree.children[0]?.title?.rawValue).toContain('Newer');
+});
+
+test('orgTreeOf parses the whole document when the editor tree stops at the viewport', () => {
+  const state = EditorState.create({ doc: LONG_DOCUMENT, extensions: [orgMode()] });
+  expect(getLastParsedOrgNode()?.end).toBeLessThan(LONG_DOCUMENT.length);
+
+  expect(orgTreeOf(state.doc).end).toBe(LONG_DOCUMENT.length);
+});
+
+test('orgTreeOf keeps reusing a fully parsed tree after another editor parses', () => {
+  const first = EditorState.create({ doc: '#+TITLE: Fake A\n* A\n', extensions: [orgMode()] });
+  ensureSyntaxTree(first, first.doc.length, 5000);
+  const firstTree = orgTreeOf(first.doc);
+  const second = EditorState.create({ doc: 'inline *fake*\n', extensions: [orgMode()] });
+  ensureSyntaxTree(second, second.doc.length, 5000);
+
+  expect(orgTreeOf(first.doc)).toBe(firstTree);
+  expect(orgTreeOf(second.doc)).toBe(getLastParsedOrgNode());
+});
+
+test('orgTreeOf parses a document once and reuses that tree', () => {
+  const doc = Text.of(['* Fake once', '']);
+
+  expect(orgTreeOf(doc)).toBe(orgTreeOf(doc));
 });
