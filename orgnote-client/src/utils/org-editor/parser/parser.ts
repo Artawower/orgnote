@@ -10,6 +10,8 @@ import {
 } from '@codemirror/language';
 import type { Input, PartialParse } from '@lezer/common';
 import { Parser } from '@lezer/common';
+import type { Extension } from '@codemirror/state';
+import { ViewPlugin } from '@codemirror/view';
 import type { OrgNode } from 'orgnote-api/parser';
 import { createParseSession } from 'orgnote-api/parser';
 
@@ -17,9 +19,13 @@ let lastParsedOrgNode: OrgNode | null = null;
 
 export const getLastParsedOrgNode = (): OrgNode | null => lastParsedOrgNode;
 
+export const STALE_PARSE_MS = 1000;
+
 class OrgNodeParser extends Parser {
   private startedParses = 0;
   private publishedParse = 0;
+  private lastStaleCheck = 0;
+  private readonly lastAdvanced = new Map<OrgPartialParse, number>();
 
   constructor(private config?: OrgModeParserConfig) {
     super();
@@ -28,15 +34,39 @@ class OrgNodeParser extends Parser {
   createParse(input: Input): PartialParse {
     const text = input.read(0, input.length);
     const parseId = ++this.startedParses;
-    return new OrgPartialParse({
-      session: createParseSession(text),
+    const parse: OrgPartialParse = new OrgPartialParse({
+      startSession: () => createParseSession(text),
       text,
       parsers: this.config?.wrap,
-      onTree: (root) => this.publish(root, parseId),
+      onAdvance: () => this.markAdvanced(parse),
+      onTree: (root) => this.complete(parse, root, parseId),
+    });
+    return parse;
+  }
+
+  releaseUnfinishedParses(): void {
+    this.lastAdvanced.forEach((_, parse) => parse.releaseUnfinishedSession());
+    this.lastAdvanced.clear();
+  }
+
+  private markAdvanced(parse: OrgPartialParse): void {
+    const now = performance.now();
+    this.lastAdvanced.set(parse, now);
+    if (now - this.lastStaleCheck < STALE_PARSE_MS) return;
+    this.lastStaleCheck = now;
+    this.releaseStaleParses(now);
+  }
+
+  private releaseStaleParses(now: number): void {
+    this.lastAdvanced.forEach((advancedAt, parse) => {
+      if (now - advancedAt < STALE_PARSE_MS) return;
+      parse.releaseUnfinishedSession();
+      this.lastAdvanced.delete(parse);
     });
   }
 
-  private publish(root: OrgNode, parseId: number): void {
+  private complete(parse: OrgPartialParse, root: OrgNode, parseId: number): void {
+    this.lastAdvanced.delete(parse);
     if (parseId <= this.publishedParse) return;
     this.publishedParse = parseId;
     lastParsedOrgNode = root;
@@ -44,16 +74,15 @@ class OrgNodeParser extends Parser {
   }
 }
 
-function initLanguage(config?: OrgModeParserConfig): Language {
-  const facet = defineLanguageFacet();
-  const parser = new OrgNodeParser(config);
-  const orgModeLanguage = new Language(facet, parser, [], 'org-mode');
-  return orgModeLanguage;
-}
+const releaseParsesOnDestroy = (parser: OrgNodeParser): Extension =>
+  ViewPlugin.define(() => ({ destroy: () => parser.releaseUnfinishedParses() }));
 
 export function orgMode(config?: OrgModeParserConfig): LanguageSupport {
-  return new LanguageSupport(initLanguage(config), [
+  const parser = new OrgNodeParser(config);
+  const language = new Language(defineLanguageFacet(), parser, [], 'org-mode');
+  return new LanguageSupport(language, [
     syntaxHighlighting(orgHighlightStyle),
     documentParse,
+    releaseParsesOnDestroy(parser),
   ]);
 }

@@ -1,8 +1,8 @@
 import { expect, test } from 'vitest';
-import type { Input, PartialParse } from '@lezer/common';
-import { NodeSet, NodeType as CmNodeType, Parser, Tree } from '@lezer/common';
+import type { Tree } from '@lezer/common';
 import { NodeType, parseOrgWithMeta, walkTree, type OrgNode } from 'orgnote-api/parser';
 import { buildSyntaxTree, SyntaxTreeBuilder } from './syntax-tree';
+import { FakeCodeParser, SteppedFakeParser } from '../../../../test/fake-code-parsers';
 
 interface Span {
   name: string;
@@ -21,41 +21,6 @@ const orgSpans = (root: OrgNode): Span[] => {
   walkTree(root, (node) => void spans.push({ name: node.type, from: node.start, to: node.end }));
   return spans;
 };
-
-const FAKE_CODE_TYPES = new NodeSet([CmNodeType.define({ id: 0, name: 'FakeCode', top: true })]);
-
-class FakeCodeParser extends Parser {
-  readonly inputs: string[] = [];
-
-  createParse(input: Input): PartialParse {
-    this.inputs.push(input.read(0, input.length));
-    const tree = new Tree(FAKE_CODE_TYPES.types[0]!, [], [], input.length);
-    return { advance: () => tree, parsedPos: input.length, stopAt: () => undefined, stoppedAt: null };
-  }
-}
-
-class SteppedFakeParser extends Parser {
-  advanceCalls = 0;
-
-  constructor(private readonly advances: number) {
-    super();
-  }
-
-  createParse(input: Input): PartialParse {
-    const tree = new Tree(FAKE_CODE_TYPES.types[0]!, [], [], input.length);
-    let remaining = this.advances;
-    return {
-      advance: () => {
-        this.advanceCalls += 1;
-        remaining -= 1;
-        return remaining > 0 ? null : tree;
-      },
-      parsedPos: 0,
-      stopAt: () => undefined,
-      stoppedAt: null,
-    };
-  }
-}
 
 const SAMPLE = [
   '#+TITLE: Fake note',
