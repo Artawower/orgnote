@@ -10,9 +10,6 @@ build:
 build-wasm:
     ./scripts/build-wasm.sh web
 
-build-wasm-bundler:
-    ./scripts/build-wasm.sh bundler
-
 build-wasm-nodejs:
     ./scripts/build-wasm.sh nodejs
 

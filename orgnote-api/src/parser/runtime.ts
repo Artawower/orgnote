@@ -1,6 +1,7 @@
-import initWasm, { initSync } from 'orgnote-parser';
+import initWasm, { __wbg_reset_state, initSync } from 'orgnote-parser';
 import type { InitInput, SyncInitInput } from 'orgnote-parser';
 import { ParserNotReadyError } from './parser-not-ready-error';
+import { to } from '../utils/to-error';
 
 let ready = false;
 let loading: Promise<void> | undefined;
@@ -42,4 +43,26 @@ export const initParserSync = (module: SyncInitInput): void => {
 
 export const assertParserReady = (): void => {
   if (!ready) throw new ParserNotReadyError();
+};
+
+let instanceGeneration = 0;
+
+export const parserGeneration = (): number => instanceGeneration;
+
+const isWasmTrap = (error: unknown): boolean =>
+  error instanceof WebAssembly.RuntimeError ||
+  (error instanceof Error && isWasmTrap(error.cause));
+
+export const recoverFromTrap = (error: unknown): void => {
+  if (!ready || !isWasmTrap(error)) return;
+  __wbg_reset_state();
+  instanceGeneration += 1;
+};
+
+export const callParser = <T>(call: () => T): T => {
+  assertParserReady();
+  const result = to(call)();
+  if (result.isOk()) return result.value;
+  recoverFromTrap(result.error);
+  throw result.error;
 };
