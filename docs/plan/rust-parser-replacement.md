@@ -146,6 +146,13 @@ Ratings are qualitative judgments for this migration, not benchmark results.
 
 **Progress:** `orgnote-parser/scripts/bench_vs_ts.mjs` runs the corpus above against the pinned TS baseline (Node, desktop): the Rust path to an `OrgNode` tree with metadata is 5–7 times faster on structured notes and about 150 times faster on a 404 KB single line. The longest stepped session task is under 9 ms on every case. Device and paint measurements are still open. A WASM trap no longer poisons the parser: the build adds wasm-bindgen's reset function, the facade replaces the instance on a `WebAssembly.RuntimeError`, and sessions from the old instance restart on the new one without freeing into it. Editor widgets that need the current document tree reuse the editor's completed tree for that exact `Text` (`orgTreeOf`) instead of parsing it again. Checked locally: the SSR build starts and answers on port 3000; the CLI starts without loading the parser (it does not parse notes). Still open: device latency/paint measurements and offline PWA, Electron, Android and iOS runs.
 
+**Device measurement procedure:** every completed editor parse records its longest step, p95 step and total work in the `editor` scope of the performance report (developer command "Performance report", copyable). On each recorded device, with a release build:
+
+1. Close any open editor, then clear the performance report: it keeps only the last 500 rows, three per parse, so earlier rows drop out. Then open a fake note from `orgnote-parser/scripts/bench_vs_ts.mjs` (`large-synthetic`, `nested-headings-lists`, `single-long-line`), scroll to the end, then type and delete a few characters in the middle.
+2. Let the last parse finish, then close the measured editor (leave the note without reloading the app) before copying the `editor` rows: a parse an edit left behind reports its time only when a later parse advances or the editor closes, so waiting alone is not enough. Every parse reports, including `stopped`, `abandoned` and `failed` ones, with its covered and total length in characters. The acceptance target is a p95 step of 8 ms or less and no longest step of 50 ms or more.
+3. Record a DevTools Performance trace of the same session (Chrome remote debugging for Android/Electron, Safari Web Inspector for iOS) for paint and long-task evidence.
+4. Repeat offline in the installed PWA, then on Electron, Android and iOS builds.
+
 **Acceptance:** correctness and performance gates pass; affected runtime paths use the selected engine; disabling the TS engine does not break startup, edits, rendering, metadata or CLI consumers. Roll back on any trap, source loss, stale result or material performance regression.
 
 ### P6 — Reuse unchanged regions after edits

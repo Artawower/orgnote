@@ -62,6 +62,7 @@ class OrgNodeParser extends Parser {
       parsers: this.config?.wrap,
       onAdvance: () => this.markAdvanced(parse),
       onTree: (root) => this.complete({ parse, root, parseId, doc }),
+      onTimings: this.config?.onParseTimings,
     });
     return parse;
   }

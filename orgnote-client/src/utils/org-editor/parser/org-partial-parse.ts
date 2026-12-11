@@ -1,8 +1,10 @@
 import type { PartialParse, Tree } from '@lezer/common';
 import type { OrgNode, OrgParseSession } from 'orgnote-api/parser';
-import { isPresent } from 'orgnote-api/utils';
+import { isNullable, isPresent, to } from 'orgnote-api/utils';
 import type { NestedParsers } from './syntax-tree';
 import { SyntaxTreeBuilder } from './syntax-tree';
+import type { ParseOutcome, ParseTimings } from './parse-timings';
+import { StepTimer } from './parse-timings';
 
 export interface OrgPartialParseOptions {
   startSession: () => OrgParseSession;
@@ -10,6 +12,7 @@ export interface OrgPartialParseOptions {
   parsers?: NestedParsers;
   onAdvance: () => void;
   onTree: (root: OrgNode) => void;
+  onTimings?: (timings: ParseTimings) => void;
 }
 
 export class OrgPartialParse implements PartialParse {
@@ -18,16 +21,19 @@ export class OrgPartialParse implements PartialParse {
   private root?: OrgNode;
   private builder?: SyntaxTreeBuilder;
   private tree?: Tree;
+  private timer = new StepTimer();
 
   constructor(private readonly options: OrgPartialParseOptions) {}
 
   advance(): Tree | null {
     if (this.tree) return this.tree;
-    this.options.onAdvance();
-    if (this.builder) return this.buildStep(this.builder);
-    const session = this.activeSession();
-    if (session.advance()) this.startSyntaxTree(session);
-    return null;
+    const result = to(() => this.timer.time(() => this.work()))();
+    if (result.isErr()) {
+      this.reportTimings('failed');
+      throw result.error;
+    }
+    if (result.value) this.reportTimings(isNullable(this.stoppedAt) ? 'complete' : 'stopped');
+    return result.value;
   }
 
   get parsedPos(): number {
@@ -48,9 +54,34 @@ export class OrgPartialParse implements PartialParse {
   }
 
   releaseUnfinishedSession(): void {
+    this.reportTimings('abandoned');
     if (this.root) return;
     this.session?.dispose();
     this.session = undefined;
+  }
+
+  private work(): Tree | null {
+    this.options.onAdvance();
+    return this.step();
+  }
+
+  private reportTimings(outcome: ParseOutcome): void {
+    if (this.timer.isEmpty) return;
+    const summary = this.timer.summary();
+    this.timer = new StepTimer();
+    this.options.onTimings?.({
+      ...summary,
+      outcome,
+      documentLength: this.options.text.length,
+      coveredLength: this.root?.end ?? this.parsedPos,
+    });
+  }
+
+  private step(): Tree | null {
+    if (this.builder) return this.buildStep(this.builder);
+    const session = this.activeSession();
+    if (session.advance()) this.startSyntaxTree(session);
+    return null;
   }
 
   private activeSession(): OrgParseSession {
