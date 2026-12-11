@@ -91,6 +91,16 @@ export const recordEventAt = (scope: string, label: string, startTime: number): 
   recordMeasurement({ scope, label, startTime }, 0);
 };
 
+export interface RecordedDuration {
+  startTime: number;
+  duration: number;
+}
+
+export const recordDuration = (scope: string, label: string, timing: RecordedDuration): void => {
+  if (!hasWindow()) return;
+  recordMeasurement({ scope, label, startTime: timing.startTime }, timing.duration);
+};
+
 export const recordEvent = (scope: string, label: string): void => {
   if (!hasWindow()) return;
   recordEventAt(scope, label, performance.now());
@@ -309,6 +319,7 @@ export const disconnectObserver = (): void => {
 export const BOOT_SCOPE = 'boot';
 export const EXTENSION_SCOPE = 'ext';
 export const RUNTIME_SCOPE = 'runtime';
+export const EDITOR_SCOPE = 'editor';
 
 export const bootTimer = createPerfTimer(BOOT_SCOPE);
 export const extensionTimer = createPerfTimer(EXTENSION_SCOPE);

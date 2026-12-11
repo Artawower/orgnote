@@ -6,6 +6,7 @@ import { EditorView } from '@codemirror/view';
 import { ensureSyntaxTree, syntaxTree } from '@codemirror/language';
 import * as orgParser from 'orgnote-api/parser';
 import type { OrgModeParserConfig } from './config';
+import type { ParseTimings } from './parse-timings';
 import { orgMode, STALE_PARSE_MS } from './parser';
 
 vi.mock('orgnote-api/parser', async (importOriginal) => {
@@ -238,4 +239,34 @@ test('orgMode parser restarts a released parse with its stop when it is advanced
   expect(createdSessions()).toHaveLength(3);
   expect(older.stoppedAt).toBe(lineEnd);
   expect(spans(tree)).toEqual(spans(freshTree(LONG_DOCUMENT.slice(0, lineEnd))));
+});
+
+const advanceOneStepOnly = (state: EditorState): void => {
+  let now = 0;
+  const clock = vi.spyOn(Date, 'now').mockImplementation(() => (now += 1000));
+  ensureSyntaxTree(state, state.doc.length, BARELY_ANY_TIME_MS);
+  clock.mockRestore();
+};
+
+test('orgMode parser reports a superseded parse as abandoned once when the editor closes', () => {
+  const reports: ParseTimings[] = [];
+  const view = new EditorView({
+    state: EditorState.create({
+      doc: LONG_DOCUMENT,
+      extensions: [orgMode({ onParseTimings: (timings) => void reports.push(timings) })],
+    }),
+  });
+  advanceOneStepOnly(view.state);
+  view.dispatch({ changes: { from: LONG_DOCUMENT.length, insert: '* Fake edit\n' } });
+  completeParse(view.state);
+  const abandonedBeforeClose = reports.filter(({ outcome }) => outcome === 'abandoned');
+
+  view.destroy();
+  view.destroy();
+  const abandoned = reports.filter(({ outcome }) => outcome === 'abandoned');
+
+  expect(abandonedBeforeClose).toEqual([]);
+  expect(abandoned).toHaveLength(1);
+  expect(abandoned[0]?.steps).toBe(1);
+  expect(abandoned[0]?.coveredLength).toBeLessThan(LONG_DOCUMENT.length);
 });

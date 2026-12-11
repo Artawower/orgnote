@@ -5,6 +5,7 @@ import { ensureSyntaxTree } from '@codemirror/language';
 import type { OrgNode } from 'orgnote-api/parser';
 import { orgMode } from './parser';
 import { getLastParsedOrgNode, orgTreeOf } from './index';
+import type { ParseTimings } from './index';
 
 const parseDocument = (doc: string): Tree => orgMode().language.parser.parse(doc);
 
@@ -224,4 +225,20 @@ test('orgTreeOf parses a document once and reuses that tree', () => {
   const doc = Text.of(['* Fake once', '']);
 
   expect(orgTreeOf(doc)).toBe(orgTreeOf(doc));
+});
+
+test('orgMode parser reports the step timings of each completed parse once', () => {
+  const reports: ParseTimings[] = [];
+  const parse = orgMode({ onParseTimings: (timings) => void reports.push(timings) }).language.parser.startParse(
+    LONG_DOCUMENT,
+  );
+  const { slices } = runToTree(parse);
+  parse.advance();
+
+  expect(reports).toHaveLength(1);
+  expect(reports[0]?.outcome).toBe('complete');
+  expect(reports[0]?.coveredLength).toBe(LONG_DOCUMENT.length);
+  expect(reports[0]?.steps).toBe(slices);
+  expect(reports[0]?.documentLength).toBe(LONG_DOCUMENT.length);
+  expect(reports[0]?.longestStep).toBeLessThanOrEqual(reports[0]?.totalWork ?? 0);
 });
