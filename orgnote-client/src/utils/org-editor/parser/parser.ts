@@ -25,14 +25,6 @@ class OrgNodeParser extends Parser {
     super();
   }
 
-  /**
-   * Parses in bounded steps (see {@link OrgPartialParse}), so CodeMirror can
-   * yield in between. Org is a top-level language, so the input is read
-   * whole; fragments are not reused yet (see
-   * docs/plan/rust-parser-replacement.md, P6). The WASM session is released
-   * once the Org tree is flat; one CodeMirror drops before that is released
-   * by the garbage collector.
-   */
   createParse(input: Input): PartialParse {
     const text = input.read(0, input.length);
     const parseId = ++this.startedParses;
@@ -44,7 +36,6 @@ class OrgNodeParser extends Parser {
     });
   }
 
-  /** Publish the tree unless a parse started later already published one. */
   private publish(root: OrgNode, parseId: number): void {
     if (parseId <= this.publishedParse) return;
     this.publishedParse = parseId;

@@ -13,14 +13,8 @@ pub const NO_PARENT: i32 = -1;
 pub const SLOT_CHILD: u8 = 0;
 pub const SLOT_TITLE: u8 = 1;
 pub const SLOT_SECTION: u8 = 2;
-/// A node without a value, in [`FlatTree::value_ends`].
 pub const NO_VALUE: i32 = -1;
 
-/// The tree as parallel per-node columns in document order (a node, then its
-/// title, section and children), so a consumer builds every node in one pass
-/// without recursion. Ranges are UTF-16 code units; rare fields live in
-/// `extras` keyed by node index. Values are concatenated in `value_text`, so
-/// a consumer slices them instead of parsing one string per node.
 #[derive(Debug, Default)]
 pub struct FlatTree {
     pub type_names: Vec<String>,
@@ -30,8 +24,6 @@ pub struct FlatTree {
     pub parents: Vec<i32>,
     pub slots: Vec<u8>,
     pub value_text: String,
-    /// Per node, the UTF-16 end of its value in `value_text` (it starts at
-    /// the end of the previous value), or [`NO_VALUE`].
     pub value_ends: Vec<i32>,
     value_text_utf16_len: usize,
     pub extras: Map<String, Value>,
@@ -43,8 +35,6 @@ pub fn flatten(arena: &Arena, positions: &PositionMap) -> FlatTree {
     flattener.finish(arena, positions)
 }
 
-/// [`flatten`] in steps of a bounded number of nodes, so a caller can yield
-/// between them. The arena must not change until [`Flattener::finish`].
 #[derive(Debug)]
 pub struct Flattener {
     tree: FlatTree,
@@ -59,7 +49,6 @@ impl Flattener {
         }
     }
 
-    /// Flatten up to `max_nodes` more nodes; true once every node is flat.
     pub fn step(&mut self, arena: &Arena, positions: &PositionMap, max_nodes: usize) -> bool {
         for _ in 0..max_nodes {
             let Some((node_id, parent, slot)) = self.stack.pop() else {
@@ -78,7 +67,6 @@ impl Flattener {
     }
 }
 
-/// Pushed in reverse, so they pop as title, section, then children.
 fn push_parts(stack: &mut Vec<(NodeId, i32, u8)>, node: &OrgNode, parent: i32) {
     let children = node
         .children
@@ -119,7 +107,6 @@ impl FlatTree {
         self.value_ends.push(self.value_text_utf16_len as i32);
     }
 
-    /// The value of node `index` (decodes `value_text`; for tests and tools).
     pub fn value(&self, index: usize) -> Option<String> {
         let end = usize::try_from(self.value_ends[index]).ok()?;
         let start = self.value_ends[..index]

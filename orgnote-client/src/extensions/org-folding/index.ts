@@ -15,6 +15,7 @@ import { applyStartupFolding, toggleFoldAtCursor } from './fold-commands';
 import HeadlineFoldTrigger from './HeadlineFoldTrigger.vue';
 import styles from './styles.css?raw';
 import type { DynamicComponentInstance } from 'src/utils/dynamic-component';
+import type { OrgNode } from 'orgnote-api/parser';
 import { coversDocument, syntaxTreeChanged } from 'src/utils/org-editor/parser';
 
 class FoldTriggerWidget extends CMWidgetType {
@@ -130,6 +131,9 @@ const createFoldingKeymap = (params: EditorExtensionParams) => {
   ];
 };
 
+const hasStartupOptions = (root: OrgNode, view: EditorView): boolean =>
+  coversDocument(root, view.state);
+
 const createInitialFoldingPlugin = (params: EditorExtensionParams) =>
   ViewPlugin.define((view) => {
     let applied = false;
@@ -138,8 +142,7 @@ const createInitialFoldingPlugin = (params: EditorExtensionParams) =>
       if (applied) return;
 
       const root = params.orgNodeGetter();
-      // STARTUP options are document metadata: only a complete parse has them.
-      if (!root || !coversDocument(root, view.state)) return;
+      if (!root || !hasStartupOptions(root, view)) return;
 
       applied = true;
       queueMicrotask(() => applyStartupFolding(view, root));

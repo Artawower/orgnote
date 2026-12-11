@@ -6,13 +6,8 @@ import { orgFoldProps } from './folding';
 import { orgIndentProps } from './indent';
 import { orgTagsStyles } from './tags';
 
-/**
- * Deeper headline titles share the last name, so the node set stays fixed.
- * Only levels 1–12 are styled (`cmNodes`), so the cap changes no rendering.
- */
-const MAX_HEADLINE_LEVEL = 127;
-/** A buffer record for a subtree parsed by another language (Lezer `SpecialRecord.Reuse`). */
-const REUSED_RECORD = -1;
+const MAX_HEADLINE_NAME_LEVEL = 127;
+const REUSED_TREE_SIZE_MARKER = -1;
 const RECORD_SIZE = 4;
 
 const headlineName = (level: number): string => `Headline-${level}`;
@@ -21,12 +16,11 @@ const NODE_NAMES = [
   ...Object.values(NodeType),
   'FileTag',
   'ListBullet',
-  ...Array.from({ length: MAX_HEADLINE_LEVEL }, (_, index) => headlineName(index + 1)),
+  ...Array.from({ length: MAX_HEADLINE_NAME_LEVEL }, (_, index) => headlineName(index + 1)),
 ];
 
 const NODE_PROPS = [orgTagsStyles, orgFoldProps, orgIndentProps];
 
-/** Every editor node type, defined once and shared by all trees. */
 export const orgNodeSet = new NodeSet(
   NODE_NAMES.map((name, id) =>
     CmNodeType.define({ id, name, top: name === NodeType.Root, props: NODE_PROPS }),
@@ -39,7 +33,7 @@ const TEXT_ID = NODE_NAMES.indexOf(NodeType.Text);
 
 const nodeName = (node: OrgNode): string => {
   if (node.is(NodeType.Title) && node.parent?.is(NodeType.Headline)) {
-    return headlineName(Math.min(node.parent.level ?? 1, MAX_HEADLINE_LEVEL));
+    return headlineName(Math.min(node.parent.level ?? 1, MAX_HEADLINE_NAME_LEVEL));
   }
   const isBullet = node.value === '- ' || node.value === '+ ';
   if (
@@ -54,7 +48,6 @@ const nodeName = (node: OrgNode): string => {
   return node.type;
 };
 
-/** Parsers for the languages of source and HTML blocks, by lowercase name. */
 export type NestedParsers = Record<string, Parser>;
 
 const nestedParserFor = (node: OrgNode, parsers?: NestedParsers): Parser | undefined => {
@@ -70,12 +63,9 @@ const nestedParserFor = (node: OrgNode, parsers?: NestedParsers): Parser | undef
 const parts = (node: OrgNode): OrgNode[] =>
   [node.title, node.section, ...node.children].filter((part): part is OrgNode => !!part);
 
-/** Node visits per {@link SyntaxTreeBuilder.step}: a few milliseconds of work. */
 export const SYNTAX_VISITS_PER_STEP = 32_768;
-/** One `advance()` of a nested language parser costs about this many visits. */
-const NESTED_ADVANCE_COST = 16;
+const NESTED_ADVANCE_COST_IN_VISITS = 16;
 
-/** A source or HTML block body being parsed by its own language. */
 interface NestedParse {
   parse: PartialParse;
   node: OrgNode;
@@ -95,11 +85,6 @@ const frameOf = (node: OrgNode, bufferStart: number): Frame => ({
   bufferStart,
 });
 
-/**
- * Builds the editor syntax tree of `root` (a whole or partial parse of
- * `text`) in steps, so a caller can yield between them. The buffer is in
- * postfix order: a node's record follows its subtree, and `size` counts both.
- */
 export class SyntaxTreeBuilder {
   private readonly buffer: number[] = [];
   private readonly reused: Tree[] = [];
@@ -114,7 +99,6 @@ export class SyntaxTreeBuilder {
     this.stack = [frameOf(root, 0)];
   }
 
-  /** Visit up to `maxVisits` more nodes; the tree once every node is in. */
   step(maxVisits = SYNTAX_VISITS_PER_STEP): Tree | undefined {
     let visits = 0;
     while (visits < maxVisits && this.stack.length > 0) {
@@ -128,15 +112,14 @@ export class SyntaxTreeBuilder {
     return 1;
   }
 
-  /** Nested trees go into the buffer in place, so the walk waits for them. */
   private advanceNested({ parse, node }: NestedParse): number {
     const tree = parse.advance();
     if (tree) {
       this.nested = undefined;
       this.reused.push(tree);
-      this.buffer.push(this.reused.length - 1, node.start, node.end, REUSED_RECORD);
+      this.buffer.push(this.reused.length - 1, node.start, node.end, REUSED_TREE_SIZE_MARKER);
     }
-    return NESTED_ADVANCE_COST;
+    return NESTED_ADVANCE_COST_IN_VISITS;
   }
 
   private visitNext(frame: Frame): void {
@@ -159,7 +142,6 @@ export class SyntaxTreeBuilder {
     this.nested = { parse: nested.startParse(this.text.slice(node.start, node.end)), node };
   }
 
-  /** The root is the tree's top node, not a buffer record. */
   private close({ node, bufferStart }: Frame): void {
     if (node === this.root) return;
     const id = NODE_IDS.get(nodeName(node)) ?? TEXT_ID;
@@ -178,6 +160,5 @@ export class SyntaxTreeBuilder {
   }
 }
 
-/** The editor syntax tree of `root` (a whole or partial parse of `text`). */
 export const buildSyntaxTree = (root: OrgNode, text: string, parsers?: NestedParsers): Tree =>
   new SyntaxTreeBuilder(root, text, parsers).step(Number.POSITIVE_INFINITY) as Tree;
