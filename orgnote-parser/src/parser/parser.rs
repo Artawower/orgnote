@@ -30,17 +30,14 @@ pub struct Parser {
     /// must not overwrite the restored state.
     rewound: bool,
     config: ParserConfig,
-    /// The next finalization pass to run, see [`Parser::finalize_step`].
     next_pass: usize,
 }
 
 type FinalizationPass = fn(&mut Parser);
 
-/// Passes run in order once parsing stops; each walks the arena once.
 const FINALIZATION_PASSES: [FinalizationPass; 7] = [
     Parser::annotate_link_types,
     |parser| crate::parser::property_keyword::collect_property_keywords(&mut parser.builder.arena),
-    // Wrapping needs final child ranges.
     |parser| finalize_positions(&mut parser.builder.arena),
     |parser| crate::parser::inline_html::wrap_inline_html(&mut parser.builder.arena),
     |parser| finalize_positions(&mut parser.builder.arena),
@@ -1909,13 +1906,10 @@ impl Parser {
         while !self.finalize_step() {}
     }
 
-    /// Whether any finalization pass has run.
     pub fn finalization_started(&self) -> bool {
         self.next_pass > 0
     }
 
-    /// Run the next finalization pass, so a caller can yield between passes.
-    /// True once every pass has run.
     pub fn finalize_step(&mut self) -> bool {
         if let Some(pass) = FINALIZATION_PASSES.get(self.next_pass) {
             pass(self);
@@ -1960,10 +1954,6 @@ impl Parser {
         self.complete
     }
 
-    /// Stop at the end of the line holding UTF-16 `pos`, so the tree parsed so
-    /// far covers whole lines (constructs such as headline stars and block
-    /// keywords resolve at a newline). An earlier stop wins. A stop on the last
-    /// line is dropped: the parse then completes, with end-of-file handling.
     pub fn set_stop_at(&mut self, pos: usize) {
         let byte = PositionMap::byte_offset_for_utf16(&self.input, pos);
         let line_end = self.safe_line_end(byte);
@@ -1978,7 +1968,6 @@ impl Parser {
         self.builder.set_scan_limit(Some(line_end));
     }
 
-    /// Where an incomplete parse stopped (UTF-16), at a line end.
     pub fn stopped_at(&self) -> Option<usize> {
         self.ctx.stop_at.filter(|_| !self.complete)
     }

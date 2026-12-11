@@ -143,7 +143,6 @@ test('orgMode parser covers the whole document in an editor state, also after an
   expect(names).toContain('Headline-1');
 });
 
-/** Enough nodes for building the trees to take several steps. */
 const MANY_NODES = Array.from(
   { length: 3000 },
   (_, index) => `* Heading ${index}\n- item *bold* /it/ [[https://example.com][link]]\n`,

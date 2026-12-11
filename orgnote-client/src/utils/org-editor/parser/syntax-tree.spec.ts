@@ -34,7 +34,6 @@ class FakeCodeParser extends Parser {
   }
 }
 
-/** A fake language parser that needs `advances` calls to finish. */
 class SteppedFakeParser extends Parser {
   advanceCalls = 0;
 

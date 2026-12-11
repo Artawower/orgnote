@@ -7,16 +7,9 @@ export interface OrgPartialParseOptions {
   session: OrgParseSession;
   text: string;
   parsers?: NestedParsers;
-  /** Called once with the finished Org tree, as its syntax tree is returned. */
   onTree: (root: OrgNode) => void;
 }
 
-/**
- * CodeMirror's handle on one parse. Each `advance()` does one bounded step:
- * a parse slice, a step of building the Org tree, then a step of building the
- * syntax tree; it returns null until the syntax tree is ready, so CodeMirror
- * can yield between steps.
- */
 export class OrgPartialParse implements PartialParse {
   private root?: OrgNode;
   private builder?: SyntaxTreeBuilder;

@@ -110,8 +110,6 @@ fn utf16_len(text: &str) -> usize {
 
 const STOPS_PER_INPUT: usize = 150;
 
-/// UTF-16 positions of `text` on char boundaries (every one in short texts,
-/// evenly spaced in long ones), plus its length.
 fn stop_positions(text: &str) -> impl Iterator<Item = usize> + '_ {
     let step = (text.len() / STOPS_PER_INPUT).max(1);
     let mut positions: Vec<usize> = text
@@ -228,7 +226,6 @@ fn finish_in_steps(parser: &mut OrgParser) -> (FlatOrgTree, usize) {
     )
 }
 
-/// Enough nodes for the flat export to take several steps.
 fn many_nodes_document() -> String {
     (0..3000)
         .map(|index| {

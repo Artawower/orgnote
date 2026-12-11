@@ -12,7 +12,6 @@ use types::config::ParserConfig;
 use wasm_bindgen::{JsCast, prelude::*};
 
 const TOKENS_PER_ADVANCE: usize = 256;
-/// Nodes flattened per `finish_step`: a few milliseconds of work.
 const FLATTEN_NODES_PER_STEP: usize = 16_384;
 
 #[wasm_bindgen(typescript_custom_section)]
@@ -157,7 +156,6 @@ pub struct OrgParser {
     stage: FinishStage,
 }
 
-/// Work left once parsing stops, done one bounded step per `finish_step`.
 enum FinishStage {
     Finalize,
     Meta,
@@ -203,20 +201,14 @@ impl OrgParser {
         self.finished
     }
 
-    /// Stop at the end of the line holding UTF-16 `pos`; see `stopped_at`.
     pub fn stop_at(&mut self, pos: usize) {
         self.inner.set_stop_at(pos);
     }
 
-    /// Where an incomplete parse stopped: the end of the line holding the
-    /// earliest requested stop. `undefined` once the whole text is parsed,
-    /// or when every stop fell on the last line.
     pub fn stopped_at(&self) -> Option<usize> {
         self.inner.stopped_at()
     }
 
-    /// Resume a stopped parse. Does nothing once finishing has started:
-    /// passes already run would miss the nodes parsed afterwards.
     pub fn clear_stop_at(&mut self) {
         if self.finishing_started() {
             return;
@@ -274,9 +266,6 @@ impl OrgParser {
         self.finalized
     }
 
-    /// Finalize the tree parsed so far and return it flat, as `parse_flat`.
-    /// Only a complete parse carries document metadata; a stopped one covers
-    /// the text up to where it stopped. Runs any steps `finishStep` left.
     #[wasm_bindgen(js_name = finishFlat)]
     pub fn finish_flat(&mut self) -> FlatOrgTree {
         while !self.finish_step() {}
@@ -285,9 +274,6 @@ impl OrgParser {
         })
     }
 
-    /// Do one bounded step of finishing the tree parsed so far: a
-    /// finalization pass, metadata (complete parses only), or part of the
-    /// flat export. Ends parsing. True once `takeFlat` has a tree.
     #[wasm_bindgen(js_name = finishStep)]
     pub fn finish_step(&mut self) -> bool {
         self.finished = true;
@@ -296,8 +282,6 @@ impl OrgParser {
         matches!(self.stage, FinishStage::Ready(_) | FinishStage::Taken)
     }
 
-    /// The flat tree once `finishStep` returned true; `undefined` before, or
-    /// when it was already taken.
     #[wasm_bindgen(js_name = takeFlat)]
     pub fn take_flat(&mut self) -> Option<FlatOrgTree> {
         match std::mem::replace(&mut self.stage, FinishStage::Taken) {
@@ -441,14 +425,11 @@ impl FlatOrgTree {
         self.inner.slots.clone()
     }
 
-    /// Every node value, concatenated in document order.
     #[wasm_bindgen(getter, js_name = valueText)]
     pub fn value_text(&self) -> String {
         self.inner.value_text.clone()
     }
 
-    /// Per node, the UTF-16 end of its value in `valueText`, which starts at
-    /// the end of the previous value; -1 for a node without a value.
     #[wasm_bindgen(getter, js_name = valueEnds)]
     pub fn value_ends(&self) -> Vec<i32> {
         self.inner.value_ends.clone()

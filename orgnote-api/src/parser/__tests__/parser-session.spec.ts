@@ -183,7 +183,6 @@ test('createParseSession tree is an ordinary editable node tree', () => {
   expect(headline?.rawValue).toBe('** A\n');
 });
 
-/** Enough nodes for finishing to take several steps. */
 const MANY_NODES = Array.from(
   { length: 3000 },
   (_, index) => `* Heading ${index}\n- item *bold* /it/ [[https://example.com][link]]\n`

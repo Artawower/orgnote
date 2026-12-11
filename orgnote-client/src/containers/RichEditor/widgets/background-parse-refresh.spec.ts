@@ -41,7 +41,6 @@ const countDecorations = (decorations: DecorationSet | undefined, doc: string): 
   return count;
 };
 
-/** An editor over a note too long for its first parse, which stops early. */
 const createEditor = (doc: string, extensions: Extension[]): EditorView => {
   const view = new EditorView({
     parent: document.body.appendChild(document.createElement('div')),
@@ -55,7 +54,6 @@ const createEditor = (doc: string, extensions: Extension[]): EditorView => {
   return view;
 };
 
-/** Finish the parse in the background: no edit, selection change or reconfiguration. */
 const completeBackgroundParse = (view: EditorView): void => {
   ensureSyntaxTree(view.state, view.state.doc.length, 5000);
   view.dispatch({});
@@ -92,7 +90,6 @@ test('line decorations cover the rest of the note once a background parse comple
   expect(countDecorations(view.plugin(orgLineDecoration)?.decorations, doc)).toBe(1);
 });
 
-/** Longer than CodeMirror's parse-ahead: its viewport plus 100,000 characters. */
 const BEYOND_PARSE_AHEAD = 'plain line\n'.repeat(20000);
 
 test('multiline widgets appear in a note longer than the parse-ahead without forcing a parse', async () => {
