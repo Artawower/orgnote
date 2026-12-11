@@ -105,7 +105,7 @@ pub fn map_meta_positions(meta: &MetaInfo, positions: &PositionMap) -> MetaInfo 
     mapped
 }
 
-fn map_heading_positions(heading: &mut Heading, positions: &PositionMap) {
+pub fn map_heading_positions(heading: &mut Heading, positions: &PositionMap) {
     heading.start = positions.byte_to_utf16(heading.start);
     heading.end = positions.byte_to_utf16(heading.end);
     [

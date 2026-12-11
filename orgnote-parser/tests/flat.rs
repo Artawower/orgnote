@@ -70,33 +70,50 @@ fn flatten_uses_utf16_ranges_and_keeps_values() {
 }
 
 #[test]
-fn flatten_puts_rare_fields_and_root_meta_in_extras() {
+fn flatten_puts_rare_fields_in_extras_and_root_meta_apart() {
     let tree = flat(
         "#+TITLE: t\n* TODO a\n- [X] b\n[[https://example.invalid][x]]\n",
         true,
     );
-    assert_eq!(tree.extras["0"]["meta"]["title"], "t");
+    let meta: serde_json::Value =
+        serde_json::from_str(tree.meta.as_deref().expect("root meta")).expect("meta json");
+    assert_eq!(meta["title"], "t");
     let headline = tree
         .types
         .iter()
         .position(|&t| tree.type_names[t as usize] == "headline");
     let headline = headline.expect("headline");
-    assert_eq!(tree.extras[&headline.to_string()]["level"], 1);
+    assert_eq!(tree.extra(headline).expect("headline extra")["level"], 1);
     let link = (0..tree.types.len()).find(|&index| type_at(&tree, index) == "link");
     assert_eq!(
-        tree.extras[&link.expect("link").to_string()]["meta"]["linkType"],
+        tree.extra(link.expect("link")).expect("link extra")["meta"]["linkType"],
         "network"
     );
-    let checked = tree.extras.values().any(|extra| extra["checked"] == true);
+    let checked = (0..tree.types.len())
+        .filter_map(|index| tree.extra(index))
+        .any(|extra| extra["checked"] == true);
     assert!(checked);
 }
 
 #[test]
 fn flatten_without_meta_has_no_root_meta() {
     let tree = flat("#+TITLE: t\n", false);
-    assert!(
-        tree.extras
-            .get("0")
-            .is_none_or(|root| root.get("meta").is_none())
-    );
+    assert!(tree.meta.is_none());
+    assert!(tree.extra(0).is_none_or(|root| root.get("meta").is_none()));
+}
+
+#[test]
+fn flatten_exports_each_heading_with_utf16_positions_and_keeps_the_headings_key() {
+    let tree = flat("😀\n* TODO a\nSCHEDULED: <2026-01-01 Thu>\n* b\n", true);
+    let meta: serde_json::Value =
+        serde_json::from_str(tree.meta.as_deref().expect("root meta")).expect("meta json");
+    assert_eq!(meta["headings"], serde_json::json!([]));
+    let headings: Vec<serde_json::Value> = (0..tree.headings.ends.len())
+        .filter_map(|index| tree.headings.get(index))
+        .map(|json| serde_json::from_str(&json).expect("heading json"))
+        .collect();
+    assert_eq!(headings.len(), 2);
+    assert_eq!(headings[0]["title"], "a");
+    assert_eq!(headings[0]["start"], 3);
+    assert_eq!(headings[1]["title"], "b");
 }

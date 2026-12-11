@@ -14,50 +14,68 @@ pub fn collect_with_config(
     stop_at_non_root: bool,
     config: &ParserConfig,
 ) -> MetaInfo {
-    let mut collector = Collector {
-        arena,
-        stop_at_non_root,
-        image_extensions: &config.img_extensions,
-        meta: MetaInfo::default(),
-    };
-    collector.walk(arena.root_id(), false);
-    collector.meta
+    let mut walk = MetaWalk::new(arena, stop_at_non_root);
+    while !walk.step(arena, config, usize::MAX) {}
+    walk.finish()
 }
 
-struct Collector<'a> {
-    arena: &'a Arena,
+pub struct MetaWalk {
     stop_at_non_root: bool,
-    image_extensions: &'a [String],
+    pending: Vec<(NodeId, bool)>,
     meta: MetaInfo,
 }
 
-impl Collector<'_> {
-    fn walk(&mut self, node_id: NodeId, inside_non_root: bool) {
+impl MetaWalk {
+    pub fn new(arena: &Arena, stop_at_non_root: bool) -> Self {
+        Self {
+            stop_at_non_root,
+            pending: vec![(arena.root_id(), false)],
+            meta: MetaInfo::default(),
+        }
+    }
+
+    pub fn step(&mut self, arena: &Arena, config: &ParserConfig, max_nodes: usize) -> bool {
+        for _ in 0..max_nodes {
+            let Some((node_id, inside_non_root)) = self.pending.pop() else {
+                return true;
+            };
+            self.visit(arena, config, node_id, inside_non_root);
+        }
+        self.pending.is_empty()
+    }
+
+    pub fn finish(self) -> MetaInfo {
+        self.meta
+    }
+
+    fn visit(
+        &mut self,
+        arena: &Arena,
+        config: &ParserConfig,
+        node_id: NodeId,
+        inside_non_root: bool,
+    ) {
         if self.stop_at_non_root && inside_non_root {
             return;
         }
 
-        collect_from_keyword(self.arena, node_id, &mut self.meta);
-        collect_from_property(self.arena, node_id, &mut self.meta);
-        collect_image(self.arena, node_id, &mut self.meta, self.image_extensions);
-        collect_heading(self.arena, node_id, &mut self.meta);
-        collect_connected_note(self.arena, node_id, &mut self.meta);
+        collect_from_keyword(arena, node_id, &mut self.meta);
+        collect_from_property(arena, node_id, &mut self.meta);
+        collect_image(arena, node_id, &mut self.meta, &config.img_extensions);
+        collect_heading(arena, node_id, &mut self.meta);
+        collect_connected_note(arena, node_id, &mut self.meta);
 
-        let node = self.arena.get(node_id);
+        let node = arena.get(node_id);
         let is_structural = matches!(node.node_type, NodeType::Headline | NodeType::Section);
-        let children = node.children.clone();
-        let title = node.title;
-        let section = node.section;
-
-        children
-            .into_iter()
-            .for_each(|child| self.walk(child, inside_non_root || is_structural));
-        if let Some(title_id) = title {
-            self.walk(title_id, true);
-        }
-        if let Some(section_id) = section {
-            self.walk(section_id, true);
-        }
+        self.pending
+            .extend(node.section.map(|section| (section, true)));
+        self.pending.extend(node.title.map(|title| (title, true)));
+        self.pending.extend(
+            node.children
+                .iter()
+                .rev()
+                .map(|&child| (child, inside_non_root || is_structural)),
+        );
     }
 }
 
