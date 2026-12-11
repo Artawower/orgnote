@@ -2,8 +2,6 @@ use crate::parser::nesting::{can_parse_block_body, nesting_depth};
 use crate::parser::parser::Parser;
 use crate::types::{arena::Arena, config::ParserConfig, node::NodeId, node_type::NodeType};
 
-/// Quote, verse and custom blocks (`center`, any unknown name) hold Org
-/// content, as in Org and TS; the other blocks keep their body verbatim.
 fn has_org_content(node_type: NodeType) -> bool {
     matches!(
         node_type,
@@ -11,82 +9,186 @@ fn has_org_content(node_type: NodeType) -> bool {
     )
 }
 
-/// Replace the raw text of a just closed block's body with its parsed Org
-/// content, without paragraph wrappers (as in TS). Ranges stay absolute. The
-/// body shares the nesting budget of the enclosing document: past the cap it
-/// stays text, so the tree depth and the recursion stay bounded.
-pub fn parse_body(arena: &mut Arena, block_id: NodeId, body_id: NodeId, config: &ParserConfig) {
+pub struct BodyJob {
+    body_id: NodeId,
+    offset: usize,
+    stage: BodyStage,
+}
+
+enum BodyStage {
+    Parsing(Box<Parser>),
+    Grafting(Box<Graft>),
+}
+
+pub fn start_body(
+    arena: &Arena,
+    block_id: NodeId,
+    body_id: NodeId,
+    config: &ParserConfig,
+) -> Option<BodyJob> {
     let attached = arena.get(block_id).children.contains(&body_id);
     if !attached || !has_org_content(arena.get(block_id).node_type) {
-        return;
+        return None;
     }
     if !can_parse_block_body(arena, body_id) {
-        return;
+        return None;
     }
     let text = arena.raw_value(body_id);
-    let offset = arena.get(body_id).start;
     let base = nesting_depth(arena, body_id);
-    let content = Parser::nested(&text, config.clone(), base).into_raw_arena();
-    let root = content.root_id();
-    let children = content
-        .get(root)
-        .children
-        .iter()
-        .map(|&child| graft(arena, &content, child, offset))
-        .collect::<Vec<_>>();
-    children
-        .iter()
-        .for_each(|&child| arena.get_mut(child).parent = Some(body_id));
-    arena.get_mut(body_id).children = children;
+    let parser = Parser::nested(&text, config.clone(), base);
+    Some(BodyJob {
+        body_id,
+        offset: arena.get(body_id).start,
+        stage: BodyStage::Parsing(Box::new(parser)),
+    })
 }
 
-/// Copy `node_id` and its subtree from `source` into `target`, shifted by
-/// `offset`. Iterative, so deep subtrees cannot overflow the stack.
-fn graft(target: &mut Arena, source: &Arena, node_id: NodeId, offset: usize) -> NodeId {
-    let top = copy_node(target, source, node_id, offset);
-    let mut pending = vec![(node_id, top)];
-    while let Some((from, to)) = pending.pop() {
-        let original = source.get(from);
-        // `children` also lists the title and section; each is copied once.
-        let parts = original
-            .title
-            .iter()
-            .chain(original.section.iter())
-            .chain(original.children.iter())
-            .copied()
-            .fold(Vec::<(NodeId, NodeId)>::new(), |mut parts, id| {
-                if parts.iter().all(|&(seen, _)| seen != id) {
-                    let copied = copy_node(target, source, id, offset);
-                    target.get_mut(copied).parent = Some(to);
-                    parts.push((id, copied));
+impl BodyJob {
+    pub fn step(&mut self, arena: &mut Arena, budget: usize) -> bool {
+        match &mut self.stage {
+            BodyStage::Parsing(parser) => {
+                if parser.advance(budget) {
+                    let parser = std::mem::replace(parser, Box::new(Parser::new("")));
+                    let graft = Graft::new(parser.into_raw_arena(), self.body_id, self.offset);
+                    self.stage = BodyStage::Grafting(Box::new(graft));
                 }
-                parts
-            });
-        let copy_of = |id: NodeId| parts.iter().find(|&&(seen, _)| seen == id).map(|&(_, c)| c);
-        let title = original.title.and_then(copy_of);
-        let section = original.section.and_then(copy_of);
-        let children = original
-            .children
-            .iter()
-            .filter_map(|&id| copy_of(id))
-            .collect();
-        let node = target.get_mut(to);
-        node.title = title;
-        node.section = section;
-        node.children = children;
-        pending.extend(parts);
+                false
+            }
+            BodyStage::Grafting(graft) => graft.step(arena, budget),
+        }
     }
-    top
 }
 
-/// A detached copy of one node, shifted by `offset`.
-fn copy_node(target: &mut Arena, source: &Arena, node_id: NodeId, offset: usize) -> NodeId {
-    let mut node = source.get(node_id).clone();
-    node.start += offset;
-    node.end += offset;
-    node.parent = None;
-    node.title = None;
-    node.section = None;
-    node.children = Vec::new();
-    target.alloc(node)
+struct Frame {
+    copy: NodeId,
+    title: Option<NodeId>,
+    section: Option<NodeId>,
+    title_copy: Option<NodeId>,
+    section_copy: Option<NodeId>,
+    children: Vec<NodeId>,
+    next_child: usize,
+    copied_children: Vec<NodeId>,
+}
+
+impl Frame {
+    fn new(copy: NodeId, children: Vec<NodeId>) -> Self {
+        Self {
+            copy,
+            title: None,
+            section: None,
+            title_copy: None,
+            section_copy: None,
+            children,
+            next_child: 0,
+            copied_children: Vec::new(),
+        }
+    }
+
+    fn next_part(&mut self) -> Part {
+        if let (Some(title), None) = (self.title, self.title_copy) {
+            return Part::Title(title);
+        }
+        if let (Some(section), None) = (self.section, self.section_copy) {
+            return Part::Section(section);
+        }
+        let Some(&child) = self.children.get(self.next_child) else {
+            return Part::Done;
+        };
+        self.next_child += 1;
+        if Some(child) == self.title {
+            return Part::Reused(self.title_copy);
+        }
+        if Some(child) == self.section {
+            return Part::Reused(self.section_copy);
+        }
+        Part::Child(child)
+    }
+
+    fn finish(self, target: &mut Arena) {
+        let node = target.get_mut(self.copy);
+        node.children = self.copied_children;
+        if self.title_copy.is_some() {
+            node.title = self.title_copy;
+        }
+        if self.section_copy.is_some() {
+            node.section = self.section_copy;
+        }
+    }
+}
+
+enum Part {
+    Title(NodeId),
+    Section(NodeId),
+    Child(NodeId),
+    Reused(Option<NodeId>),
+    Done,
+}
+
+struct Graft {
+    source: Arena,
+    offset: usize,
+    stack: Vec<Frame>,
+}
+
+impl Graft {
+    fn new(mut source: Arena, body_id: NodeId, offset: usize) -> Self {
+        let root = source.root_id();
+        let children = std::mem::take(&mut source.get_mut(root).children);
+        Self {
+            source,
+            offset,
+            stack: vec![Frame::new(body_id, children)],
+        }
+    }
+
+    fn step(&mut self, target: &mut Arena, budget: usize) -> bool {
+        for _ in 0..budget {
+            let Some(frame) = self.stack.last_mut() else {
+                return true;
+            };
+            match frame.next_part() {
+                Part::Title(id) => {
+                    let copy = self.copy(target, id);
+                    self.below_top().title_copy = Some(copy);
+                }
+                Part::Section(id) => {
+                    let copy = self.copy(target, id);
+                    self.below_top().section_copy = Some(copy);
+                }
+                Part::Child(id) => {
+                    let copy = self.copy(target, id);
+                    self.below_top().copied_children.push(copy);
+                }
+                Part::Reused(copy) => frame.copied_children.extend(copy),
+                Part::Done => {
+                    let frame = self.stack.pop().expect("the frame just read");
+                    frame.finish(target);
+                }
+            }
+        }
+        self.stack.is_empty()
+    }
+
+    fn below_top(&mut self) -> &mut Frame {
+        let index = self.stack.len() - 2;
+        &mut self.stack[index]
+    }
+
+    fn copy(&mut self, target: &mut Arena, id: NodeId) -> NodeId {
+        let parent = self.stack.last().map(|frame| frame.copy);
+        let source_node = self.source.get_mut(id);
+        let children = std::mem::take(&mut source_node.children);
+        let title = source_node.title.take();
+        let section = source_node.section.take();
+        let mut node = source_node.clone();
+        node.start += self.offset;
+        node.end += self.offset;
+        node.parent = parent;
+        let copy = target.alloc(node);
+        let mut frame = Frame::new(copy, children);
+        frame.title = title;
+        frame.section = section;
+        self.stack.push(frame);
+        copy
+    }
 }

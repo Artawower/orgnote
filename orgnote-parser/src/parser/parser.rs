@@ -31,6 +31,7 @@ pub struct Parser {
     rewound: bool,
     config: ParserConfig,
     next_pass: usize,
+    body_job: Option<block_content::BodyJob>,
 }
 
 type FinalizationPass = fn(&mut Parser);
@@ -66,6 +67,7 @@ impl Parser {
             rewound: false,
             config,
             next_pass: 0,
+            body_job: None,
         }
     }
 
@@ -78,6 +80,9 @@ impl Parser {
     }
 
     pub fn advance(&mut self, max_tokens: usize) -> bool {
+        if !self.run_body_job(max_tokens) {
+            return false;
+        }
         if self.complete {
             return true;
         }
@@ -91,6 +96,9 @@ impl Parser {
             let Some(token) = self.next_token() else {
                 // A last `#+end_` line without a newline still closes its block.
                 self.flush_keyword_if_pending();
+                if self.body_job.is_some() {
+                    return false;
+                }
                 if self.rewind_unclosed_block(self.input.len()) {
                     // Not inside a token: nothing to protect from finish_token.
                     self.rewound = false;
@@ -99,7 +107,7 @@ impl Parser {
                 self.handle_end_of_file();
                 self.parsed_byte_pos = self.input.len();
                 self.complete = true;
-                return true;
+                return self.body_job.is_none();
             };
             if token.kind == TokenKind::NewLine {
                 self.buffer_current_line();
@@ -118,8 +126,22 @@ impl Parser {
             if completed_line || self.cursor >= 256 {
                 self.discard_consumed_tokens();
             }
+            if self.body_job.is_some() {
+                return false;
+            }
         }
         false
+    }
+
+    fn run_body_job(&mut self, budget: usize) -> bool {
+        let Some(job) = self.body_job.as_mut() else {
+            return true;
+        };
+        if !job.step(&mut self.builder.arena, budget) {
+            return false;
+        }
+        self.body_job = None;
+        true
     }
 
     fn discard_consumed_tokens(&mut self) {
@@ -1926,7 +1948,8 @@ impl Parser {
     }
 
     fn parse_block_body(&mut self, block_id: NodeId, body_id: NodeId) {
-        block_content::parse_body(&mut self.builder.arena, block_id, body_id, &self.config);
+        self.body_job =
+            block_content::start_body(&self.builder.arena, block_id, body_id, &self.config);
     }
 
     pub fn into_arena(mut self) -> Arena {
@@ -1950,8 +1973,12 @@ impl Parser {
         &self.positions
     }
 
+    pub fn node_count(&self) -> usize {
+        self.builder.arena.len()
+    }
+
     pub fn is_complete(&self) -> bool {
-        self.complete
+        self.complete && self.body_job.is_none()
     }
 
     pub fn set_stop_at(&mut self, pos: usize) {
@@ -1969,7 +1996,7 @@ impl Parser {
     }
 
     pub fn stopped_at(&self) -> Option<usize> {
-        self.ctx.stop_at.filter(|_| !self.complete)
+        self.ctx.stop_at.filter(|_| !self.is_complete())
     }
 
     pub fn clear_stop_at(&mut self) {
