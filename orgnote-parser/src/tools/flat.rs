@@ -1,6 +1,7 @@
 use serde_json::{Map, Value, json};
 
-use crate::tools::json::map_meta_positions;
+use crate::meta::types::MetaInfo;
+use crate::tools::json::map_heading_positions;
 use crate::tools::position::PositionMap;
 use crate::types::{
     arena::Arena,
@@ -16,6 +17,36 @@ pub const SLOT_SECTION: u8 = 2;
 pub const NO_VALUE: i32 = -1;
 
 #[derive(Debug, Default)]
+pub struct TextColumn {
+    pub text: String,
+    pub ends: Vec<i32>,
+    utf16_len: usize,
+}
+
+impl TextColumn {
+    fn push(&mut self, item: Option<&str>) {
+        let Some(item) = item else {
+            self.ends.push(NO_VALUE);
+            return;
+        };
+        self.text.push_str(item);
+        self.utf16_len += item.encode_utf16().count();
+        self.ends.push(self.utf16_len as i32);
+    }
+
+    pub fn get(&self, index: usize) -> Option<String> {
+        let end = usize::try_from(self.ends[index]).ok()?;
+        let start = self.ends[..index]
+            .iter()
+            .rev()
+            .find_map(|&previous| usize::try_from(previous).ok())
+            .unwrap_or(0);
+        let units: Vec<u16> = self.text.encode_utf16().collect();
+        Some(String::from_utf16_lossy(&units[start..end]))
+    }
+}
+
+#[derive(Debug, Default)]
 pub struct FlatTree {
     pub type_names: Vec<String>,
     pub types: Vec<u8>,
@@ -23,16 +54,18 @@ pub struct FlatTree {
     pub ends: Vec<u32>,
     pub parents: Vec<i32>,
     pub slots: Vec<u8>,
-    pub value_text: String,
-    pub value_ends: Vec<i32>,
-    value_text_utf16_len: usize,
-    pub extras: Map<String, Value>,
+    pub values: TextColumn,
+    pub extras: TextColumn,
+    pub meta: Option<String>,
+    pub headings: TextColumn,
 }
 
 pub fn flatten(arena: &Arena, positions: &PositionMap) -> FlatTree {
     let mut flattener = Flattener::new(arena);
     while !flattener.step(arena, positions, usize::MAX) {}
-    flattener.finish(arena, positions)
+    let mut export = MetaExport::new(flattener.finish(), &arena.meta);
+    while !export.step(&arena.meta, positions, usize::MAX) {}
+    export.finish()
 }
 
 #[derive(Debug)]
@@ -61,10 +94,59 @@ impl Flattener {
         self.stack.is_empty()
     }
 
-    pub fn finish(mut self, arena: &Arena, positions: &PositionMap) -> FlatTree {
-        self.tree.add_root_meta(arena, positions);
+    pub fn finish(self) -> FlatTree {
         self.tree
     }
+}
+
+#[derive(Debug)]
+pub struct MetaExport {
+    tree: FlatTree,
+    next_heading: usize,
+}
+
+impl MetaExport {
+    pub fn new(mut tree: FlatTree, meta: &MetaInfo) -> Self {
+        tree.meta = (!meta.is_empty()).then(|| meta_without_headings(meta));
+        tree.headings = TextColumn::default();
+        Self {
+            tree,
+            next_heading: 0,
+        }
+    }
+
+    pub fn restart(self, meta: &MetaInfo) -> Self {
+        Self::new(self.tree, meta)
+    }
+
+    pub fn step(&mut self, meta: &MetaInfo, positions: &PositionMap, max_headings: usize) -> bool {
+        let headings = meta.headings.as_deref().unwrap_or_default();
+        let end = self
+            .next_heading
+            .saturating_add(max_headings)
+            .min(headings.len());
+        headings[self.next_heading..end].iter().for_each(|heading| {
+            let mut heading = heading.clone();
+            map_heading_positions(&mut heading, positions);
+            self.tree.headings.push(Some(&canonical_json(&heading)));
+        });
+        self.next_heading = end;
+        end == headings.len()
+    }
+
+    pub fn finish(self) -> FlatTree {
+        self.tree
+    }
+}
+
+fn meta_without_headings(meta: &MetaInfo) -> String {
+    canonical_json(&meta.with_empty_headings())
+}
+
+fn canonical_json(record: &impl serde::Serialize) -> String {
+    serde_json::to_value(record)
+        .map(|value| value.to_string())
+        .unwrap_or_default()
 }
 
 fn push_parts(stack: &mut Vec<(NodeId, i32, u8)>, node: &OrgNode, parent: i32) {
@@ -89,33 +171,21 @@ impl FlatTree {
         self.ends.push(positions.byte_to_utf16(node.end) as u32);
         self.parents.push(place.0);
         self.slots.push(place.1);
-        self.push_value(node.value.as_deref());
+        self.values.push(node.value.as_deref());
         let extra = node_extra(node);
-        if !extra.is_empty() {
-            self.extras.insert(index.to_string(), Value::Object(extra));
-        }
+        let extra_json = (!extra.is_empty()).then(|| Value::Object(extra).to_string());
+        self.extras.push(extra_json.as_deref());
         index
     }
 
-    fn push_value(&mut self, value: Option<&str>) {
-        let Some(value) = value else {
-            self.value_ends.push(NO_VALUE);
-            return;
-        };
-        self.value_text.push_str(value);
-        self.value_text_utf16_len += value.encode_utf16().count();
-        self.value_ends.push(self.value_text_utf16_len as i32);
+    pub fn value(&self, index: usize) -> Option<String> {
+        self.values.get(index)
     }
 
-    pub fn value(&self, index: usize) -> Option<String> {
-        let end = usize::try_from(self.value_ends[index]).ok()?;
-        let start = self.value_ends[..index]
-            .iter()
-            .rev()
-            .find_map(|&previous| usize::try_from(previous).ok())
-            .unwrap_or(0);
-        let units: Vec<u16> = self.value_text.encode_utf16().collect();
-        Some(String::from_utf16_lossy(&units[start..end]))
+    pub fn extra(&self, index: usize) -> Option<Value> {
+        self.extras
+            .get(index)
+            .and_then(|json| serde_json::from_str(&json).ok())
     }
 
     fn type_index(&mut self, name: &str) -> u8 {
@@ -128,17 +198,6 @@ impl FlatTree {
                 self.type_names.len() - 1
             });
         index as u8
-    }
-
-    fn add_root_meta(&mut self, arena: &Arena, positions: &PositionMap) {
-        if arena.meta.is_empty() {
-            return;
-        }
-        let meta = json!(map_meta_positions(&arena.meta, positions));
-        let root = self.extras.entry("0").or_insert_with(|| json!({}));
-        if let Value::Object(fields) = root {
-            fields.insert("meta".to_string(), meta);
-        }
     }
 }
 

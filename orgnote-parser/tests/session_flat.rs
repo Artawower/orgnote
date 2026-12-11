@@ -1,24 +1,21 @@
 use orgnote_parser::{FlatOrgTree, OrgParser, parse_flat_with_meta};
 
 type Columns = (
-    Vec<u8>,
-    Vec<u32>,
-    Vec<u32>,
-    Vec<i32>,
-    String,
-    Vec<i32>,
-    String,
+    (Vec<u8>, Vec<u32>, Vec<u32>, Vec<i32>),
+    (String, Vec<i32>, String, Vec<i32>),
+    (Option<String>, String, Vec<i32>),
 );
 
 fn columns(tree: &FlatOrgTree) -> Columns {
     (
-        tree.types(),
-        tree.starts(),
-        tree.ends(),
-        tree.parents(),
-        tree.value_text(),
-        tree.value_ends(),
-        tree.extras(),
+        (tree.types(), tree.starts(), tree.ends(), tree.parents()),
+        (
+            tree.value_text(),
+            tree.value_ends(),
+            tree.extras_text(),
+            tree.extras_ends(),
+        ),
+        (tree.meta_json(), tree.headings_text(), tree.heading_ends()),
     )
 }
 
@@ -66,7 +63,7 @@ fn a_stopped_parse_finishes_early_and_has_no_metadata() {
     let tree = parser.finish_flat();
     let root_end = tree.ends()[0] as usize;
     assert!(root_end >= 100 && root_end < text.len());
-    assert!(!tree.extras().contains("\"meta\":{\"title\""));
+    assert_eq!(tree.meta_json(), None);
 }
 
 #[test]
@@ -211,7 +208,8 @@ fn a_parse_resumes_to_eof_after_a_slice_ends_on_the_last_token() {
     }
 
     assert!(parser.is_done());
-    assert!(parser.finish_flat().extras().contains("Fake note"));
+    let meta = parser.finish_flat().meta_json().expect("root meta");
+    assert!(meta.contains("Fake note"));
 }
 
 fn finish_in_steps(parser: &mut OrgParser) -> (FlatOrgTree, usize) {

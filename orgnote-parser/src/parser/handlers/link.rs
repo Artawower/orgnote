@@ -197,12 +197,15 @@ pub fn classify_link(url: &str, config: &ParserConfig) -> &'static str {
 }
 
 /// Set `link_type` on every `link` node of the arena.
-pub fn annotate_link_types(arena: &mut Arena, config: &ParserConfig) {
-    let links = (0..arena.len())
-        .map(NodeId)
-        .filter(|&id| arena.get(id).is(NodeType::Link))
-        .collect::<Vec<_>>();
-    for link_id in links {
+pub fn annotate_link_types_in(
+    arena: &mut Arena,
+    config: &ParserConfig,
+    ids: std::ops::Range<usize>,
+) {
+    for link_id in ids.map(NodeId) {
+        if !arena.get(link_id).is(NodeType::Link) {
+            continue;
+        }
         let link_type = find_link_url(arena, link_id).map(|url| classify_link(&url, config));
         arena.get_mut(link_id).link_type = link_type;
     }

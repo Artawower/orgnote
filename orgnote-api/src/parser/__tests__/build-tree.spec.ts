@@ -1,5 +1,5 @@
 import { beforeAll, expect, test } from 'vitest';
-import { parse_flat_with_meta } from 'orgnote-parser';
+import { parse_flat, parse_flat_with_meta } from 'orgnote-parser';
 import type { OrgNode } from '../index';
 import { initParserSync } from '../index';
 import { buildOrgTree, OrgTreeBuilder } from '../model/build-tree';
@@ -45,4 +45,42 @@ test('OrgTreeBuilder of an empty text is a lone root', () => {
 
   expect(root?.type).toBe('root');
   expect(root?.children).toEqual([]);
+});
+
+const HEADINGS = Array.from(
+  { length: 40 },
+  (_, index) => `* TODO Fake task ${index} :tag:\nSCHEDULED: <2026-01-0${(index % 9) + 1} Thu>\n`,
+).join('');
+
+test('OrgTreeBuilder parses headings in steps into the root metadata', () => {
+  const text = `#+TITLE: Fake note 😀\n${HEADINGS}`;
+  const builder = new OrgTreeBuilder(parse_flat_with_meta(text));
+  let root: OrgNode | undefined;
+  let stepsAfterNodes = 0;
+  expect(builder.step(Number.POSITIVE_INFINITY, 0)).toBe(undefined);
+  while (!root) {
+    root = builder.step(Number.POSITIVE_INFINITY, 7);
+    stepsAfterNodes += 1;
+  }
+
+  expect(stepsAfterNodes).toBeGreaterThan(5);
+  expect(root.meta).toEqual(buildOrgTree(parse_flat_with_meta(text)).meta);
+  expect(root.meta?.title).toBe('Fake note 😀');
+  expect(root.meta?.headings).toHaveLength(40);
+  expect(root.meta?.headings?.[0]?.start).toBe(text.indexOf('* TODO'));
+});
+
+test('OrgTreeBuilder keeps an empty headings list and leaves metadata out without meta', () => {
+  const withMeta = buildOrgTree(parse_flat_with_meta('#+TITLE: Fake\n'));
+  const withoutMeta = buildOrgTree(parse_flat('#+TITLE: Fake\n'));
+
+  expect(withMeta.meta?.headings ?? []).toEqual([]);
+  expect(withoutMeta.meta).toBe(undefined);
+});
+
+test('OrgTreeBuilder returns the same root when stepped after it is done', () => {
+  const builder = new OrgTreeBuilder(parse_flat_with_meta(TEXT));
+  const root = builder.step(Number.POSITIVE_INFINITY);
+
+  expect(builder.step()).toBe(root);
 });

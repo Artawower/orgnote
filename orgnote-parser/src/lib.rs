@@ -13,6 +13,8 @@ use wasm_bindgen::{JsCast, prelude::*};
 
 const TOKENS_PER_ADVANCE: usize = 256;
 const FLATTEN_NODES_PER_STEP: usize = 16_384;
+const META_NODES_PER_STEP: usize = 16_384;
+const META_HEADINGS_PER_STEP: usize = 1_024;
 
 #[wasm_bindgen(typescript_custom_section)]
 const TYPESCRIPT_TYPES: &str = r#"
@@ -158,8 +160,9 @@ pub struct OrgParser {
 
 enum FinishStage {
     Finalize,
-    Meta,
+    Meta(meta::collectors::MetaWalk),
     Flatten(tools::flat::Flattener),
+    ExportMeta(tools::flat::MetaExport),
     Ready(tools::flat::FlatTree),
     Taken,
 }
@@ -295,22 +298,56 @@ impl OrgParser {
 
     fn next_finish_stage(&mut self, stage: FinishStage) -> FinishStage {
         match stage {
-            FinishStage::Finalize if self.finalize_pass() => FinishStage::Meta,
-            FinishStage::Meta => {
-                if self.inner.is_complete() {
-                    meta::with_meta_info_config(&mut self.inner.builder.arena, &self.config);
+            FinishStage::Finalize if self.finalize_pass() => self.start_meta(),
+            FinishStage::Meta(mut walk) => {
+                let arena = &self.inner.builder.arena;
+                if !walk.step(arena, &self.config, META_NODES_PER_STEP) {
+                    return FinishStage::Meta(walk);
                 }
-                FinishStage::Flatten(tools::flat::Flattener::new(&self.inner.builder.arena))
+                self.inner.builder.arena.meta = walk.finish();
+                self.start_flatten()
             }
             FinishStage::Flatten(mut flattener) => {
                 let (arena, positions) = (&self.inner.builder.arena, self.inner.positions());
                 if !flattener.step(arena, positions, FLATTEN_NODES_PER_STEP) {
                     return FinishStage::Flatten(flattener);
                 }
-                FinishStage::Ready(flattener.finish(arena, positions))
+                FinishStage::ExportMeta(tools::flat::MetaExport::new(
+                    flattener.finish(),
+                    &arena.meta,
+                ))
+            }
+            FinishStage::ExportMeta(mut export) => {
+                let (meta, positions) = (&self.inner.builder.arena.meta, self.inner.positions());
+                if !export.step(meta, positions, META_HEADINGS_PER_STEP) {
+                    return FinishStage::ExportMeta(export);
+                }
+                FinishStage::Ready(export.finish())
             }
             other => other,
         }
+    }
+
+    fn restart_meta_export(&mut self) {
+        let meta = &self.inner.builder.arena.meta;
+        self.stage = match std::mem::replace(&mut self.stage, FinishStage::Taken) {
+            FinishStage::ExportMeta(export) => FinishStage::ExportMeta(export.restart(meta)),
+            other => other,
+        };
+    }
+
+    fn start_meta(&self) -> FinishStage {
+        if !self.inner.is_complete() {
+            return self.start_flatten();
+        }
+        FinishStage::Meta(meta::collectors::MetaWalk::new(
+            &self.inner.builder.arena,
+            false,
+        ))
+    }
+
+    fn start_flatten(&self) -> FinishStage {
+        FinishStage::Flatten(tools::flat::Flattener::new(&self.inner.builder.arena))
     }
 
     pub fn to_sexp(&self) -> String {
@@ -327,12 +364,14 @@ impl OrgParser {
         // Metadata needs final ranges: finalize a completed parse first.
         self.finalize_once();
         meta::with_meta_info_config(&mut self.inner.builder.arena, &self.config);
+        self.restart_meta_export();
         Ok(serialize_parser_meta(&self.inner))
     }
 
     /// Run superficial (root-level keywords only) meta extraction.
     pub fn with_superficial_info(&mut self) -> MetaInfoValue {
         meta::with_superficial_info_config(&mut self.inner.builder.arena, &self.config);
+        self.restart_meta_export();
         serialize_parser_meta(&self.inner)
     }
 
@@ -381,10 +420,8 @@ pub fn parse_with_meta(text: &str) -> RawOrgNodeValue {
     serialize_js(&arena.to_json_utf16(text))
 }
 
-/// A parsed tree as flat per-node columns in document order: a node, then its
-/// title, section and children. Ranges are UTF-16 code units. `values` and
-/// `extras` are JSON: the node values (or `null`), and the rare fields
-/// (`level`, `ordered`, `checked`, `properties`, `meta`) keyed by node index.
+/// Per-node columns in document order: a node, then its title, section and
+/// children. Ranges and the `*Ends` offsets are UTF-16 code units.
 #[wasm_bindgen]
 pub struct FlatOrgTree {
     inner: tools::flat::FlatTree,
@@ -427,17 +464,37 @@ impl FlatOrgTree {
 
     #[wasm_bindgen(getter, js_name = valueText)]
     pub fn value_text(&self) -> String {
-        self.inner.value_text.clone()
+        self.inner.values.text.clone()
     }
 
     #[wasm_bindgen(getter, js_name = valueEnds)]
     pub fn value_ends(&self) -> Vec<i32> {
-        self.inner.value_ends.clone()
+        self.inner.values.ends.clone()
     }
 
-    #[wasm_bindgen(getter)]
-    pub fn extras(&self) -> String {
-        serde_json::to_string(&self.inner.extras).unwrap_or_default()
+    #[wasm_bindgen(getter, js_name = extrasText)]
+    pub fn extras_text(&self) -> String {
+        self.inner.extras.text.clone()
+    }
+
+    #[wasm_bindgen(getter, js_name = extrasEnds)]
+    pub fn extras_ends(&self) -> Vec<i32> {
+        self.inner.extras.ends.clone()
+    }
+
+    #[wasm_bindgen(getter, js_name = metaJson)]
+    pub fn meta_json(&self) -> Option<String> {
+        self.inner.meta.clone()
+    }
+
+    #[wasm_bindgen(getter, js_name = headingsText)]
+    pub fn headings_text(&self) -> String {
+        self.inner.headings.text.clone()
+    }
+
+    #[wasm_bindgen(getter, js_name = headingEnds)]
+    pub fn heading_ends(&self) -> Vec<i32> {
+        self.inner.headings.ends.clone()
     }
 }
 

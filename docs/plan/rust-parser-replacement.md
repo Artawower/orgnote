@@ -144,6 +144,8 @@ Ratings are qualitative judgments for this migration, not benchmark results.
 - Migrate direct imports through the facade, including parsing in encryption and indexing paths. Resolve differing parser dependency versions in API/client/CLI. By decision, the old engine is not kept: `org-mode-ast` was removed from all workspaces when the editor moved to the Rust model, and rollback means reverting those revisions.
 - Test offline PWA, Android, iOS, Electron, SSR and CLI startup. Add an SSR build/server health check. Platform branches use existing platform helpers.
 
+**Progress:** `orgnote-parser/scripts/bench_vs_ts.mjs` runs the corpus above against the pinned TS baseline (Node, desktop): the Rust path to an `OrgNode` tree with metadata is 5–7 times faster on structured notes and about 150 times faster on a 404 KB single line. The longest stepped session task is under 9 ms on every case. Device and paint measurements are still open.
+
 **Acceptance:** correctness and performance gates pass; affected runtime paths use the selected engine; disabling the TS engine does not break startup, edits, rendering, metadata or CLI consumers. Roll back on any trap, source loss, stale result or material performance regression.
 
 ### P6 — Reuse unchanged regions after edits

@@ -29,6 +29,22 @@ pub struct MetaInfo {
 }
 
 impl MetaInfo {
+    pub fn with_empty_headings(&self) -> MetaInfo {
+        MetaInfo {
+            id: self.id.clone(),
+            title: self.title.clone(),
+            description: self.description.clone(),
+            category: self.category.clone(),
+            preview_img: self.preview_img.clone(),
+            file_tags: self.file_tags.clone(),
+            tags: self.tags.clone(),
+            images: self.images.clone(),
+            headings: self.headings.as_ref().map(|_| Vec::new()),
+            connected_notes: self.connected_notes.clone(),
+            extra: self.extra.clone(),
+        }
+    }
+
     pub fn is_empty(&self) -> bool {
         self.id.is_none()
             && self.title.is_none()

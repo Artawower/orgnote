@@ -165,26 +165,43 @@ const verifyNestingAcrossBlocks = () => {
 
 // The flat tree rebuilds into exactly the nested tree of parse().
 const SLOT_FIELDS = ["children", "title", "section"];
+const textColumn = (text, ends) => {
+	let start = 0;
+	return (index) => {
+		if (ends[index] < 0) return undefined;
+		const item = text.slice(start, ends[index]);
+		start = ends[index];
+		return item;
+	};
+};
+
+const rootMeta = (metaJson, headingsText, headingEnds) => {
+	if (metaJson === undefined) return {};
+	const meta = JSON.parse(metaJson);
+	const headingAt = textColumn(headingsText, headingEnds);
+	if (Array.isArray(meta.headings)) meta.headings = Array.from(headingEnds, (_, index) => JSON.parse(headingAt(index)));
+	return { meta };
+};
+
 const rebuildFlat = (flat) => {
 	const names = flat.typeNames;
 	const [types, starts, ends, parents, slots] = [flat.types, flat.starts, flat.ends, flat.parents, flat.slots];
-	const [valueText, valueEnds] = [flat.valueText, flat.valueEnds];
-	const extras = JSON.parse(flat.extras);
+	const valueAt = textColumn(flat.valueText, flat.valueEnds);
+	const extraAt = textColumn(flat.extrasText, flat.extrasEnds);
+	const meta = rootMeta(flat.metaJson, flat.headingsText, flat.headingEnds);
 	flat.free();
-	let valueStart = 0;
-	const valueAt = (index) => {
-		if (valueEnds[index] < 0) return {};
-		const value = valueText.slice(valueStart, valueEnds[index]);
-		valueStart = valueEnds[index];
-		return { value };
-	};
-	const nodes = Array.from(types, (type, index) => ({
-		type: names[type],
-		start: starts[index],
-		end: ends[index],
-		...valueAt(index),
-		...extras[index],
-	}));
+	const nodes = Array.from(types, (type, index) => {
+		const value = valueAt(index);
+		const extra = extraAt(index);
+		return {
+			type: names[type],
+			start: starts[index],
+			end: ends[index],
+			...(value === undefined ? {} : { value }),
+			...(extra === undefined ? {} : JSON.parse(extra)),
+		};
+	});
+	Object.assign(nodes[0], meta);
 	nodes.forEach((node, index) => {
 		if (parents[index] < 0) return;
 		const parent = nodes[parents[index]];
@@ -205,8 +222,37 @@ const verifyFlatTree = () => {
 	});
 };
 
+const verifyMetaReplacedDuringHeadingExport = () => {
+	const text = `* Parent\n${Array.from({ length: 5000 }, (_, i) => `** Child ${i}\nbody\n`).join("")}`;
+	const countFinishSteps = () => {
+		const counting = new parser.OrgParser(text);
+		while (!counting.advance());
+		let steps = 1;
+		while (!counting.finishStep()) steps += 1;
+		counting.free();
+		return steps;
+	};
+	const steps = countFinishSteps();
+	const interleaved = new parser.OrgParser(text);
+	while (!interleaved.advance());
+	for (let step = 1; step < steps - 1; step += 1) interleaved.finishStep();
+	const superficial = interleaved.with_superficial_info();
+	while (!interleaved.finishStep());
+	const rebuilt = rebuildFlat(interleaved.takeFlat());
+	interleaved.free();
+	assert.deepStrictEqual(rebuilt.meta.headings, superficial.headings);
+};
+
+const verifyCustomHeadingsKeyword = () => {
+	["#+HEADINGS: custom\n", "#+HEADINGS: custom\n* Fake\n"].forEach((text) => {
+		assert.deepStrictEqual(rebuildFlat(parser.parse_flat_with_meta(text)), parser.parse_with_meta(text));
+	});
+};
+
 verifyFullParse();
 verifyFlatTree();
+verifyMetaReplacedDuringHeadingExport();
+verifyCustomHeadingsKeyword();
 verifyNestedUnclosedBlocks();
 verifyDeepNesting();
 verifyNestingAcrossBlocks();

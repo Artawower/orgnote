@@ -31,19 +31,41 @@ pub struct Parser {
     rewound: bool,
     config: ParserConfig,
     next_pass: usize,
+    pass_started: bool,
+    next_link_scan: usize,
     body_job: Option<block_content::BodyJob>,
 }
 
-type FinalizationPass = fn(&mut Parser);
+type FinalizationPass = fn(&mut Parser) -> bool;
+
+const LINK_NODES_PER_STEP: usize = 16_384;
 
 const FINALIZATION_PASSES: [FinalizationPass; 7] = [
-    Parser::annotate_link_types,
-    |parser| crate::parser::property_keyword::collect_property_keywords(&mut parser.builder.arena),
-    |parser| finalize_positions(&mut parser.builder.arena),
-    |parser| crate::parser::inline_html::wrap_inline_html(&mut parser.builder.arena),
-    |parser| finalize_positions(&mut parser.builder.arena),
-    |parser| crate::parser::paragraph::wrap_paragraphs(&mut parser.builder.arena),
-    |parser| finalize_positions(&mut parser.builder.arena),
+    Parser::annotate_link_types_step,
+    |parser| {
+        crate::parser::property_keyword::collect_property_keywords(&mut parser.builder.arena);
+        true
+    },
+    |parser| {
+        finalize_positions(&mut parser.builder.arena);
+        true
+    },
+    |parser| {
+        crate::parser::inline_html::wrap_inline_html(&mut parser.builder.arena);
+        true
+    },
+    |parser| {
+        finalize_positions(&mut parser.builder.arena);
+        true
+    },
+    |parser| {
+        crate::parser::paragraph::wrap_paragraphs(&mut parser.builder.arena);
+        true
+    },
+    |parser| {
+        finalize_positions(&mut parser.builder.arena);
+        true
+    },
 ];
 
 impl Parser {
@@ -67,6 +89,8 @@ impl Parser {
             rewound: false,
             config,
             next_pass: 0,
+            pass_started: false,
+            next_link_scan: 0,
             body_job: None,
         }
     }
@@ -1861,8 +1885,12 @@ impl Parser {
         None
     }
 
-    fn annotate_link_types(&mut self) {
-        link::annotate_link_types(&mut self.builder.arena, &self.config);
+    fn annotate_link_types_step(&mut self) -> bool {
+        let from = self.next_link_scan;
+        let to = (from + LINK_NODES_PER_STEP).min(self.builder.arena.len());
+        link::annotate_link_types_in(&mut self.builder.arena, &self.config, from..to);
+        self.next_link_scan = to;
+        to == self.builder.arena.len()
     }
 
     /// Split a keyword line into two text children, as in TS: the key with
@@ -1926,13 +1954,15 @@ impl Parser {
     }
 
     pub fn finalization_started(&self) -> bool {
-        self.next_pass > 0
+        self.pass_started
     }
 
     pub fn finalize_step(&mut self) -> bool {
         if let Some(pass) = FINALIZATION_PASSES.get(self.next_pass) {
-            pass(self);
-            self.next_pass += 1;
+            self.pass_started = true;
+            if pass(self) {
+                self.next_pass += 1;
+            }
         }
         self.next_pass >= FINALIZATION_PASSES.len()
     }
