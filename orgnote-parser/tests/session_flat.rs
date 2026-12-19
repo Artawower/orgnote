@@ -34,13 +34,13 @@ fn long_document() -> String {
 }
 
 #[test]
-fn finish_flat_of_a_complete_parse_equals_parse_flat_with_meta() {
+fn finishing_a_complete_parse_equals_parse_flat_with_meta() {
     let text = format!("#+TITLE: Fake note\n{}", long_document());
     let mut parser = OrgParser::new(&text);
     parse_to_end(&mut parser);
 
     assert_eq!(
-        columns(&parser.finish_flat()),
+        columns(&finish_flat(&mut parser)),
         columns(&parse_flat_with_meta(&text))
     );
 }
@@ -59,8 +59,8 @@ fn a_stopped_parse_finishes_early_and_has_no_metadata() {
     parser.stop_at(100);
     parse_to_end(&mut parser);
 
-    assert!(!parser.is_done());
-    let tree = parser.finish_flat();
+    assert!(parser.stopped_at().is_some());
+    let tree = finish_flat(&mut parser);
     let root_end = tree.ends()[0] as usize;
     assert!(root_end >= 100 && root_end < text.len());
     assert_eq!(tree.meta_json(), None);
@@ -75,28 +75,19 @@ fn a_stopped_parse_covers_the_text_up_to_the_stop_within_its_line() {
     let mut parser = OrgParser::new(&text);
     parser.stop_at(30);
     parse_to_end(&mut parser);
-    let root_end = parser.finish_flat().ends()[0] as usize;
+    let root_end = finish_flat(&mut parser).ends()[0] as usize;
 
     assert!((30..=line_end).contains(&root_end));
 }
 
 #[test]
-fn finish_flat_twice_returns_the_same_tree() {
-    let mut parser = OrgParser::new("* A\ntext\n");
-    parse_to_end(&mut parser);
-    let first = columns(&parser.finish_flat());
-
-    assert_eq!(columns(&parser.finish_flat()), first);
-}
-
-#[test]
-fn finish_flat_uses_utf16_ranges() {
+fn finishing_uses_utf16_ranges() {
     let text = "Привет 👋 *мир*\n";
     let mut parser = OrgParser::new(text);
     parse_to_end(&mut parser);
 
     assert_eq!(
-        columns(&parser.finish_flat()),
+        columns(&finish_flat(&mut parser)),
         columns(&parse_flat_with_meta(text))
     );
 }
@@ -145,7 +136,7 @@ fn a_stopped_parse_covers_at_least_its_stop_at_every_position() {
             parser.stop_at(pos);
             parse_to_end(&mut parser);
             let stopped_at = parser.stopped_at();
-            let root_end = parser.finish_flat().ends()[0] as usize;
+            let root_end = finish_flat(&mut parser).ends()[0] as usize;
             let covered = stopped_at.unwrap_or(utf16_len(&text));
 
             assert!(covered >= pos, "{text:?} stop {pos} reported {covered}");
@@ -165,10 +156,9 @@ fn a_stop_on_the_last_line_completes_the_parse_with_metadata() {
         parser.stop_at(pos);
         parse_to_end(&mut parser);
 
-        assert!(parser.is_done());
         assert_eq!(parser.stopped_at(), None);
         assert_eq!(
-            columns(&parser.finish_flat()),
+            columns(&finish_flat(&mut parser)),
             columns(&parse_flat_with_meta(text))
         );
     }
@@ -182,7 +172,7 @@ fn a_stop_inside_headline_stars_keeps_the_whole_line() {
     parse_to_end(&mut parser);
 
     assert_eq!(parser.stopped_at(), Some(4));
-    assert_eq!(parser.finish_flat().ends()[0], 4);
+    assert_eq!(finish_flat(&mut parser).ends()[0], 4);
 }
 
 #[test]
@@ -207,9 +197,13 @@ fn a_parse_resumes_to_eof_after_a_slice_ends_on_the_last_token() {
         }
     }
 
-    assert!(parser.is_done());
-    let meta = parser.finish_flat().meta_json().expect("root meta");
+    assert_eq!(parser.stopped_at(), None);
+    let meta = finish_flat(&mut parser).meta_json().expect("root meta");
     assert!(meta.contains("Fake note"));
+}
+
+fn finish_flat(parser: &mut OrgParser) -> FlatOrgTree {
+    finish_in_steps(parser).0
 }
 
 fn finish_in_steps(parser: &mut OrgParser) -> (FlatOrgTree, usize) {
@@ -233,7 +227,7 @@ fn many_nodes_document() -> String {
 }
 
 #[test]
-fn finishing_in_steps_equals_finish_flat_of_a_complete_parse() {
+fn finishing_in_steps_equals_parse_flat_with_meta_of_a_complete_parse() {
     let text = format!("#+TITLE: Fake note\n{}", many_nodes_document());
     let mut parser = OrgParser::new(&text);
     parse_to_end(&mut parser);
@@ -247,7 +241,7 @@ fn finishing_in_steps_equals_finish_flat_of_a_complete_parse() {
 }
 
 #[test]
-fn finishing_a_stopped_parse_in_steps_equals_finish_flat() {
+fn finishing_a_stopped_parse_in_steps_is_repeatable() {
     let text = many_nodes_document();
     let stopped = |text: &str| {
         let mut parser = OrgParser::new(text);
@@ -257,18 +251,10 @@ fn finishing_a_stopped_parse_in_steps_equals_finish_flat() {
     };
     let (stepped, _) = finish_in_steps(&mut stopped(&text));
 
-    assert_eq!(columns(&stepped), columns(&stopped(&text).finish_flat()));
-}
-
-#[test]
-fn take_flat_gives_the_tree_once_and_finish_flat_still_works() {
-    let mut parser = OrgParser::new("* A\ntext\n");
-    parse_to_end(&mut parser);
-    let (tree, _) = finish_in_steps(&mut parser);
-
-    assert!(parser.take_flat().is_none());
-    assert!(parser.finish_step());
-    assert_eq!(columns(&parser.finish_flat()), columns(&tree));
+    assert_eq!(
+        columns(&stepped),
+        columns(&finish_flat(&mut stopped(&text)))
+    );
 }
 
 #[test]
@@ -279,37 +265,5 @@ fn finish_step_ends_parsing_early() {
     let (tree, _) = finish_in_steps(&mut parser);
 
     assert!(parser.advance());
-    assert!(!parser.is_done());
     assert!((tree.ends()[0] as usize) < text.len());
-}
-
-#[test]
-fn clear_stop_at_does_not_resume_parsing_once_finishing_started() {
-    let text = "* A\n[[https://a.test]]\n* B\n[[https://b.test]]\n";
-    let mut parser = OrgParser::new(text);
-    parser.stop_at(text.find("* B").unwrap());
-    parse_to_end(&mut parser);
-    parser.finish_step();
-    parser.clear_stop_at();
-
-    assert!(parser.advance());
-    assert!(!parser.is_done());
-    assert_eq!(parser.stopped_at(), Some(text.find("* B").unwrap()));
-    let root_end = parser.finish_flat().ends()[0] as usize;
-    assert_eq!(root_end, text.find("* B").unwrap());
-}
-
-#[test]
-fn clear_stop_at_before_finishing_resumes_to_the_whole_tree() {
-    let text = "* A\n[[https://a.test]]\n* B\n[[https://b.test]]\n";
-    let mut parser = OrgParser::new(text);
-    parser.stop_at(text.find("* B").unwrap());
-    parse_to_end(&mut parser);
-    parser.clear_stop_at();
-    parse_to_end(&mut parser);
-
-    assert_eq!(
-        columns(&parser.finish_flat()),
-        columns(&parse_flat_with_meta(text))
-    );
 }

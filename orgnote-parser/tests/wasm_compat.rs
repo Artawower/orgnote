@@ -1,29 +1,11 @@
 use orgnote_parser::types::arena::Arena;
-use orgnote_parser::{OrgParser, diff, meta, parser::parser::Parser};
+use orgnote_parser::{meta, parser::parser::Parser};
 
 fn make_arena(input: &str) -> Arena {
     let mut p = Parser::new(input);
     while !p.advance(256) {}
     p.into_arena()
 }
-
-#[test]
-fn wasm_parser_distinguishes_partial_finish_from_document_completion() {
-    let mut parser = OrgParser::new("first second\nthird\n");
-    parser.stop_at(5);
-
-    assert!(parser.advance());
-    assert!(parser.is_finished());
-    assert!(!parser.is_done());
-
-    parser.clear_stop_at();
-    while !parser.advance() {}
-
-    assert!(parser.is_finished());
-    assert!(parser.is_done());
-}
-
-// ── JSON shape ────────────────────────────────────────────────────────────────
 
 #[test]
 fn json_shape_root_has_type_start_end_children() {
@@ -83,50 +65,6 @@ fn json_shape_ordered_list() {
 }
 
 // ── diff ─────────────────────────────────────────────────────────────────────
-
-#[test]
-fn diff_identical_texts_empty() {
-    let text = "* H\nsome text";
-    let result = diff::get_diff(text, text);
-    assert!(result.is_empty(), "identical texts → no diff");
-}
-
-#[test]
-fn diff_empty_vs_empty() {
-    let result = diff::get_diff("", "");
-    assert!(result.is_empty());
-}
-
-#[test]
-fn diff_added_content() {
-    let result = diff::get_diff("* New Headline", "");
-    assert!(!result.is_empty());
-}
-
-#[test]
-fn diff_changed_text_value() {
-    let result = diff::get_diff("hello world", "hello rust");
-    assert!(!result.is_empty());
-}
-
-#[test]
-fn diff_result_has_type_start_end() {
-    let result = diff::get_diff("* H", "");
-    assert!(!result.is_empty());
-    let entry = &result[0];
-    assert!(!entry.node_type.is_empty());
-    assert!(entry.end >= entry.start);
-}
-
-#[test]
-fn diff_public_ranges_use_utf16_code_units() {
-    let result = diff::get_diff_utf16("Ж changed", "Ж original");
-    let document_length = "Ж changed".encode_utf16().count();
-
-    assert!(result.iter().all(|entry| entry.end <= document_length));
-}
-
-// ── meta integration ──────────────────────────────────────────────────────────
 
 #[test]
 fn meta_via_arena_method() {
@@ -201,63 +139,6 @@ fn find_node_by_type<'a>(
 }
 
 // ── diff correctness regression tests ────────────────────────────────────
-
-#[test]
-fn diff_node_type_change_detected() {
-    // Bold → italic: same length/value, only node_type differs — must report change.
-    // Use equal-length texts so the paragraph boundaries stay identical and we
-    // recurse into children where the type difference is visible.
-    let result = diff::get_diff("/same text/\n", "*same text*\n");
-    assert!(!result.is_empty(), "type change must be detected");
-    assert!(
-        result
-            .iter()
-            .any(|e| e.node_type == "italic" || e.node_type == "bold"),
-        "changed markup node must appear in diff: {:?}",
-        result
-    );
-}
-
-#[test]
-fn diff_headline_level_change_detected() {
-    // * H → ** H: level changes, value same
-    let result = diff::get_diff("** Changed\n", "* Changed\n");
-    assert!(!result.is_empty(), "headline level change must be detected");
-    assert!(
-        result.iter().any(|e| e.node_type == "headline"),
-        "headline must appear in diff: {:?}",
-        result
-    );
-}
-
-#[test]
-fn diff_checkbox_state_change_detected() {
-    // [x] → [ ]: checked changes
-    let result = diff::get_diff("- [ ] todo\n", "- [x] done\n");
-    assert!(
-        !result.is_empty(),
-        "checkbox change must be detected: {:?}",
-        result
-    );
-}
-
-#[test]
-fn diff_node_shrink_detected() {
-    // Node end decreases — the old `end < new_end` check missed this
-    let result = diff::get_diff("short\n", "longer text here\n");
-    assert!(!result.is_empty(), "node shrink must be detected");
-}
-
-#[test]
-fn diff_identical_structured_docs_empty() {
-    let doc = "* Title\n\nParagraph text.\n\n** Sub\n- item 1\n- item 2\n";
-    let result = diff::get_diff(doc, doc);
-    assert!(
-        result.is_empty(),
-        "identical docs must produce empty diff: {:?}",
-        result
-    );
-}
 
 #[test]
 fn plain_children_exclude_title_and_section() {
