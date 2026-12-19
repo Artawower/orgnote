@@ -1,8 +1,24 @@
 {
   "name": "orgnote-parser",
   "version": "0.2.0",
-  "private": true,
   "description": "Org mode parser compiled to WebAssembly",
+  "keywords": [
+    "org-mode",
+    "orgmode",
+    "parser",
+    "wasm",
+    "webassembly",
+    "orgnote"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Artawower/orgnote.git",
+    "directory": "orgnote-parser"
+  },
+  "homepage": "https://github.com/Artawower/orgnote/tree/master/orgnote-parser",
+  "bugs": {
+    "url": "https://github.com/Artawower/orgnote/issues"
+  },
   "type": "module",
   "main": "./dist/orgnote_parser.js",
   "types": "./dist/orgnote_parser.d.ts",
@@ -13,7 +29,9 @@
     },
     "./orgnote_parser_bg.wasm": "./dist/orgnote_parser_bg.wasm"
   },
-  "files": ["dist"],
+  "files": [
+    "dist"
+  ],
   "scripts": {
     "build": "./scripts/build-wasm.sh web --release --out-dir dist --no-pack"
   },
