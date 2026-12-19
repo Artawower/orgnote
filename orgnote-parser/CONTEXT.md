@@ -8,7 +8,7 @@
 
 **OrgNode** — single AST node. Has `NodeType`, byte range (`start`/`end`), optional `value`, optional `children: Vec<NodeId>`, optional `parent: NodeId`, optional `title: NodeId`, optional `section: NodeId`.
 
-**OrgParser** — the main WASM-exposed struct. Wraps `Arena` + `ParseContext` + `AstBuilder` + tokenizer. Implements incremental parse protocol.
+**OrgParser** — the main WASM-exposed struct. Wraps `Arena` + `ParseContext` + `AstBuilder` + tokenizer. Parses cooperatively: `advance()` does a bounded amount of work per call. It is not incremental across edits: each edit parses the whole document again (reuse is tracked in OrgNote `docs/plan/rust-parser-incremental-edits.md`).
 
 **ParseContext** — mutable parse state (nested lists, inside-headline flag, bracket stack, last section, block begin markers). Port of JS `AstContext`.
 
@@ -18,7 +18,13 @@
 
 **stop_at** — position, in UTF-16 code units like every public range, where the parser should stop (set by CodeMirror for viewport optimization). It is rounded on to the end of its line, so a stopped tree covers whole lines and at least the requested position; the earliest stop wins. A stop on the last line is dropped and the parse completes, so end-of-file handling and metadata still run. `stopped_at` reports the effective stop.
 
-**finish_step** — one bounded step of finishing a session's tree once parsing stops: a finalization pass, metadata (complete parses only), or part of the flat export. `takeFlat` hands over the flat tree after the last step; `finishFlat` runs whatever steps are left at once.
+**finish_step** — one bounded step of finishing a session's tree once parsing stops: part of a finalization pass (link annotation runs in index chunks), part of the metadata walk (complete parses only), part of the flat export, or a chunk of headings serialized into the metadata export. `takeFlat` hands over the flat tree after the last step; `finishFlat` runs whatever steps are left at once.
+
+**Body job** — the parse of a closed quote, verse or custom block's body. It runs inside later `advance()` calls within the same token budget: the nested parse first, then a graft into the arena that copies at most the budget in nodes per call.
+
+**Flat tree** — the tree handed to JS as per-node columns in document order: type, range, parent and slot arrays; `valueText`/`valueEnds` and `extrasText`/`extrasEnds` as concatenated text with UTF-16 end offsets (`-1` for none); root metadata as `metaJson` with an empty `headings` list, filled from `headingsText`/`headingEnds`, one JSON object per heading. Each getter copies its whole column out of WASM at once (`OrgTreeBuilder` reads them all in its constructor); only node construction and the per-node and per-heading JSON decoding are then done in chunks, so no single large `JSON.parse` runs.
+
+**Trap recovery** — the WASM build adds wasm-bindgen's reset function (`scripts/build-wasm.sh`). After a `WebAssembly.RuntimeError`, the `orgnote-api` facade replaces the instance; sessions from the old instance restart on the new one and never free into it.
 
 **Paragraph** — NEW node type. Wraps consecutive non-structural content (Text, markup, links) within a Section or Root. Ends at blank line (`\n\n`) or structural element (Headline, List, SrcBlock, Table).
 
