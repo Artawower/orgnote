@@ -93,7 +93,7 @@ import AgendaQuickAddContainer from './containers/AgendaQuickAddContainer.vue';
 import { changeTaskTitle } from './mutations/task-title';
 import { changeTaskPriority } from './mutations/task-priority';
 import { changeTaskTags } from './mutations/task-tags';
-import { changeTaskScheduled } from './mutations/task-scheduled';
+import { changeTaskScheduled, isSameSchedule } from './mutations/task-scheduled';
 import { changeTaskBody } from './mutations/task-body';
 import type { AgendaScheduleDraft, AgendaTaskDraft } from './types';
 import type { AgendaDateFilter } from './models/agenda-task-query';
@@ -222,7 +222,7 @@ const editTaskSave = async (
     mutations.push((c) => changeTaskTitle(c, task.start!, cleanTitle));
   if (priority !== task.priority)
     mutations.push((c) => changeTaskPriority(c, task.start!, priority));
-  if (JSON.stringify(draft.scheduled) !== JSON.stringify(task.scheduled))
+  if (!isSameSchedule(draft.scheduled, task.scheduled))
     mutations.push((c) => changeTaskScheduled(c, task.start!, draft.scheduled));
   if (draft.body.trim()) mutations.push((c) => changeTaskBody(c, task.start!, draft.body));
 

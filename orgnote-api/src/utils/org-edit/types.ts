@@ -8,6 +8,7 @@ export interface OrgPlanningDate {
   readonly active: boolean;
   readonly repeater?: OrgRepeater;
   readonly warning?: OrgWarning;
+  readonly to?: string;
 }
 
 export interface OrgPlanningSetOptions {
@@ -15,6 +16,8 @@ export interface OrgPlanningSetOptions {
   withTime?: boolean;
   repeater?: OrgRepeater | null;
   warning?: OrgWarning | null;
+  to?: Date | null;
+  toWithTime?: boolean;
 }
 
 export interface OrgPlanningSlot {

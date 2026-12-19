@@ -91,6 +91,7 @@ import DatePickerSheet from 'src/components/DatePickerSheet.vue';
 import { openOrgPriorityCompletion } from 'src/utils/org-priority-completion';
 import { openOrgTagCompletion } from 'src/utils/org-tag-completion';
 import { formatOrgDateLabel } from 'src/utils/format-org-date';
+import { withPickedDay } from 'src/utils/schedule-draft';
 import { useMiniEditorStore, consumeIosCarrier } from './mini-editor-store';
 import type { MiniEditorSession } from './types';
 
@@ -116,7 +117,7 @@ onMounted(() => {
 const scheduledDate = computed({
   get: () => store.scheduled?.date,
   set: (date: string | undefined) => {
-    store.scheduled = date ? { ...store.scheduled, date } : undefined;
+    store.scheduled = date ? withPickedDay(store.scheduled, date) : undefined;
     if (!date) store.isHabit = false;
   },
 });

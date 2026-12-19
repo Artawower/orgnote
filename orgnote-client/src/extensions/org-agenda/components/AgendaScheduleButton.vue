@@ -62,6 +62,7 @@ import AppFlex from 'src/components/AppFlex.vue';
 import AppIcon from 'src/components/AppIcon.vue';
 import AppCheckbox from 'src/components/AppCheckbox.vue';
 import AppSegmentedControl from 'src/components/AppSegmentedControl.vue';
+import { withPickedDay } from 'src/utils/schedule-draft';
 import type { SegmentOption } from 'src/components/app-segmented-control.types';
 import { extensionI18nKeys as i18nKeys } from 'src/constants/extension-i18n-keys';
 import AgendaRepeatPicker from './AgendaRepeatPicker.vue';
@@ -115,7 +116,7 @@ const setDate = (date: string | undefined): void => {
     isHabit.value = false;
     return;
   }
-  model.value = { ...model.value, date };
+  model.value = withPickedDay(model.value, date);
 };
 
 const emitClosed = (): void => {

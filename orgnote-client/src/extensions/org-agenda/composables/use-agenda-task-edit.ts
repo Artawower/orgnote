@@ -3,7 +3,7 @@ import { applyAgendaFileMutation } from '../services/apply-agenda-file-mutation'
 import { changeTaskTitle } from '../mutations/task-title';
 import { changeTaskPriority } from '../mutations/task-priority';
 import { changeTaskTags } from '../mutations/task-tags';
-import { changeTaskScheduled } from '../mutations/task-scheduled';
+import { changeTaskScheduled, isSameSchedule } from '../mutations/task-scheduled';
 import { changeTaskBody } from '../mutations/task-body';
 import type { AgendaTaskView } from './use-agenda-tasks';
 import type { AgendaTaskDraft } from '../types';
@@ -33,7 +33,7 @@ export const useAgendaTaskEdit = () => {
     const draftTags = draft.tags ?? [];
     if (JSON.stringify(draftTags) !== JSON.stringify(task.tags ?? []))
       mutations.push((c) => changeTaskTags(c, task.start!, draftTags));
-    if (JSON.stringify(draft.scheduled) !== JSON.stringify(task.scheduled))
+    if (!isSameSchedule(draft.scheduled, task.scheduled))
       mutations.push((c) => changeTaskScheduled(c, task.start!, draft.scheduled));
     mutations.push((c) => changeTaskBody(c, task.start!, draft.body));
 
