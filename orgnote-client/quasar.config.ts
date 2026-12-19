@@ -10,7 +10,8 @@ const DEFAULT_UPDATE_CHANNEL = 'latest';
 const UPDATE_CHANNEL_ENV_NAME = 'ORGNOTE_UPDATE_CHANNEL';
 const ENABLE_DEVTOOLS_ENV_NAME = 'ORGNOTE_ENABLE_DEVTOOLS';
 const MACOS_SIGNING_IDENTITY_ENV_NAME = 'ORGNOTE_MACOS_SIGNING_IDENTITY';
-const BUNDLED_WORKSPACE_PACKAGES = ['orgnote-api'];
+const BUNDLED_WORKSPACE_PACKAGES = ['orgnote-api', 'orgnote-parser'];
+const PACKAGES_WITH_INLINED_DEPENDENCIES = ['orgnote-api'];
 
 type PackageDependencies = Record<string, string>;
 
@@ -33,7 +34,7 @@ const inlineBundledWorkspacePackages = (
   dependencies: PackageDependencies = {},
 ): PackageDependencies =>
   omitBundledWorkspacePackages({
-    ...Object.assign({}, ...BUNDLED_WORKSPACE_PACKAGES.map(readWorkspacePackageDependencies)),
+    ...Object.assign({}, ...PACKAGES_WITH_INLINED_DEPENDENCIES.map(readWorkspacePackageDependencies)),
     ...dependencies,
   });
 
