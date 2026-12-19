@@ -8,7 +8,7 @@
 
 **OrgNode** — single AST node. Has `NodeType`, byte range (`start`/`end`), optional `value`, optional `children: Vec<NodeId>`, optional `parent: NodeId`, optional `title: NodeId`, optional `section: NodeId`.
 
-**OrgParser** — the main WASM-exposed struct. Wraps `Arena` + `ParseContext` + `AstBuilder` + tokenizer. Parses cooperatively: `advance()` does a bounded amount of work per call. It is not incremental across edits: each edit parses the whole document again (reuse is tracked in OrgNote `docs/plan/rust-parser-incremental-edits.md`).
+**OrgParser** — the main WASM-exposed struct. Wraps `Arena` + `ParseContext` + `AstBuilder` + tokenizer. Parses cooperatively: `advance()` does a bounded amount of work per call. It is not incremental across edits: each edit parses the whole document again.
 
 **ParseContext** — mutable parse state (nested lists, inside-headline flag, bracket stack, last section, block begin markers). Port of JS `AstContext`.
 
