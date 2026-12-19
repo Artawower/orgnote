@@ -25,3 +25,7 @@ insta = "1.46.3"
 [[bench]]
 name = "parse_bench"
 harness = false
+
+[profile.release]
+lto = true
+codegen-units = 1
