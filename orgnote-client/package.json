@@ -98,7 +98,7 @@
     "neverthrow": "8.2.0",
     "notiwind": "2.1.0",
     "orgnote-api": "workspace:*",
-    "orgnote-parser": "workspace:*",
+    "orgnote-parser": "^0.2.0",
     "partysocket": "1.1.6",
     "pinia": "3.0.2",
     "pinia-plugin-persistedstate": "4.2.0",
