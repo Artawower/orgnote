@@ -1,5 +1,5 @@
 <template>
-  <span class="org-text">{{ node.value }}</span>
+  <span class="org-text">{{ node.value ?? node.rawValue }}</span>
 </template>
 
 <script setup lang="ts">

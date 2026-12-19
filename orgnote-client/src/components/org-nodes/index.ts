@@ -6,6 +6,7 @@ export { default as OrgHorizontalRule } from './OrgHorizontalRule.vue';
 export { default as OrgInlineCode } from './OrgInlineCode.vue';
 export { default as OrgInvisible } from './OrgInvisible.vue';
 export { default as OrgItalic } from './OrgItalic.vue';
+export { default as OrgLineBreak } from './OrgLineBreak.vue';
 export { default as OrgLink } from './OrgLink.vue';
 export { default as OrgListTag } from './OrgListTag.vue';
 export { default as OrgNewLine } from './OrgNewLine.vue';

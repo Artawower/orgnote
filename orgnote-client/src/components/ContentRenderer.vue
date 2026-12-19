@@ -23,6 +23,7 @@ import {
   OrgInlineCode,
   OrgLink,
   OrgRawLink,
+  OrgLineBreak,
 } from './org-nodes';
 
 const typedComponents: Partial<Record<NodeType, Component>> = {
@@ -36,6 +37,8 @@ const typedComponents: Partial<Record<NodeType, Component>> = {
   [NodeType.InlineCode]: OrgInlineCode,
   [NodeType.Link]: OrgLink,
   [NodeType.RawLink]: OrgRawLink,
+  [NodeType.LineBreak]: OrgLineBreak,
+  [NodeType.LatexFragment]: OrgText,
 };
 
 const getComponent = (type: NodeType): Component | undefined => typedComponents[type];
