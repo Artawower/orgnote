@@ -2,6 +2,12 @@ import { expect, test } from 'vitest';
 import type { Tree } from '@lezer/common';
 import { NodeType, parseOrgWithMeta, walkTree, type OrgNode } from 'orgnote-api/parser';
 import { buildSyntaxTree, SyntaxTreeBuilder } from './syntax-tree';
+import {
+  EditorNodeName,
+  MAX_HEADLINE_NAME_LEVEL,
+  headlineNodeName,
+  isHeadlineNodeName,
+} from './node-ids';
 import { FakeCodeParser, SteppedFakeParser } from '../../../../test/fake-code-parsers';
 
 interface Span {
@@ -47,16 +53,16 @@ const editorName = (span: Span, root: OrgNode): string => {
       level = node.parent.level;
     }
   });
-  return level ? `Headline-${level}` : span.name;
+  return level ? headlineNodeName(level) : span.name;
 };
 
 test('buildSyntaxTree has a node for every Org node, in order and at its range', () => {
   const root = parseOrgWithMeta(SAMPLE);
   const expected = orgSpans(root).map((span) => ({ ...span, name: editorName(span, root) }));
   const orgNames: Record<string, NodeType> = {
-    ListBullet: NodeType.Operator,
-    FileTag: NodeType.Text,
-    ProgressMark: NodeType.Operator,
+    [EditorNodeName.ListBullet]: NodeType.Operator,
+    [EditorNodeName.FileTag]: NodeType.Text,
+    [EditorNodeName.ProgressMark]: NodeType.Operator,
   };
   const actual = treeSpans(buildSyntaxTree(root, SAMPLE)).map((span) => ({
     ...span,
@@ -70,22 +76,24 @@ test('buildSyntaxTree names headline titles, bullets and file tags for highlight
   const text = '#+FILETAGS: :fake:\n* One\n** Two\n- item\n';
   const names = treeSpans(buildSyntaxTree(parseOrgWithMeta(text), text)).map((span) => span.name);
 
-  expect(names).toEqual(expect.arrayContaining(['Headline-1', 'Headline-2', 'ListBullet']));
+  expect(names).toEqual(
+    expect.arrayContaining([headlineNodeName(1), headlineNodeName(2), EditorNodeName.ListBullet]),
+  );
 });
 
 test('buildSyntaxTree keeps the level of deep headlines', () => {
   const text = `${'*'.repeat(20)} Deep\n`;
   const names = treeSpans(buildSyntaxTree(parseOrgWithMeta(text), text)).map((span) => span.name);
 
-  expect(names).toContain('Headline-20');
+  expect(names).toContain(headlineNodeName(20));
 });
 
 test('buildSyntaxTree names headlines deeper than 127 levels Headline-127', () => {
   const text = `${'*'.repeat(130)} Very deep\n`;
   const names = treeSpans(buildSyntaxTree(parseOrgWithMeta(text), text)).map((span) => span.name);
 
-  expect(names).toContain('Headline-127');
-  expect(names.filter((name) => name.startsWith('Headline-'))).toEqual(['Headline-127']);
+  expect(names).toContain(headlineNodeName(127));
+  expect(names.filter(isHeadlineNodeName)).toEqual([headlineNodeName(MAX_HEADLINE_NAME_LEVEL)]);
 });
 
 test('buildSyntaxTree mounts the tree of a source block language at its body', () => {
@@ -165,7 +173,9 @@ test('SyntaxTreeBuilder advances a nested language parse across steps', () => {
 test('buildSyntaxTree names progress cookie marks apart from hidden headline operators', () => {
   const text = '* Fake [1/3] and [33%]\n';
   const spans = treeSpans(buildSyntaxTree(parseOrgWithMeta(text), text));
-  const marks = spans.filter((span) => span.name === 'ProgressMark').map((span) => text.slice(span.from, span.to));
+  const marks = spans
+    .filter((span) => span.name === EditorNodeName.ProgressMark)
+    .map((span) => text.slice(span.from, span.to));
 
   expect(marks).toEqual(['[', '/', ']', '[', '%', ']']);
   expect(spans.filter((span) => span.name === NodeType.Operator).map((span) => text.slice(span.from, span.to))).toEqual(['* ']);

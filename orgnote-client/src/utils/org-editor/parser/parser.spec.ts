@@ -5,6 +5,7 @@ import { ensureSyntaxTree } from '@codemirror/language';
 import type { OrgNode } from 'orgnote-api/parser';
 import { orgMode } from './parser';
 import { getLastParsedOrgNode, orgTreeOf } from './index';
+import { headlineNodeName } from './node-ids';
 import type { ParseTimings } from './index';
 
 const parseDocument = (doc: string): Tree => orgMode().language.parser.parse(doc);
@@ -18,7 +19,7 @@ const nodeNames = (tree: Tree): string[] => {
 test('orgMode parser keeps headline titles and sections in the syntax tree', () => {
   const names = nodeNames(parseDocument('* Head\nBody text\n'));
 
-  expect(names).toContain('Headline-1');
+  expect(names).toContain(headlineNodeName(1));
   expect(names).toContain('section');
 });
 
@@ -28,7 +29,7 @@ test('orgMode parser places headline children at their source offsets', () => {
   let found: { from: number; to: number } | undefined;
   tree.iterate({
     enter: (node) => {
-      if (node.name === 'Headline-2') found = { from: node.from, to: node.to };
+      if (node.name === headlineNodeName(2)) found = { from: node.from, to: node.to };
     },
   });
 
@@ -141,7 +142,7 @@ test('orgMode parser covers the whole document in an editor state, also after an
   tree?.iterate({ enter: (node) => void names.push(node.name), to: 10 });
 
   expect(tree?.length).toBe(edited.doc.length);
-  expect(names).toContain('Headline-1');
+  expect(names).toContain(headlineNodeName(1));
 });
 
 const MANY_NODES = Array.from(
