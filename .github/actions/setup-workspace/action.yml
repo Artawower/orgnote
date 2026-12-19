@@ -35,7 +35,7 @@ runs:
         path: |
           ~/.cargo/registry
           ~/.cargo/git
-          ~/.cargo/bin/wasm-pack
+          ~/.cargo/bin/wasm-bindgen
           orgnote-parser/target
         key: ${{ runner.os }}-cargo-wasm-web-${{ hashFiles('orgnote-parser/Cargo.lock') }}
         restore-keys: ${{ runner.os }}-cargo-wasm-web-
@@ -43,9 +43,7 @@ runs:
       if: inputs.build-parser == 'true'
       shell: bash
       working-directory: orgnote-parser
-      run: |
-        command -v wasm-pack || cargo install wasm-pack --locked --version 0.14.0
-        bun run build
+      run: bun run build
     - name: Build orgnote-api
       if: inputs.build-api == 'true'
       shell: bash

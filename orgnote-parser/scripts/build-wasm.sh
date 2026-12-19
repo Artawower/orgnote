@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+BINARYEN_VERSION="132.0.0"
+
 target="${1:?WASM target is required}"
 shift
 
@@ -27,69 +29,56 @@ if [[ "$(uname -s)" == "Darwin" ]]; then
 	fi
 fi
 
-wasm-pack build --target "$target" "$@"
-
-profile_dir="release"
+profile="release"
 out_dir="pkg"
 optimize="true"
+cargo_args=()
 while (($# > 0)); do
 	case "$1" in
-	--) break ;;
-	--dev) profile_dir="debug" ;;
-	--release | --profiling) profile_dir="release" ;;
+	--)
+		shift
+		cargo_args=("$@")
+		break
+		;;
+	--dev) profile="dev" ;;
+	--release | --profiling) profile="release" ;;
 	--no-opt) optimize="false" ;;
+	--no-pack) ;;
 	--out-dir | -d)
 		out_dir="$2"
 		shift
 		;;
 	--out-dir=*) out_dir="${1#--out-dir=}" ;;
+	*)
+		echo "build-wasm.sh: unknown option '$1'" >&2
+		exit 2
+		;;
 	esac
 	shift
 done
 
-wasm_pack_cache="${WASM_PACK_CACHE:-}"
-if [[ -z "$wasm_pack_cache" ]]; then
-	case "$(uname -s)" in
-	Darwin) wasm_pack_cache="$HOME/Library/Caches/.wasm-pack" ;;
-	*) wasm_pack_cache="${XDG_CACHE_HOME:-$HOME/.cache}/.wasm-pack" ;;
-	esac
-fi
-
-tool_candidates() {
-	command -v "$1" || true
-	if [[ -d "$wasm_pack_cache" ]]; then
-		find "$wasm_pack_cache" -type f -name "$1"
-	fi
-}
-
 bindgen_version="$(awk '/^name = "wasm-bindgen"$/ { getline; gsub(/[^0-9.]/, ""); print; exit }' Cargo.lock)"
-wasm_bindgen=""
-while IFS= read -r candidate; do
-	if [[ -n "$candidate" && "$("$candidate" --version 2>/dev/null)" == "wasm-bindgen $bindgen_version" ]]; then
-		wasm_bindgen="$candidate"
-		break
-	fi
-done < <(tool_candidates wasm-bindgen)
-if [[ -z "$wasm_bindgen" ]]; then
-	echo "build-wasm.sh: wasm-bindgen $bindgen_version not found on PATH or in $wasm_pack_cache" >&2
-	exit 1
+if [[ "$(wasm-bindgen --version 2>/dev/null)" != "wasm-bindgen $bindgen_version" ]]; then
+	cargo install wasm-bindgen-cli --version "$bindgen_version" --locked
 fi
 
-"$wasm_bindgen" "target/wasm32-unknown-unknown/$profile_dir/orgnote_parser.wasm" \
-	--target "$target" --out-dir "$out_dir" --experimental-reset-state-function
-rm -f "$out_dir/.gitignore"
+profile_dir="release"
+cargo_profile=(--release)
+if [[ "$profile" == "dev" ]]; then
+	profile_dir="debug"
+	cargo_profile=()
+fi
 
-if [[ "$profile_dir" == "release" && "$optimize" == "true" ]]; then
-	wasm_opt=""
-	while IFS= read -r candidate; do
-		if [[ -n "$candidate" && -z "$wasm_opt" ]]; then
-			wasm_opt="$candidate"
-		fi
-	done < <(tool_candidates wasm-opt)
-	if [[ -z "$wasm_opt" ]]; then
-		echo "build-wasm.sh: wasm-opt not found on PATH or in $wasm_pack_cache" >&2
-		exit 1
-	fi
+cargo build --lib --target wasm32-unknown-unknown ${cargo_profile[@]+"${cargo_profile[@]}"} ${cargo_args[@]+"${cargo_args[@]}"}
+
+wasm-bindgen "target/wasm32-unknown-unknown/$profile_dir/orgnote_parser.wasm" \
+	--target "$target" --out-dir "$out_dir" --experimental-reset-state-function
+
+if [[ "$target" == "nodejs" ]]; then
+	printf '{ "type": "commonjs" }\n' >"$out_dir/package.json"
+fi
+
+if [[ "$profile" == "release" && "$optimize" == "true" ]]; then
 	module="$out_dir/orgnote_parser_bg.wasm"
-	"$wasm_opt" "$module" -o "$module" -O
+	npx --yes --package "binaryen@$BINARYEN_VERSION" wasm-opt "$module" -o "$module" -O
 fi

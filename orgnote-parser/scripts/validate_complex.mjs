@@ -7,7 +7,7 @@
  *   npm ci --prefix scripts/compat
  *   node scripts/validate_complex.mjs [--verbose] [--update]
  *
- * ORGNOTE_PARSER_PKG selects the wasm-pack `nodejs` output (default: pkg).
+ * ORGNOTE_PARSER_PKG selects the `nodejs` build output (default: pkg).
  */
 import { readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";

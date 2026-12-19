@@ -10,6 +10,11 @@ const TS_PACKAGE_JSON = join(
 	"node_modules/org-mode-ast/package.json",
 );
 
+const CRATE_PACKAGE_JSON = join(
+	dirname(fileURLToPath(import.meta.url)),
+	"../../package.json",
+);
+
 const readVersion = (packageJsonPath) =>
 	JSON.parse(readFileSync(packageJsonPath, "utf8")).version;
 
@@ -22,7 +27,7 @@ const createTsEngine = () => ({
 const createRustEngine = (packageDir) => {
 	const wasm = require(join(packageDir, "orgnote_parser.js"));
 	return {
-		name: `orgnote-parser@${readVersion(join(packageDir, "package.json"))}`,
+		name: `orgnote-parser@${readVersion(CRATE_PACKAGE_JSON)}`,
 		parseTree: (text) => wasm.parse_with_meta(text),
 		parseTimestamp: (raw) => wasm.parse_org_timestamp(raw),
 		wasm,
