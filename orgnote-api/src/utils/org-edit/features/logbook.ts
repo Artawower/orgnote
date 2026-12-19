@@ -1,9 +1,8 @@
 import type { OrgNode } from '../../../parser';
-import { NodeType, parseOrg } from '../../../parser';
+import { NodeType, parseOrg, parseOrgTimestamp } from '../../../parser';
 import type { OrgLogbook, OrgLogbookEntry } from '../types';
 import { formatInactiveTimestamp } from '../shared/format-org-timestamp';
 import { detachNode } from '../shared/detach-node';
-import { parseOrgPlanningDate } from '../shared/parse-org-stamp';
 import { buildLocalDate } from '../shared/build-local-date';
 
 const LOGBOOK_HEAD = ':LOGBOOK:';
@@ -161,7 +160,7 @@ const findChildOfType = (
 const readListItemDate = (listItem: OrgNode): Date | undefined => {
   const dateNode = findChildOfType(listItem.title, NodeType.Date);
   if (!dateNode) return undefined;
-  const parsed = parseOrgPlanningDate(dateNode.rawValue);
+  const parsed = parseOrgTimestamp(dateNode.rawValue);
   return parsed ? buildLocalDate(parsed) : undefined;
 };
 
@@ -259,7 +258,7 @@ export const createLogbook = (headline: OrgNode): OrgLogbook => {
       if (!stateChange || stateChange.toKeyword !== filter.to) return false;
       const dateNode = findChildOfType(listItem.title, NodeType.Date);
       const parsed = dateNode
-        ? parseOrgPlanningDate(dateNode.rawValue)
+        ? parseOrgTimestamp(dateNode.rawValue)
         : undefined;
       return parsed?.date.startsWith(filter.date) ?? false;
     });

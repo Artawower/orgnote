@@ -1,8 +1,7 @@
 import type { OrgNode, OrgRepeater } from '../../../parser';
-import { NodeType, findNextSibling, parseOrg } from '../../../parser';
+import { NodeType, findNextSibling, parseOrg, parseOrgTimestamp } from '../../../parser';
 import type { OrgPlanningDate, OrgPlanningSlot } from '../types';
 import { formatOrgStamp } from '../shared/format-org-timestamp';
-import { parseOrgPlanningDate } from '../shared/parse-org-stamp';
 import { detachNode } from '../shared/detach-node';
 import { buildLocalDate } from '../shared/build-local-date';
 
@@ -350,13 +349,13 @@ export const createPlanningSlot = (
   return {
     get value() {
       const dateNode = readDateNode();
-      return dateNode ? parseOrgPlanningDate(dateNode.rawValue) : undefined;
+      return dateNode ? parseOrgTimestamp(dateNode.rawValue) : undefined;
     },
     set: (value, options = {}) => {
       const defaults = PLANNING_DEFAULTS[kind];
       const dateNode = readDateNode();
       const existingParsed = dateNode
-        ? parseOrgPlanningDate(dateNode.rawValue)
+        ? parseOrgTimestamp(dateNode.rawValue)
         : undefined;
 
       const active =
@@ -405,7 +404,7 @@ export const createPlanningSlot = (
     advanceRepeater: (from) => {
       const dateNode = readDateNode();
       if (!dateNode) return false;
-      const parsed = parseOrgPlanningDate(dateNode.rawValue);
+      const parsed = parseOrgTimestamp(dateNode.rawValue);
       if (!parsed?.repeater) return false;
       const baseDate = buildLocalDate(parsed);
       shiftStamp(parsed, advanceDateByRepeater(baseDate, parsed.repeater, from));
@@ -414,7 +413,7 @@ export const createPlanningSlot = (
     rewindRepeater: () => {
       const dateNode = readDateNode();
       if (!dateNode) return false;
-      const parsed = parseOrgPlanningDate(dateNode.rawValue);
+      const parsed = parseOrgTimestamp(dateNode.rawValue);
       if (!parsed?.repeater) return false;
       shiftStamp(parsed, stepDateBackward(buildLocalDate(parsed), parsed.repeater));
       return true;
