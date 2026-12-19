@@ -51,7 +51,7 @@
     "diff-match-patch": "^1.0.5",
     "neverthrow": "^8.2.0",
     "openpgp": "6.3.0",
-    "orgnote-parser": "^0.2.0",
+    "orgnote-parser": "^0.3.0",
     "partysocket": "1.1.6",
     "picomatch": "4.0.4",
     "smol-toml": "1.9.1"
