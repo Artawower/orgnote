@@ -213,7 +213,7 @@ const rebuildFlat = (flat) => {
 };
 
 const verifyFlatTree = () => {
-	const corpus = JSON.parse(readFileSync(new URL("../tests/compat/corpus.json", import.meta.url), "utf8"));
+	const corpus = JSON.parse(readFileSync(new URL("../tests/fixtures/corpus.json", import.meta.url), "utf8"));
 	const deep = Array.from({ length: 300 }, (_, i) => `${" ".repeat(i * 2)}- x\n`).join("");
 	const inputs = [...corpus.map((entry) => entry.text), "", "* Привет 😀 :тег:\n- [ ] a :: b\n", deep];
 	inputs.forEach((text) => {

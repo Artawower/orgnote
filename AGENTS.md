@@ -101,7 +101,7 @@ Name what you found and reused, or state that nothing fitted.
   | `orgnote-api` | `bun run lint`, `bun run test:ci`, `bun run prepub`, `bun pm pack --dry-run` |
   | `orgnote-client` | `bunx quasar prepare`, then `bun run lint`, `bunx vue-tsc --noEmit`, `bun run test:ci`; for SSR-sensitive changes also `bun run build -m ssr` and start `dist/ssr` (CI health-checks `localhost:3000`) |
   | `orgnote-cli` | `bunx tsc --noEmit -p .`, `bun run test --run`, `bun run build` |
-  | `orgnote-parser` | `cargo test`, `cargo fmt --all -- --check`, `cargo clippy --all-targets --all-features -- -D warnings`, then `./scripts/build-wasm.sh nodejs --release`, `node scripts/smoke_wasm.mjs`, and `npm ci --prefix scripts/compat` + `node scripts/validate_complex.mjs` |
+  | `orgnote-parser` | `cargo test`, `cargo fmt --all -- --check`, `cargo clippy --all-targets --all-features -- -D warnings`, then `./scripts/build-wasm.sh nodejs --release` and `node scripts/smoke_wasm.mjs` |
   | `orgnote-backend` | `golangci-lint run`, `go build ./app/main.go`, `go test -race ./...` |
 
 - The diff holds no `console.log`, `debugger`, TODOs, secrets or unrelated changes. Ask for approval before every commit and push.

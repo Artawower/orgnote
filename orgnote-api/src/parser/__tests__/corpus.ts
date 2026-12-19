@@ -2,7 +2,7 @@ import { readFileSync } from 'fs';
 import { fileURLToPath } from 'url';
 
 const CORPUS_PATH = fileURLToPath(
-  new URL('../../../../orgnote-parser/tests/compat/corpus.json', import.meta.url)
+  new URL('../../../../orgnote-parser/tests/fixtures/corpus.json', import.meta.url)
 );
 
 export const readCorpusInputs = (): string[] =>

@@ -120,7 +120,7 @@ fn stop_positions(text: &str) -> impl Iterator<Item = usize> + '_ {
 
 fn corpus_inputs() -> Vec<String> {
     let corpus: serde_json::Value =
-        serde_json::from_str(include_str!("compat/corpus.json")).expect("corpus is JSON");
+        serde_json::from_str(include_str!("fixtures/corpus.json")).expect("corpus is JSON");
     let edge_cases = [
         "* A\n",
         "#+begin_src js\ncode\n#+end_src\nafter\n",
