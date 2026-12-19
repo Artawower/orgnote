@@ -1,10 +1,15 @@
 import { beforeAll, expect, test } from 'vitest';
-import { formatOrgTree, formatOrgTreeLines, initParserSync, OrgNode, NodeType, parseOrg, parseOrgWithMeta } from '../index';
+import { formatOrgTreeLines, initParserSync, OrgNode, NodeType, parseOrg, parseOrgWithMeta } from '../index';
 import { readParserWasm } from './wasm-bytes';
 
 beforeAll(() => initParserSync(readParserWasm()));
 
-test('formatOrgTree prints every node with its range, indented by depth in text order', () => {
+const formatOrgTree = (root: OrgNode): string =>
+  formatOrgTreeLines(root)
+    .map(({ text }) => `${text}\n`)
+    .join('');
+
+test('formatOrgTreeLines prints every node with its range, indented by depth in text order', () => {
   const output = formatOrgTree(parseOrg('* Fake\nbody\n'));
   const lines = output.split('\n');
 
@@ -15,7 +20,7 @@ test('formatOrgTree prints every node with its range, indented by depth in text 
   expect(output).toContain('("Fake")');
 });
 
-test('formatOrgTree prints checkbox, list order and root metadata attributes', () => {
+test('formatOrgTreeLines prints checkbox, list order and root metadata attributes', () => {
   const output = formatOrgTree(parseOrgWithMeta('#+TITLE: Fake note\n- [X] done\n'));
 
   expect(output).toContain(':title Fake note:');
@@ -23,7 +28,7 @@ test('formatOrgTree prints checkbox, list order and root metadata attributes', (
   expect(output).toContain(':unordered:');
 });
 
-test('formatOrgTree leaves newline values out and quotes other values', () => {
+test('formatOrgTreeLines leaves newline values out and quotes other values', () => {
   const root = new OrgNode({ type: NodeType.Root, start: 0, end: 3 });
   root.addChild(new OrgNode({ type: NodeType.Text, value: 'a"b', start: 0, end: 3 }));
   root.addChild(new OrgNode({ type: NodeType.NewLine, value: '\n', start: 3, end: 4 }));
@@ -46,7 +51,7 @@ const chainOfDepth = (depth: number): OrgNode => {
   return root;
 };
 
-test('formatOrgTree prints the deepest leaf of a 2,000-level tree at its depth', () => {
+test('formatOrgTreeLines prints the deepest leaf of a 2,000-level tree at its depth', () => {
   const lines = formatOrgTree(chainOfDepth(DEPTH)).trimEnd().split('\n');
 
   expect(lines).toHaveLength(DEPTH + 2);

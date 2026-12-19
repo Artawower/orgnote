@@ -56,8 +56,3 @@ export const formatOrgTreeLines = (root: OrgNode): FormattedLine[] => {
   }
   return lines;
 };
-
-export const formatOrgTree = (root: OrgNode): string =>
-  formatOrgTreeLines(root)
-    .map(({ text }) => `${text}\n`)
-    .join('');
