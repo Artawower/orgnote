@@ -14,7 +14,7 @@
         "diff-match-patch": "^1.0.5",
         "neverthrow": "^8.2.0",
         "openpgp": "6.3.0",
-        "orgnote-parser": "workspace:*",
+        "orgnote-parser": "^0.2.0",
         "partysocket": "1.1.6",
         "picomatch": "4.0.4",
         "smol-toml": "1.9.1",
@@ -102,7 +102,7 @@
     },
     "orgnote-client": {
       "name": "orgnote-client",
-      "version": "0.68.13",
+      "version": "0.68.14",
       "dependencies": {
         "@capacitor/app": "^7.1.0",
         "@capacitor/browser": "^8.0.0",
@@ -149,7 +149,7 @@
         "neverthrow": "8.2.0",
         "notiwind": "2.1.0",
         "orgnote-api": "workspace:*",
-        "orgnote-parser": "workspace:*",
+        "orgnote-parser": "^0.2.0",
         "partysocket": "1.1.6",
         "pinia": "3.0.2",
         "pinia-plugin-persistedstate": "4.2.0",

@@ -10,7 +10,7 @@ const DEFAULT_UPDATE_CHANNEL = 'latest';
 const UPDATE_CHANNEL_ENV_NAME = 'ORGNOTE_UPDATE_CHANNEL';
 const ENABLE_DEVTOOLS_ENV_NAME = 'ORGNOTE_ENABLE_DEVTOOLS';
 const MACOS_SIGNING_IDENTITY_ENV_NAME = 'ORGNOTE_MACOS_SIGNING_IDENTITY';
-const BUNDLED_WORKSPACE_PACKAGES = ['orgnote-api', 'orgnote-parser'];
+const BUNDLED_WORKSPACE_PACKAGES = ['orgnote-api'];
 
 type PackageDependencies = Record<string, string>;
 
@@ -29,8 +29,6 @@ const readWorkspacePackageDependencies = (name: string): PackageDependencies => 
   return JSON.parse(fs.readFileSync(manifestPath, 'utf8')).dependencies ?? {};
 };
 
-// Bundled workspace packages may depend on each other (orgnote-api on
-// orgnote-parser), so their inlined dependencies are filtered as well.
 const inlineBundledWorkspacePackages = (
   dependencies: PackageDependencies = {},
 ): PackageDependencies =>
