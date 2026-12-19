@@ -60,12 +60,10 @@ jobs:
           path: |
             ~/.cargo/registry
             ~/.cargo/git
-            ~/.cargo/bin/wasm-pack
+            ~/.cargo/bin/wasm-bindgen
             orgnote-parser/target
           key: ${{ runner.os }}-cargo-wasm-${{ hashFiles('orgnote-parser/Cargo.lock') }}
           restore-keys: ${{ runner.os }}-cargo-wasm-
-      - name: Install wasm-pack
-        run: command -v wasm-pack || cargo install wasm-pack --locked --version 0.14.0
       - name: Build WASM
         run: ./scripts/build-wasm.sh nodejs --release
       - name: Smoke test
