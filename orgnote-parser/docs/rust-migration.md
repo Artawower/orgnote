@@ -2,20 +2,19 @@
 
 **Status:** IN PROGRESS — superseded by OrgNote `docs/plan/rust-parser-replacement.md`  
 **Created:** 2026-05-29  
-**Updated:** 2026-11-21  
+**Updated:** 2026-12-19  
 **Scope:** Full migration of TypeScript `org-mode-ast` to Rust, compiled to WASM
 
-The phase plan below is the original migration history. The current state and the remaining work (packaging, the `orgnote-api` facade, hydration, CodeMirror integration, incremental reuse) are tracked in the OrgNote plan.
+The phase plan below is the original migration history. The current state and the remaining work are tracked in the OrgNote plan: the facade, hydration and cooperative CodeMirror integration are done; publishing and the device and platform check remain. Reuse of unchanged regions after edits moved to OrgNote `docs/plan/rust-parser-incremental-edits.md`.
 
 Parser-stage state, checked by the live comparison in `tests/compat` against `org-mode-ast@0.13.6`:
 
 - Blockers B1–B10 and TS parity items D1–D7 are resolved. B7/B8 are guarded by the lifecycle contract, B11 is the comparison driver itself.
-- The corpus has 366 cases (TS spec inputs, plan blockers, synthetic coverage): 321 match TS, 45 differ only by recorded permanent deviations, 0 fail. No tracked open difference (E-item) remains.
+- The corpus has 369 cases (TS spec inputs, plan blockers, synthetic coverage): 322 match TS, 47 differ only by recorded permanent deviations, 0 fail. No tracked open difference (E-item) remains.
 - The permanent deviations T1–T21 follow Org Syntax where TS is wrong, each checked against Emacs `org-element` where behaviour was unclear, or are deliberate safety limits (T19). They are listed with reasons in `tests/compat/README.md`; the main ones are clean heading titles, Org list rules (tags, blank lines, indentation), timestamps (any-language day names, `H:MM`, time ranges), named LaTeX fragments and line breaks, `#+PROPERTY`, and the nesting cap (T19).
 - Source fidelity: leaves tile the input exactly. A generated-document audit (10,000 documents, every prefix) finds no lost text and no panic.
 - Robustness: headlines, lists and quote, verse and custom blocks nest at most 128 levels together, across block bodies (T19), so serialization, metadata and JS tree walkers cannot overflow the stack; before the cap about 1000 levels overflowed the WASM stack and corrupted the module. Unclosed blocks are decided up front, so many of them parse in linear time.
 
-Known follow-ups outside the parser: the client has no renderer for `lineBreak`, and agenda edits rewrite a time range `<… 10:00-11:30>` as an equivalent date range.
 
 ---
 
