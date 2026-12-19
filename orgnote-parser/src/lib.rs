@@ -1,4 +1,3 @@
-pub mod diff;
 pub mod meta;
 pub mod parser;
 pub mod tokenizer;
@@ -18,11 +17,6 @@ const META_HEADINGS_PER_STEP: usize = 1_024;
 
 #[wasm_bindgen(typescript_custom_section)]
 const TYPESCRIPT_TYPES: &str = r#"
-export interface ParserConfig {
-  todoKeywords: string[];
-  imgExtensions: string[];
-}
-
 /** Repeater marks (`+`, `++`, `.+`) and warning marks (`-`, `--`). */
 export type RepeaterType = '+' | '++' | '.+' | '-' | '--';
 export type TimeUnit = 'h' | 'd' | 'w' | 'm' | 'y';
@@ -89,47 +83,11 @@ export interface MetaInfo {
   [key: string]: unknown;
 }
 
-export interface RawOrgNode {
-  type: string;
-  start: number;
-  end: number;
-  value?: string;
-  level?: number;
-  ordered?: boolean;
-  checked?: boolean;
-  properties?: Record<string, string>;
-  children?: RawOrgNode[];
-  title?: RawOrgNode;
-  section?: RawOrgNode;
-  meta?: MetaInfo;
-}
-
-export interface DiffEntry {
-  type: string;
-  start: number;
-  end: number;
-  value?: string;
-}
-
-export type RawOrgNodeArray = RawOrgNode[];
-export type DiffEntryArray = DiffEntry[];
 export type NullableParsedOrgTimestamp = ParsedOrgTimestamp | null;
-/** @deprecated Use NullableParsedOrgTimestamp; timestamps carry no positions. */
-export type NullableOrgDate = NullableParsedOrgTimestamp;
 "#;
 
 #[wasm_bindgen]
 extern "C" {
-    #[wasm_bindgen(typescript_type = "ParserConfig")]
-    pub type ParserConfigValue;
-    #[wasm_bindgen(typescript_type = "RawOrgNode")]
-    pub type RawOrgNodeValue;
-    #[wasm_bindgen(typescript_type = "RawOrgNodeArray")]
-    pub type RawOrgNodeArrayValue;
-    #[wasm_bindgen(typescript_type = "MetaInfo")]
-    pub type MetaInfoValue;
-    #[wasm_bindgen(typescript_type = "DiffEntryArray")]
-    pub type DiffEntryArrayValue;
     #[wasm_bindgen(typescript_type = "NullableParsedOrgTimestamp")]
     pub type NullableParsedOrgTimestampValue;
 }
@@ -144,17 +102,11 @@ where
         .unchecked_into()
 }
 
-fn serialize_parser_meta(parser: &OrgParserInner) -> MetaInfoValue {
-    let meta = tools::json::map_meta_positions(&parser.builder.arena.meta, parser.positions());
-    serialize_js(&meta)
-}
-
 #[wasm_bindgen]
 pub struct OrgParser {
     inner: OrgParserInner,
     config: ParserConfig,
     finished: bool,
-    finalized: bool,
     stage: FinishStage,
 }
 
@@ -171,29 +123,13 @@ enum FinishStage {
 impl OrgParser {
     #[wasm_bindgen(constructor)]
     pub fn new(text: &str) -> OrgParser {
-        Self::from_config(text, ParserConfig::default())
-    }
-
-    #[wasm_bindgen(js_name = withConfig)]
-    pub fn with_config(text: &str, config: ParserConfigValue) -> Result<OrgParser, JsValue> {
-        let config = serde_wasm_bindgen::from_value(config.into())
-            .map_err(|error| JsValue::from_str(&error.to_string()))?;
-        Ok(Self::from_config(text, config))
-    }
-
-    fn from_config(text: &str, config: ParserConfig) -> OrgParser {
+        let config = ParserConfig::default();
         OrgParser {
             inner: OrgParserInner::with_config(text, config.clone()),
             config,
             finished: false,
-            finalized: false,
             stage: FinishStage::Finalize,
         }
-    }
-
-    /// Access the parser config (todo keywords, etc.).
-    pub fn config(&self) -> ParserConfigValue {
-        serialize_js(&self.config)
     }
 
     pub fn advance(&mut self) -> bool {
@@ -212,69 +148,8 @@ impl OrgParser {
         self.inner.stopped_at()
     }
 
-    pub fn clear_stop_at(&mut self) {
-        if self.finishing_started() {
-            return;
-        }
-        self.inner.clear_stop_at();
-        if !self.inner.is_complete() {
-            self.finished = false;
-        }
-    }
-
     pub fn parsed_pos(&self) -> usize {
         self.inner.current_utf16_pos()
-    }
-
-    pub fn is_done(&self) -> bool {
-        self.inner.is_complete()
-    }
-
-    pub fn is_finished(&self) -> bool {
-        self.finished
-    }
-
-    /// Return a snapshot of the arena in its current (possibly mid-parse) state.
-    /// For a fully-finalized tree call `finalize()` first or use the top-level `parse()`.
-    pub fn get_tree(&self) -> RawOrgNodeValue {
-        serialize_js(&self.inner.to_json())
-    }
-
-    /// Apply finalization passes (position fixup + paragraph wrapping) to the
-    /// arena in-place and return the fully-resolved tree.  Call this once after
-    /// all `advance()` calls are done, before reading the tree.
-    pub fn finalize(&mut self) -> RawOrgNodeValue {
-        self.finalize_once();
-        serialize_js(&self.inner.to_json())
-    }
-
-    /// Finalization changes ranges, so metadata computed earlier is dropped
-    /// instead of surviving with stale positions.
-    fn finalize_once(&mut self) {
-        self.finished = true;
-        while !self.finalize_pass() {}
-    }
-
-    fn finishing_started(&self) -> bool {
-        self.finalized
-            || !matches!(self.stage, FinishStage::Finalize)
-            || self.inner.finalization_started()
-    }
-
-    fn finalize_pass(&mut self) -> bool {
-        if !self.finalized && self.inner.finalize_step() {
-            self.inner.builder.arena.meta = Default::default();
-            self.finalized = true;
-        }
-        self.finalized
-    }
-
-    #[wasm_bindgen(js_name = finishFlat)]
-    pub fn finish_flat(&mut self) -> FlatOrgTree {
-        while !self.finish_step() {}
-        self.take_flat().unwrap_or_else(|| FlatOrgTree {
-            inner: tools::flat::flatten(&self.inner.builder.arena, self.inner.positions()),
-        })
     }
 
     #[wasm_bindgen(js_name = finishStep)]
@@ -298,7 +173,7 @@ impl OrgParser {
 
     fn next_finish_stage(&mut self, stage: FinishStage) -> FinishStage {
         match stage {
-            FinishStage::Finalize if self.finalize_pass() => self.start_meta(),
+            FinishStage::Finalize if self.inner.finalize_step() => self.start_meta(),
             FinishStage::Meta(mut walk) => {
                 let arena = &self.inner.builder.arena;
                 if !walk.step(arena, &self.config, META_NODES_PER_STEP) {
@@ -328,14 +203,6 @@ impl OrgParser {
         }
     }
 
-    fn restart_meta_export(&mut self) {
-        let meta = &self.inner.builder.arena.meta;
-        self.stage = match std::mem::replace(&mut self.stage, FinishStage::Taken) {
-            FinishStage::ExportMeta(export) => FinishStage::ExportMeta(export.restart(meta)),
-            other => other,
-        };
-    }
-
     fn start_meta(&self) -> FinishStage {
         if !self.inner.is_complete() {
             return self.start_flatten();
@@ -349,75 +216,6 @@ impl OrgParser {
     fn start_flatten(&self) -> FinishStage {
         FinishStage::Flatten(tools::flat::Flattener::new(&self.inner.builder.arena))
     }
-
-    pub fn to_sexp(&self) -> String {
-        self.inner.builder.arena.to_sexp()
-    }
-
-    /// Run full meta extraction and return MetaInfo as a JS object.
-    pub fn with_meta_info(&mut self) -> Result<MetaInfoValue, JsValue> {
-        if !self.inner.is_complete() {
-            return Err(JsValue::from_str(
-                "with_meta_info requires a fully parsed document",
-            ));
-        }
-        // Metadata needs final ranges: finalize a completed parse first.
-        self.finalize_once();
-        meta::with_meta_info_config(&mut self.inner.builder.arena, &self.config);
-        self.restart_meta_export();
-        Ok(serialize_parser_meta(&self.inner))
-    }
-
-    /// Run superficial (root-level keywords only) meta extraction.
-    pub fn with_superficial_info(&mut self) -> MetaInfoValue {
-        meta::with_superficial_info_config(&mut self.inner.builder.arena, &self.config);
-        self.restart_meta_export();
-        serialize_parser_meta(&self.inner)
-    }
-
-    /// Return previously computed meta (no recomputation).
-    pub fn get_meta(&self) -> MetaInfoValue {
-        serialize_parser_meta(&self.inner)
-    }
-
-    /// Returns all nodes in DFS tree-walk order as a flat JSON array.
-    pub fn walk_tree_flat(&self) -> RawOrgNodeArrayValue {
-        let nodes = walk_flat(&self.inner.builder.arena, self.inner.positions());
-        serialize_js(&nodes)
-    }
-}
-
-/// Parse org text and return the full AST as a JSON-serialisable object.
-///
-/// Uses the same finalization path as `parse_with_meta` (finalize_positions +
-/// wrap_paragraphs), so the result is consistent with what all Rust tests verify.
-#[wasm_bindgen]
-pub fn parse(text: &str) -> RawOrgNodeValue {
-    let mut parser = OrgParserInner::new(text);
-    while !parser.advance(TOKENS_PER_ADVANCE) {}
-    serialize_js(&parser.into_arena().to_json_utf16(text))
-}
-
-/// Parse org text, run full meta extraction, return the AST with meta attached.
-#[wasm_bindgen]
-pub fn parse_with_config(
-    text: &str,
-    config: ParserConfigValue,
-) -> Result<RawOrgNodeValue, JsValue> {
-    let config = serde_wasm_bindgen::from_value(config.into())
-        .map_err(|error| JsValue::from_str(&error.to_string()))?;
-    let mut parser = OrgParserInner::with_config(text, config);
-    while !parser.advance(TOKENS_PER_ADVANCE) {}
-    Ok(serialize_js(&parser.into_arena().to_json_utf16(text)))
-}
-
-#[wasm_bindgen]
-pub fn parse_with_meta(text: &str) -> RawOrgNodeValue {
-    let mut parser = OrgParserInner::new(text);
-    while !parser.advance(TOKENS_PER_ADVANCE) {}
-    let mut arena = parser.into_arena();
-    meta::with_meta_info(&mut arena);
-    serialize_js(&arena.to_json_utf16(text))
 }
 
 /// Per-node columns in document order: a node, then its title, section and
@@ -505,7 +303,6 @@ fn flat_tree(arena: &types::arena::Arena, text: &str) -> FlatOrgTree {
     }
 }
 
-/// Parse org text into the flat tree; the same tree as `parse`.
 #[wasm_bindgen]
 pub fn parse_flat(text: &str) -> FlatOrgTree {
     let mut parser = OrgParserInner::new(text);
@@ -513,8 +310,6 @@ pub fn parse_flat(text: &str) -> FlatOrgTree {
     flat_tree(&parser.into_arena(), text)
 }
 
-/// Parse org text into the flat tree with document metadata on the root; the
-/// same tree as `parse_with_meta`.
 #[wasm_bindgen]
 pub fn parse_flat_with_meta(text: &str) -> FlatOrgTree {
     let mut parser = OrgParserInner::new(text);
@@ -524,49 +319,9 @@ pub fn parse_flat_with_meta(text: &str) -> FlatOrgTree {
     flat_tree(&arena, text)
 }
 
-/// Returns a JSON array of changed nodes between new_text and old_text.
-#[wasm_bindgen]
-pub fn get_diff(new_text: &str, old_text: &str) -> DiffEntryArrayValue {
-    serialize_js(&diff::get_diff_utf16(new_text, old_text))
-}
-
 #[wasm_bindgen]
 pub fn parse_org_timestamp(raw: &str) -> NullableParsedOrgTimestampValue {
     let parsed =
         meta::timestamp::parse_org_timestamp(raw).map(meta::types::ParsedOrgTimestamp::from);
     serialize_js(&parsed)
-}
-
-// ── walk_tree_flat helper ─────────────────────────────────────────────────────
-
-fn walk_flat(arena: &types::arena::Arena, positions: &PositionMap) -> Vec<serde_json::Value> {
-    let mut result = Vec::new();
-    walk_node(arena, arena.root_id(), positions, &mut result);
-    result
-}
-
-fn walk_node(
-    arena: &types::arena::Arena,
-    node_id: types::node::NodeId,
-    positions: &PositionMap,
-    out: &mut Vec<serde_json::Value>,
-) {
-    let node = arena.get(node_id);
-    out.push(serde_json::json!({
-        "type": node.node_type.as_str(),
-        "start": positions.byte_to_utf16(node.start),
-        "end": positions.byte_to_utf16(node.end),
-        "value": node.value,
-    }));
-
-    // Mirror JS walkTree order: title → section → children
-    if let Some(title_id) = node.title {
-        walk_node(arena, title_id, positions, out);
-    }
-    if let Some(section_id) = node.section {
-        walk_node(arena, section_id, positions, out);
-    }
-    for child_id in arena.plain_children(node_id) {
-        walk_node(arena, child_id, positions, out);
-    }
 }

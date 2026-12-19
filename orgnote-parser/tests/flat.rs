@@ -117,3 +117,85 @@ fn flatten_exports_each_heading_with_utf16_positions_and_keeps_the_headings_key(
     assert_eq!(headings[0]["start"], 3);
     assert_eq!(headings[1]["title"], "b");
 }
+
+fn column_items(column: &orgnote_parser::tools::flat::TextColumn) -> Vec<Option<String>> {
+    (0..column.ends.len())
+        .map(|index| column.get(index))
+        .collect()
+}
+
+fn root_meta(tree: &FlatTree) -> Option<serde_json::Value> {
+    let mut meta: serde_json::Value = serde_json::from_str(tree.meta.as_deref()?).ok()?;
+    if meta["headings"].is_array() {
+        meta["headings"] = column_items(&tree.headings)
+            .into_iter()
+            .flatten()
+            .map(|json| serde_json::from_str::<serde_json::Value>(&json).expect("heading json"))
+            .collect();
+    }
+    Some(meta)
+}
+
+fn flat_node(
+    tree: &FlatTree,
+    index: usize,
+    value: Option<String>,
+    extra: Option<String>,
+) -> serde_json::Value {
+    let mut node = serde_json::json!({
+        "type": type_at(tree, index),
+        "start": tree.starts[index],
+        "end": tree.ends[index],
+    });
+    if let Some(value) = value {
+        node["value"] = value.into();
+    }
+    let extra: serde_json::Map<String, serde_json::Value> = extra
+        .map(|json| serde_json::from_str(&json).expect("extra json"))
+        .unwrap_or_default();
+    extra.into_iter().for_each(|(key, field)| node[key] = field);
+    node
+}
+
+fn rebuild(tree: &FlatTree) -> serde_json::Value {
+    let values = column_items(&tree.values);
+    let extras = column_items(&tree.extras);
+    let mut nodes: Vec<serde_json::Value> = (0..tree.types.len())
+        .map(|index| flat_node(tree, index, values[index].clone(), extras[index].clone()))
+        .collect();
+    if let Some(meta) = root_meta(tree) {
+        nodes[0]["meta"] = meta;
+    }
+    for index in (1..nodes.len()).rev() {
+        let node = nodes[index].take();
+        let parent = &mut nodes[tree.parents[index] as usize];
+        match tree.slots[index] {
+            SLOT_TITLE => parent["title"] = node,
+            SLOT_SECTION => parent["section"] = node,
+            _ => {
+                let children = parent
+                    .as_object_mut()
+                    .expect("node object")
+                    .entry("children")
+                    .or_insert_with(|| serde_json::json!([]));
+                children.as_array_mut().expect("children").insert(0, node);
+            }
+        }
+    }
+    nodes.swap_remove(0)
+}
+
+#[test]
+fn flatten_rebuilds_into_the_json_tree_for_every_corpus_input() {
+    let corpus: Vec<serde_json::Value> =
+        serde_json::from_str(include_str!("fixtures/corpus.json")).expect("corpus is JSON");
+    for entry in corpus {
+        let text = entry["text"].as_str().expect("corpus text");
+        let mut parser = Parser::new(text);
+        while !parser.advance(256) {}
+        let mut arena = parser.into_arena();
+        meta::with_meta_info(&mut arena);
+        let tree = flatten(&arena, &PositionMap::from_text(text));
+        assert_eq!(rebuild(&tree), arena.to_json_utf16(text), "input: {text:?}");
+    }
+}
