@@ -1,11 +1,11 @@
 # Rust Migration Plan: org-mode-ast
 
-**Status:** IN PROGRESS — superseded by OrgNote `docs/plan/rust-parser-replacement.md`  
+**Status:** COMPLETED — the parser replaced `org-mode-ast` in OrgNote  
 **Created:** 2026-05-29  
 **Updated:** 2026-12-19  
 **Scope:** Full migration of TypeScript `org-mode-ast` to Rust, compiled to WASM
 
-The phase plan below is the original migration history. The current state and the remaining work are tracked in the OrgNote plan: the facade, hydration and cooperative CodeMirror integration are done; publishing and the device and platform check remain. Reuse of unchanged regions after edits moved to OrgNote `docs/plan/rust-parser-incremental-edits.md`.
+The phase plan below is the original migration history. The parser is published to npm as `orgnote-parser` and used by `orgnote-api` and the client: the facade, hydration and cooperative CodeMirror integration are done. Reuse of unchanged regions after edits is future work.
 
 Parser-stage state at the end of the migration, checked by a live comparison against `org-mode-ast@0.13.6` (removed after the migration; it is in the version history, and its corpus stays in `tests/fixtures/corpus.json`):
 
