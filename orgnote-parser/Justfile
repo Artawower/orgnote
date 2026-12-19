@@ -1,9 +1,6 @@
 default:
     just --choose
 
-run:
-    cargo run -- -v
-    
 build:
     cargo build
 

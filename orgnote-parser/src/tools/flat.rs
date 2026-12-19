@@ -115,10 +115,6 @@ impl MetaExport {
         }
     }
 
-    pub fn restart(self, meta: &MetaInfo) -> Self {
-        Self::new(self.tree, meta)
-    }
-
     pub fn step(&mut self, meta: &MetaInfo, positions: &PositionMap, max_headings: usize) -> bool {
         let headings = meta.headings.as_deref().unwrap_or_default();
         let end = self

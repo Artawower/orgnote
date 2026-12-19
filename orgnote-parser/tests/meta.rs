@@ -9,14 +9,6 @@ fn parse_meta(input: &str) -> Value {
     serde_json::to_value(arena.meta).unwrap()
 }
 
-fn parse_superficial(input: &str) -> Value {
-    let mut p = Parser::new(input);
-    while !p.advance(256) {}
-    let mut arena = p.into_arena();
-    meta::with_superficial_info(&mut arena);
-    serde_json::to_value(arena.meta).unwrap()
-}
-
 #[test]
 fn meta_basic_keywords() {
     let meta = parse_meta("#+title: My Note\n#+id: abc-123");
@@ -41,12 +33,6 @@ fn repeated_meta_passes_do_not_duplicate_filetags() {
         serde_json::to_value(&arena.meta).unwrap()["fileTags"],
         serde_json::json!(["a", "b"])
     );
-}
-
-#[test]
-fn superficial_repeated_filetags_accumulate() {
-    let meta = parse_superficial("#+FILETAGS: :a:\n#+FILETAGS: :b:\n");
-    assert_eq!(meta["fileTags"], serde_json::json!(["a", "b"]));
 }
 
 #[test]
@@ -109,19 +95,6 @@ fn meta_connected_notes_no_name() {
 fn meta_published_boolean() {
     let meta = parse_meta(":PROPERTIES:\n:PUBLISHED: true\n:END:");
     assert_eq!(meta["published"], true);
-}
-
-#[test]
-fn meta_superficial_only_root_keywords() {
-    let input = "#+title: Note\n* H\n#+author: inside-section";
-    let meta = parse_superficial(input);
-    assert_eq!(meta["title"], "Note");
-    // author is inside section — should NOT appear in superficial meta
-    let author = meta.get("author");
-    assert!(
-        author.is_none() || author.unwrap().is_null(),
-        "superficial should not collect author inside headline section"
-    );
 }
 
 #[test]

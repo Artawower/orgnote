@@ -31,7 +31,6 @@ pub struct Parser {
     rewound: bool,
     config: ParserConfig,
     next_pass: usize,
-    pass_started: bool,
     next_link_scan: usize,
     body_job: Option<block_content::BodyJob>,
 }
@@ -89,7 +88,6 @@ impl Parser {
             rewound: false,
             config,
             next_pass: 0,
-            pass_started: false,
             next_link_scan: 0,
             body_job: None,
         }
@@ -1953,16 +1951,11 @@ impl Parser {
         while !self.finalize_step() {}
     }
 
-    pub fn finalization_started(&self) -> bool {
-        self.pass_started
-    }
-
     pub fn finalize_step(&mut self) -> bool {
-        if let Some(pass) = FINALIZATION_PASSES.get(self.next_pass) {
-            self.pass_started = true;
-            if pass(self) {
-                self.next_pass += 1;
-            }
+        if let Some(pass) = FINALIZATION_PASSES.get(self.next_pass)
+            && pass(self)
+        {
+            self.next_pass += 1;
         }
         self.next_pass >= FINALIZATION_PASSES.len()
     }
@@ -2019,16 +2012,11 @@ impl Parser {
             return;
         }
         self.ctx.stop_at = Some(stop);
-        self.builder.set_scan_limit(Some(line_end));
+        self.builder.set_scan_limit(line_end);
     }
 
     pub fn stopped_at(&self) -> Option<usize> {
         self.ctx.stop_at.filter(|_| !self.is_complete())
-    }
-
-    pub fn clear_stop_at(&mut self) {
-        self.ctx.stop_at = None;
-        self.builder.set_scan_limit(None);
     }
 
     fn safe_line_end(&self, byte: usize) -> usize {

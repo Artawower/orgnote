@@ -40,11 +40,6 @@ fn stopped_parse_is_not_a_complete_document() {
 
     assert!(parser.advance(256));
     assert!(!parser.is_complete());
-
-    parser.clear_stop_at();
-    while !parser.advance(256) {}
-
-    assert!(parser.is_complete());
 }
 
 #[test]
