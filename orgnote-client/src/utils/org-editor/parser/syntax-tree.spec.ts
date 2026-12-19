@@ -53,7 +53,11 @@ const editorName = (span: Span, root: OrgNode): string => {
 test('buildSyntaxTree has a node for every Org node, in order and at its range', () => {
   const root = parseOrgWithMeta(SAMPLE);
   const expected = orgSpans(root).map((span) => ({ ...span, name: editorName(span, root) }));
-  const orgNames: Record<string, NodeType> = { ListBullet: NodeType.Operator, FileTag: NodeType.Text };
+  const orgNames: Record<string, NodeType> = {
+    ListBullet: NodeType.Operator,
+    FileTag: NodeType.Text,
+    ProgressMark: NodeType.Operator,
+  };
   const actual = treeSpans(buildSyntaxTree(root, SAMPLE)).map((span) => ({
     ...span,
     name: orgNames[span.name] ?? span.name,
@@ -156,4 +160,13 @@ test('SyntaxTreeBuilder advances a nested language parse across steps', () => {
   expect(parser.advanceCalls).toBe(10_000);
   expect(treeSpans(tree)).toContainEqual({ name: 'FakeCode', from: body, to: body + 'const x = 1;'.length });
   expect(treeSpans(tree)).toEqual(treeSpans(buildSyntaxTree(root, text, { fake: new SteppedFakeParser(3) })));
+});
+
+test('buildSyntaxTree names progress cookie marks apart from hidden headline operators', () => {
+  const text = '* Fake [1/3] and [33%]\n';
+  const spans = treeSpans(buildSyntaxTree(parseOrgWithMeta(text), text));
+  const marks = spans.filter((span) => span.name === 'ProgressMark').map((span) => text.slice(span.from, span.to));
+
+  expect(marks).toEqual(['[', '/', ']', '[', '%', ']']);
+  expect(spans.filter((span) => span.name === NodeType.Operator).map((span) => text.slice(span.from, span.to))).toEqual(['* ']);
 });
