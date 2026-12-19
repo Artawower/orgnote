@@ -13,6 +13,7 @@ import { buildOrgInlineEditorWidgets, createOrgEditorExtensions } from 'src/util
 import 'src/extensions/org-inline-markup/styles.css';
 import { onMounted, onUnmounted, ref, watch } from 'vue';
 import { isIosWebkit } from 'src/utils/platform-specific';
+import { headlineNodeName } from 'src/utils/org-editor/parser/node-ids';
 interface Props {
   modelValue: string;
   placeholder?: string;
@@ -64,7 +65,7 @@ const buildLevel1HeadlineWarningDecorations = (v: EditorView): DecorationSet => 
   const ranges: Range<Decoration>[] = [];
   syntaxTree(v.state).iterate({
     enter(node) {
-      if (node.name !== 'Headline-1') return;
+      if (node.name !== headlineNodeName(1)) return;
       ranges.push(headlineLevel1WarningMark.range(node.from, node.to));
     },
   });

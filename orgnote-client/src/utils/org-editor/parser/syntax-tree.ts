@@ -5,20 +5,17 @@ import { NodeType } from 'orgnote-api/parser';
 import { orgFoldProps } from './folding';
 import { orgIndentProps } from './indent';
 import { orgTagsStyles } from './tags';
+import {
+  EDITOR_NODE_NAMES,
+  EditorNodeName,
+  MAX_HEADLINE_NAME_LEVEL,
+  headlineNodeName,
+} from './node-ids';
 
-const MAX_HEADLINE_NAME_LEVEL = 127;
 const REUSED_TREE_SIZE_MARKER = -1;
 const RECORD_SIZE = 4;
 
-const headlineName = (level: number): string => `Headline-${level}`;
-
-const NODE_NAMES = [
-  ...Object.values(NodeType),
-  'FileTag',
-  'ListBullet',
-  'ProgressMark',
-  ...Array.from({ length: MAX_HEADLINE_NAME_LEVEL }, (_, index) => headlineName(index + 1)),
-];
+const NODE_NAMES = [...Object.values(NodeType), ...EDITOR_NODE_NAMES];
 
 const NODE_PROPS = [orgTagsStyles, orgFoldProps, orgIndentProps];
 
@@ -34,7 +31,7 @@ const TEXT_ID = NODE_NAMES.indexOf(NodeType.Text);
 
 const nodeName = (node: OrgNode): string => {
   if (node.is(NodeType.Title) && node.parent?.is(NodeType.Headline)) {
-    return headlineName(Math.min(node.parent.level ?? 1, MAX_HEADLINE_NAME_LEVEL));
+    return headlineNodeName(Math.min(node.parent.level ?? 1, MAX_HEADLINE_NAME_LEVEL));
   }
   const isBullet = node.value === '- ' || node.value === '+ ';
   if (
@@ -43,10 +40,12 @@ const nodeName = (node: OrgNode): string => {
     node.parent?.parent?.is(NodeType.ListItem) &&
     node.parent.isNot(NodeType.Section)
   ) {
-    return 'ListBullet';
+    return EditorNodeName.ListBullet;
   }
-  if (node.is(NodeType.Text) && node.parent?.is(NodeType.TagList)) return 'FileTag';
-  if (node.is(NodeType.Operator) && node.parent?.is(NodeType.Progress)) return 'ProgressMark';
+  if (node.is(NodeType.Text) && node.parent?.is(NodeType.TagList)) return EditorNodeName.FileTag;
+  if (node.is(NodeType.Operator) && node.parent?.is(NodeType.Progress)) {
+    return EditorNodeName.ProgressMark;
+  }
   return node.type;
 };
 
