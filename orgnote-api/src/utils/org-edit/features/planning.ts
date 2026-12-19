@@ -1,6 +1,6 @@
 import type { OrgNode, OrgRepeater } from '../../../parser';
 import { NodeType, findNextSibling, parseOrg } from '../../../parser';
-import type { OrgPlanningSlot } from '../types';
+import type { OrgPlanningDate, OrgPlanningSlot } from '../types';
 import { formatOrgStamp } from '../shared/format-org-timestamp';
 import { parseOrgPlanningDate } from '../shared/parse-org-stamp';
 import { detachNode } from '../shared/detach-node';
@@ -257,6 +257,54 @@ const advanceDateByRepeater = (
   );
 };
 
+const RANGE_SEPARATOR = '--';
+
+interface StampEnd {
+  date: Date;
+  withTime: boolean;
+}
+
+const MS_PER_DAY = 86_400_000;
+const MINUTES_PER_HOUR = 60;
+
+const hasClock = (isoDate: string): boolean => isoDate.includes('T');
+
+const endOf = (parsed: OrgPlanningDate): StampEnd | undefined => {
+  if (!parsed.to) return undefined;
+  const withTime = hasClock(parsed.to);
+  return { date: buildLocalDate({ ...parsed, date: parsed.to, hasTime: withTime }), withTime };
+};
+
+const calendarDaysBetween = (from: Date, to: Date): number =>
+  Math.round(
+    (Date.UTC(to.getFullYear(), to.getMonth(), to.getDate()) -
+      Date.UTC(from.getFullYear(), from.getMonth(), from.getDate())) /
+      MS_PER_DAY
+  );
+
+const minutesOfDay = (date: Date): number =>
+  date.getHours() * MINUTES_PER_HOUR + date.getMinutes();
+
+const endShiftedTo = (parsed: OrgPlanningDate | undefined, start: Date): StampEnd | undefined => {
+  const end = parsed && endOf(parsed);
+  if (!parsed || !end) return undefined;
+  const previousStart = buildLocalDate(parsed);
+  const days = calendarDaysBetween(previousStart, start);
+  const minutes =
+    parsed.hasTime && end.withTime ? minutesOfDay(start) - minutesOfDay(previousStart) : 0;
+  const { date } = end;
+  return {
+    date: new Date(
+      date.getFullYear(),
+      date.getMonth(),
+      date.getDate() + days,
+      date.getHours(),
+      date.getMinutes() + minutes
+    ),
+    withTime: end.withTime,
+  };
+};
+
 export const createPlanningSlot = (
   headline: OrgNode,
   kind: PlanningKind
@@ -267,6 +315,36 @@ export const createPlanningSlot = (
     const keyword = findKeywordNode(planning, kind);
     if (!keyword) return undefined;
     return findDateAfterKeyword(keyword);
+  };
+
+  const writeStamp = (stamp: string): void => {
+    const dateNode = readDateNode();
+    if (dateNode?.is(NodeType.Date) && !stamp.includes(RANGE_SEPARATOR)) {
+      setDateStamp(dateNode, stamp);
+      return;
+    }
+    const planning = findPlanningNode(headline);
+    const otherEntries = planning
+      ? collectPlanningEntries(planning).filter((entry) => entry.kind !== kind)
+      : [];
+    replacePlanning(
+      headline,
+      buildPlanningNode(sortPlanningEntries([...otherEntries, { kind, stamp }]))
+    );
+  };
+
+  const shiftStamp = (parsed: OrgPlanningDate, start: Date): void => {
+    const end = endShiftedTo(parsed, start);
+    writeStamp(
+      formatOrgStamp(start, {
+        active: parsed.active,
+        withTime: parsed.hasTime,
+        repeater: parsed.repeater,
+        warning: parsed.warning,
+        to: end?.date,
+        toWithTime: end?.withTime,
+      })
+    );
   };
 
   return {
@@ -294,24 +372,23 @@ export const createPlanningSlot = (
           ? undefined
           : (options.warning ?? existingParsed?.warning);
 
-      const stamp = formatOrgStamp(value, {
-        active,
-        withTime,
-        repeater,
-        warning,
-      });
+      const end =
+        options.to === null
+          ? undefined
+          : options.to
+            ? { date: options.to, withTime: options.toWithTime ?? withTime }
+            : endShiftedTo(existingParsed, value);
 
-      if (dateNode) {
-        setDateStamp(dateNode, stamp);
-        return;
-      }
-
-      const planning = findPlanningNode(headline);
-      const otherEntries = planning ? collectPlanningEntries(planning) : [];
-      const newPlanning = buildPlanningNode(
-        sortPlanningEntries([...otherEntries, { kind, stamp }])
+      writeStamp(
+        formatOrgStamp(value, {
+          active,
+          withTime,
+          repeater,
+          warning,
+          to: end?.date,
+          toWithTime: end?.withTime,
+        })
       );
-      replacePlanning(headline, newPlanning);
     },
     clear: () => {
       const planning = findPlanningNode(headline);
@@ -331,14 +408,7 @@ export const createPlanningSlot = (
       const parsed = parseOrgPlanningDate(dateNode.rawValue);
       if (!parsed?.repeater) return false;
       const baseDate = buildLocalDate(parsed);
-      const next = advanceDateByRepeater(baseDate, parsed.repeater, from);
-      const stamp = formatOrgStamp(next, {
-        active: parsed.active,
-        withTime: parsed.hasTime,
-        repeater: parsed.repeater,
-        warning: parsed.warning,
-      });
-      setDateStamp(dateNode, stamp);
+      shiftStamp(parsed, advanceDateByRepeater(baseDate, parsed.repeater, from));
       return true;
     },
     rewindRepeater: () => {
@@ -346,15 +416,7 @@ export const createPlanningSlot = (
       if (!dateNode) return false;
       const parsed = parseOrgPlanningDate(dateNode.rawValue);
       if (!parsed?.repeater) return false;
-      const baseDate = buildLocalDate(parsed);
-      const prev = stepDateBackward(baseDate, parsed.repeater);
-      const stamp = formatOrgStamp(prev, {
-        active: parsed.active,
-        withTime: parsed.hasTime,
-        repeater: parsed.repeater,
-        warning: parsed.warning,
-      });
-      setDateStamp(dateNode, stamp);
+      shiftStamp(parsed, stepDateBackward(buildLocalDate(parsed), parsed.repeater));
       return true;
     },
   };

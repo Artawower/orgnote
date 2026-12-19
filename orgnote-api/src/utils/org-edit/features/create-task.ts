@@ -1,6 +1,7 @@
 import type { OrgRepeater } from '../../../parser';
-import { format, parseISO } from 'date-fns';
 import { editOrgDocument } from '../edit-org-document';
+import { buildLocalDate } from '../shared/build-local-date';
+import { formatOrgStamp } from '../shared/format-org-timestamp';
 
 const PARENT_TASK_LEVEL = 1;
 const MIN_SAFE_SUBTASK_LEVEL = PARENT_TASK_LEVEL + 1;
@@ -36,8 +37,6 @@ export interface CreateTaskInput {
 
 const DEFAULT_TODO_KEYWORD = 'TODO';
 
-const getDayName = (isoDate: string): string => format(parseISO(isoDate), 'EEE');
-
 const normalizeContent = (content: string): string => {
   const trimmed = content.trimEnd();
   return trimmed ? `${trimmed}\n` : '';
@@ -56,23 +55,25 @@ const buildHeadlineLine = (input: CreateTaskInput): string => {
   return `* ${keyword} ${priorityMark}${input.title.trim()}${tagsMark}\n`;
 };
 
-const buildRepeaterMark = (repeater: OrgScheduleRepeater | undefined): string =>
-  repeater ? ` ${repeater.type}${repeater.value}${repeater.unit}` : '';
+const hasTime = (isoDate: string): boolean => isoDate.includes('T');
 
-const buildTimestamp = (
-  date: string,
-  repeater: OrgScheduleRepeater | undefined,
-  warning: OrgScheduleRepeater | undefined,
-): string => `<${date} ${getDayName(date)}${buildRepeaterMark(repeater)}${buildRepeaterMark(warning)}>`;
+const localDate = (isoDate: string): Date =>
+  buildLocalDate({ date: isoDate, hasTime: hasTime(isoDate), active: true });
 
-const buildScheduledLine = (scheduled: CreateTaskScheduleInput): string => {
-  const start = buildTimestamp(scheduled.date, scheduled.repeater, scheduled.warning);
-  const end = scheduled.to ? `--${buildTimestamp(scheduled.to, undefined, undefined)}` : '';
-  return `SCHEDULED: ${start}${end}\n`;
+export const formatScheduledLine = (scheduled: CreateTaskScheduleInput): string => {
+  const stamp = formatOrgStamp(localDate(scheduled.date), {
+    active: true,
+    withTime: hasTime(scheduled.date),
+    repeater: scheduled.repeater,
+    warning: scheduled.warning,
+    to: scheduled.to ? localDate(scheduled.to) : undefined,
+    toWithTime: scheduled.to ? hasTime(scheduled.to) : undefined,
+  });
+  return `SCHEDULED: ${stamp}\n`;
 };
 
 const buildPlanningBlock = (scheduled: CreateTaskScheduleInput | undefined): string =>
-  scheduled ? buildScheduledLine(scheduled) : '';
+  scheduled ? formatScheduledLine(scheduled) : '';
 
 const buildHabitBlock = (isHabit: boolean | undefined): string =>
   isHabit ? ':PROPERTIES:\n:STYLE: habit\n:END:\n' : '';

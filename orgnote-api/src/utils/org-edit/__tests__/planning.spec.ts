@@ -177,3 +177,98 @@ test('rewindRepeater_returnsFalse_whenNoRepeater', () => {
     expect(doc.headlineAt(0)?.scheduled.rewindRepeater()).toBe(false);
   });
 });
+
+const scheduleAfter = (content: string, edit: Parameters<typeof editOrgDocument>[1]): string =>
+  editOrgDocument(content, edit);
+
+test('scheduledRead returns the end of a time range and of a date range', () => {
+  editOrgDocument(
+    '* A\nSCHEDULED: <2026-01-10 Sat 10:00-11:30>\n* B\nSCHEDULED: <2026-01-10 Sat>--<2026-01-12 Mon>\n',
+    (doc) => {
+      expect(doc.headlineAt(0)?.scheduled.value?.to).toBe('2026-01-10T11:30');
+      expect(doc.headlines()[1]?.scheduled.value?.to).toBe('2026-01-12');
+    }
+  );
+});
+
+test('scheduledSet keeps a time range and its duration when the date moves', () => {
+  const result = scheduleAfter('* TODO Fake\nSCHEDULED: <2026-01-10 Sat 10:00-11:30>\n', (doc) =>
+    doc.headlineAt(0)?.scheduled.set(new Date(2026, 0, 12, 14, 0))
+  );
+
+  expect(result).toBe('* TODO Fake\nSCHEDULED: <2026-01-12 Mon 14:00-15:30>\n');
+});
+
+test('scheduledSet clears the end when to is null', () => {
+  const result = scheduleAfter('* TODO Fake\nSCHEDULED: <2026-01-10 Sat 10:00-11:30>\n', (doc) =>
+    doc.headlineAt(0)?.scheduled.set(new Date(2026, 0, 10, 10, 0), { to: null })
+  );
+
+  expect(result).toBe('* TODO Fake\nSCHEDULED: <2026-01-10 Sat 10:00>\n');
+});
+
+test('scheduledSet rewrites a date range and keeps the other planning entries', () => {
+  const result = scheduleAfter(
+    '* TODO Fake\nDEADLINE: <2026-01-20 Tue> SCHEDULED: <2026-01-10 Sat>--<2026-01-12 Mon>\n',
+    (doc) => doc.headlineAt(0)?.scheduled.set(new Date(2026, 0, 11))
+  );
+
+  expect(result).toContain('SCHEDULED: <2026-01-11 Sun>--<2026-01-13 Tue>');
+  expect(result).toContain('DEADLINE: <2026-01-20 Tue>');
+  expect(result.match(/SCHEDULED:/g)).toHaveLength(1);
+});
+
+test('scheduledSet turns a single date into a range when given an end on another day', () => {
+  const result = scheduleAfter('* TODO Fake\nSCHEDULED: <2026-01-10 Sat>\n', (doc) =>
+    doc.headlineAt(0)?.scheduled.set(new Date(2026, 0, 10), { to: new Date(2026, 0, 12) })
+  );
+
+  expect(result).toBe('* TODO Fake\nSCHEDULED: <2026-01-10 Sat>--<2026-01-12 Mon>\n');
+});
+
+test('scheduledAdvanceRepeater shifts the end of a time range with the start', () => {
+  const result = scheduleAfter('* TODO Fake\nSCHEDULED: <2026-01-10 Sat 10:00-11:30 +1w>\n', (doc) =>
+    doc.headlineAt(0)?.scheduled.advanceRepeater(new Date(2026, 0, 10, 12, 0))
+  );
+
+  expect(result).toBe('* TODO Fake\nSCHEDULED: <2026-01-17 Sat 10:00-11:30 +1w>\n');
+});
+
+test('scheduledSet keeps the end time of a range whose start has no time', () => {
+  const result = scheduleAfter('* TODO Fake\nSCHEDULED: <2026-01-10 Sat>--<2026-01-11 Sun 15:45>\n', (doc) =>
+    doc.headlineAt(0)?.scheduled.set(new Date(2026, 0, 12))
+  );
+
+  expect(result).toBe('* TODO Fake\nSCHEDULED: <2026-01-12 Mon>--<2026-01-13 Tue 15:45>\n');
+});
+
+test('scheduledSet keeps an untimed end of a range whose start has a time', () => {
+  const result = scheduleAfter('* TODO Fake\nSCHEDULED: <2026-01-10 Sat 10:00>--<2026-01-11 Sun>\n', (doc) =>
+    doc.headlineAt(0)?.scheduled.set(new Date(2026, 0, 12, 9, 0))
+  );
+
+  expect(result).toBe('* TODO Fake\nSCHEDULED: <2026-01-12 Mon 09:00>--<2026-01-13 Tue>\n');
+});
+
+test('scheduledSet writes an explicit end with its own time precision', () => {
+  const result = scheduleAfter('* TODO Fake\nbody\n', (doc) =>
+    doc.headlineAt(0)?.scheduled.set(new Date(2026, 0, 10, 10, 0), {
+      withTime: true,
+      to: new Date(2026, 0, 10, 11, 30),
+      toWithTime: true,
+    })
+  );
+
+  expect(result).toContain('SCHEDULED: <2026-01-10 Sat 10:00-11:30>');
+});
+
+test('scheduledSet moves a date range across a daylight saving change by whole days', () => {
+  const previousZone = process.env.TZ;
+  process.env.TZ = 'America/New_York';
+  const result = scheduleAfter('* TODO Fake\nSCHEDULED: <2026-03-07 Sat>--<2026-03-09 Mon>\n', (doc) =>
+    doc.headlineAt(0)?.scheduled.set(new Date(2026, 2, 14))
+  );
+  process.env.TZ = previousZone;
+
+  expect(result).toBe('* TODO Fake\nSCHEDULED: <2026-03-14 Sat>--<2026-03-16 Mon>\n');
+});

@@ -24,16 +24,36 @@ export interface FormatOrgStampOptions {
   withTime: boolean;
   repeater?: OrgRepeater;
   warning?: OrgWarning;
+  to?: Date;
+  toWithTime?: boolean;
 }
+
+const RANGE_SEPARATOR = '--';
+
+const endHasTime = (options: FormatOrgStampOptions): boolean =>
+  options.toWithTime ?? options.withTime;
+
+const isTimeRangeOnOneDay = (date: Date, options: FormatOrgStampOptions): boolean =>
+  !!options.to &&
+  options.withTime &&
+  endHasTime(options) &&
+  formatDateOnly(date) === formatDateOnly(options.to);
+
+const timeOf = (date: Date, options: FormatOrgStampOptions): string => {
+  if (!options.withTime) return '';
+  if (isTimeRangeOnOneDay(date, options)) return ` ${formatTime(date)}-${formatTime(options.to!)}`;
+  return ` ${formatTime(date)}`;
+};
 
 export const formatOrgStamp = (
   date: Date,
   options: FormatOrgStampOptions
 ): string => {
   const brackets: [string, string] = options.active ? ['<', '>'] : ['[', ']'];
-  const datePart = formatDateOnly(date);
-  const timePart = options.withTime ? ` ${formatTime(date)}` : '';
-  return `${brackets[0]}${datePart} ${dayName(date)}${timePart}${formatRepeater(options.repeater)}${formatWarning(options.warning)}${brackets[1]}`;
+  const stamp = `${brackets[0]}${formatDateOnly(date)} ${dayName(date)}${timeOf(date, options)}${formatRepeater(options.repeater)}${formatWarning(options.warning)}${brackets[1]}`;
+  if (!options.to || isTimeRangeOnOneDay(date, options)) return stamp;
+  const end = formatOrgStamp(options.to, { active: options.active, withTime: endHasTime(options) });
+  return `${stamp}${RANGE_SEPARATOR}${end}`;
 };
 
 export const formatInactiveTimestamp = (date: Date): string =>
