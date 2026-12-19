@@ -22,6 +22,9 @@ publish-local:
     cd pkg && yalc publish
 
 
+generate-node-types:
+    cargo run --quiet --example node_types > ../orgnote-api/src/parser/model/node-type.ts
+
 test-update-snapshots:
     cargo insta review
 
