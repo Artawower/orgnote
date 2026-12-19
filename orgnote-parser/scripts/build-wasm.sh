@@ -77,6 +77,7 @@ fi
 
 "$wasm_bindgen" "target/wasm32-unknown-unknown/$profile_dir/orgnote_parser.wasm" \
 	--target "$target" --out-dir "$out_dir" --experimental-reset-state-function
+rm -f "$out_dir/.gitignore"
 
 if [[ "$profile_dir" == "release" && "$optimize" == "true" ]]; then
 	wasm_opt=""

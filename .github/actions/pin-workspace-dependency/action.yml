@@ -1,0 +1,55 @@
+name: Pin workspace dependency
+description: Replace a workspace:* dependency with the version published on npm, so the packed manifest installs outside the monorepo
+
+inputs:
+  package-dir:
+    description: Workspace package that is about to be published
+    required: true
+  dependency-dir:
+    description: Workspace directory of the dependency to pin
+    required: true
+  wait-seconds:
+    description: How long to wait for the dependency version to appear on npm (published by its own workflow in the same push)
+    required: false
+    default: '900'
+
+runs:
+  using: composite
+  steps:
+    - name: Resolve and pin the published dependency version
+      shell: bash
+      env:
+        BASE_SHA: ${{ github.event.before }}
+        BRANCH: ${{ github.ref_name }}
+        COMMIT_SHA: ${{ github.sha }}
+        DEPENDENCY_DIR: ${{ inputs.dependency-dir }}
+        PACKAGE_DIR: ${{ inputs.package-dir }}
+        WAIT_SECONDS: ${{ inputs.wait-seconds }}
+      run: |
+        NAME="$(jq -er '.name' "${DEPENDENCY_DIR}/package.json")"
+        VERSION="$(jq -er '.version' "${DEPENDENCY_DIR}/package.json")"
+
+        PREVIOUS_VERSION="$(git show "${BASE_SHA}:${DEPENDENCY_DIR}/package.json" 2>/dev/null | jq -r '.version' || true)"
+
+        if [ "$BRANCH" != dev ]; then
+          RESOLVED="$VERSION"
+        elif [ "$PREVIOUS_VERSION" != "$VERSION" ]; then
+          RESOLVED="${VERSION}-dev.${COMMIT_SHA::7}"
+        else
+          RESOLVED="$(npm view "${NAME}@dev" version 2>/dev/null || true)"
+          RESOLVED="${RESOLVED:-$VERSION}"
+        fi
+
+        DEADLINE=$((SECONDS + WAIT_SECONDS))
+        until npm view "${NAME}@${RESOLVED}" version >/dev/null 2>&1; do
+          if [ "$SECONDS" -ge "$DEADLINE" ]; then
+            echo "::error::${NAME}@${RESOLVED} is not on npm; publish it before ${PACKAGE_DIR}."
+            exit 1
+          fi
+          echo "Waiting for ${NAME}@${RESOLVED} on npm..."
+          sleep 30
+        done
+
+        cd "$PACKAGE_DIR"
+        npm pkg set "dependencies.${NAME}=${RESOLVED}"
+        echo "Pinned ${NAME} to ${RESOLVED} in ${PACKAGE_DIR}."

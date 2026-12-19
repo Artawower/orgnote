@@ -37,6 +37,10 @@ jobs:
       - uses: ./.github/actions/setup-workspace
         with:
           build-api: 'false'
+      - uses: ./.github/actions/pin-workspace-dependency
+        with:
+          package-dir: orgnote-api
+          dependency-dir: orgnote-parser
       - uses: ./.github/actions/publish-npm-package
         with:
           package-dir: orgnote-api
