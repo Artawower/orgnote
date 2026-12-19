@@ -17,11 +17,6 @@ test-wasm:
     ./scripts/build-wasm.sh nodejs
     node scripts/smoke_wasm.mjs
 
-compat:
-    ./scripts/build-wasm.sh nodejs
-    npm ci --prefix scripts/compat
-    node scripts/validate_complex.mjs
-
 publish-local:
     ./scripts/build-wasm.sh web
     cd pkg && yalc publish

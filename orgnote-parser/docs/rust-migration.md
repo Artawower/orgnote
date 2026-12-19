@@ -7,7 +7,7 @@
 
 The phase plan below is the original migration history. The current state and the remaining work are tracked in the OrgNote plan: the facade, hydration and cooperative CodeMirror integration are done; publishing and the device and platform check remain. Reuse of unchanged regions after edits moved to OrgNote `docs/plan/rust-parser-incremental-edits.md`.
 
-Parser-stage state, checked by the live comparison in `tests/compat` against `org-mode-ast@0.13.6`:
+Parser-stage state at the end of the migration, checked by a live comparison against `org-mode-ast@0.13.6` (removed after the migration; it is in the version history, and its corpus stays in `tests/fixtures/corpus.json`):
 
 - Blockers B1–B10 and TS parity items D1–D7 are resolved. B7/B8 are guarded by the lifecycle contract, B11 is the comparison driver itself.
 - The corpus has 369 cases (TS spec inputs, plan blockers, synthetic coverage): 322 match TS, 47 differ only by recorded permanent deviations, 0 fail. No tracked open difference (E-item) remains.

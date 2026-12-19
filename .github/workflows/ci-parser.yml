@@ -47,7 +47,7 @@ jobs:
         run: cargo clippy --all-targets --all-features -- -D warnings
 
   wasm:
-    name: WASM smoke and TS comparison
+    name: WASM smoke
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -68,7 +68,3 @@ jobs:
         run: ./scripts/build-wasm.sh nodejs --release
       - name: Smoke test
         run: node scripts/smoke_wasm.mjs
-      - name: Compare with TypeScript baseline
-        run: |
-          npm ci --prefix scripts/compat
-          node scripts/validate_complex.mjs
