@@ -1,23 +1,24 @@
 import { beforeAll, expect, test } from 'vitest';
 import {
   initParserSync,
+  NodeType,
+  parseOrg,
   parseOrgTimestamp,
-  parseOrgTree,
-  parseOrgTreeWithMeta,
+  parseOrgWithMeta,
 } from '../index';
 import { readParserWasm } from './wasm-bytes';
 
 beforeAll(() => initParserSync(readParserWasm()));
 
-test('parseOrgTree returns the tree with UTF-16 ranges', () => {
-  const tree = parseOrgTree('* Привет 😀\ntext\n');
-  expect(tree.type).toBe('root');
+test('parseOrg returns the tree with UTF-16 ranges', () => {
+  const tree = parseOrg('* Привет 😀\ntext\n');
+  expect(tree.type).toBe(NodeType.Root);
   expect(tree.end).toBe('* Привет 😀\ntext\n'.length);
-  expect(tree.children?.[0]?.type).toBe('headline');
+  expect(tree.children[0]?.type).toBe(NodeType.Headline);
 });
 
-test('parseOrgTreeWithMeta collects heading metadata', () => {
-  const tree = parseOrgTreeWithMeta(
+test('parseOrgWithMeta collects heading metadata', () => {
+  const tree = parseOrgWithMeta(
     '* TODO a\nSCHEDULED: <2026-01-10 Sat 9:00-10:30>\n'
   );
   const scheduled = tree.meta?.headings?.[0]?.scheduled;

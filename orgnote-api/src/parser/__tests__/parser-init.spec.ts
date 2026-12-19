@@ -9,16 +9,16 @@ beforeAll(async () => {
   parser = await import('../index');
 });
 
-test('parseOrgTree throws ParserNotReadyError before initialization', () => {
+test('parseOrg throws ParserNotReadyError before initialization', () => {
   expect(parser.isParserReady()).toBe(false);
-  expect(() => parser.parseOrgTree('* a')).toThrow(parser.ParserNotReadyError);
+  expect(() => parser.parseOrg('* a')).toThrow(parser.ParserNotReadyError);
 });
 
 test('initParser loads the module once for concurrent callers', async () => {
   const bytes = readParserWasm();
   await Promise.all([parser.initParser(bytes), parser.initParser(bytes)]);
   expect(parser.isParserReady()).toBe(true);
-  expect(parser.parseOrgTree('* a').children?.[0]?.type).toBe('headline');
+  expect(parser.parseOrg('* a').children[0]?.type).toBe('headline');
 });
 
 test('initParser resolves immediately once the parser is ready', async () => {
