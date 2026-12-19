@@ -1,13 +1,7 @@
-import {
-  parse,
-  parse_flat,
-  parse_flat_with_meta,
-  parse_org_timestamp,
-  parse_with_meta,
-} from 'orgnote-parser';
+import { parse_flat, parse_flat_with_meta, parse_org_timestamp } from 'orgnote-parser';
 import { buildOrgTree } from './model/build-tree';
 import type { OrgNode } from './model/org-node';
-import type { ParsedOrgTimestamp, RawOrgNode } from 'orgnote-parser';
+import type { ParsedOrgTimestamp } from 'orgnote-parser';
 import { callParser } from './runtime';
 
 export { initParser, initParserSync, isParserReady } from './runtime';
@@ -21,26 +15,15 @@ export type {
   OrgDate,
   OrgRepeater,
   ParsedOrgTimestamp,
-  RawOrgNode,
   RepeaterType,
   TimeUnit,
 } from 'orgnote-parser';
 export * from './model';
 
-/** Parse Org text into the raw Rust tree. */
-export const parseOrgTree = (text: string): RawOrgNode => callParser(() => parse(text));
-
-/** Parse Org text into the raw Rust tree with document metadata on the root. */
-export const parseOrgTreeWithMeta = (text: string): RawOrgNode =>
-  callParser(() => parse_with_meta(text));
-
-/** Parse one Org timestamp such as `<2026-01-10 Sat 10:00-11:30 +1w>`. */
 export const parseOrgTimestamp = (raw: string): ParsedOrgTimestamp | undefined =>
   callParser(() => parse_org_timestamp(raw) ?? undefined);
 
-/** Parse Org text into the node tree. */
 export const parseOrg = (text: string): OrgNode => callParser(() => buildOrgTree(parse_flat(text)));
 
-/** Parse Org text into the node tree with document metadata on `root.meta`. */
 export const parseOrgWithMeta = (text: string): OrgNode =>
   callParser(() => buildOrgTree(parse_flat_with_meta(text)));

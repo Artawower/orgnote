@@ -1,12 +1,8 @@
 import { beforeAll, expect, test } from 'vitest';
-import type { OrgNode, RawOrgNode } from '../index';
-import {
-  initParserSync,
-  NodeType,
-  parseOrg,
-  parseOrgTree,
-  parseOrgWithMeta,
-} from '../index';
+import { parse } from 'orgnote-parser';
+import type { RawOrgNode } from 'orgnote-parser';
+import type { OrgNode } from '../index';
+import { initParserSync, NodeType, parseOrg, parseOrgWithMeta } from '../index';
 import { readCorpusInputs } from './corpus';
 import { readParserWasm } from './wasm-bytes';
 
@@ -35,11 +31,11 @@ const toRaw = (node: OrgNode): RawOrgNode => {
   };
 };
 
-test('parseOrg builds the same tree as parseOrgTree for every corpus input', () => {
+test('parseOrg builds the same tree as the raw Rust parse for every corpus input', () => {
   const inputs = readCorpusInputs();
   expect(inputs.length).toBeGreaterThan(300);
   inputs.forEach((text) => {
-    expect(toRaw(parseOrg(text))).toEqual(parseOrgTree(text));
+    expect(toRaw(parseOrg(text))).toEqual(parse(text));
   });
 });
 
@@ -58,7 +54,7 @@ test('NodeType covers every node type in the corpus', () => {
       (part) => part && collect(part)
     );
   };
-  readCorpusInputs().forEach((text) => collect(parseOrgTree(text)));
+  readCorpusInputs().forEach((text) => collect(parse(text)));
   expect([...seen].filter((type) => !known.has(type))).toEqual([]);
 });
 

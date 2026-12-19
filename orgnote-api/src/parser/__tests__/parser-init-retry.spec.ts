@@ -18,5 +18,5 @@ test('initParser accepts a promised URL', async () => {
   const url = `data:application/wasm;base64,${readParserWasm().toString('base64')}`;
   await parser.initParser(Promise.resolve(url));
   expect(parser.isParserReady()).toBe(true);
-  expect(parser.parseOrgTree('* a').children?.[0]?.type).toBe('headline');
+  expect(parser.parseOrg('* a').children[0]?.type).toBe('headline');
 });
