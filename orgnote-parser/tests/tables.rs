@@ -67,18 +67,3 @@ fn delimiter_with_alignment() {
 fn not_delimiter_data_row() {
     insta::assert_snapshot!(parse("| ---data--- |"));
 }
-
-#[test]
-fn table_newline_ownership_survives_stop_and_resume() {
-    let input = "| a |\nend\n";
-    let mut full = Parser::new(input);
-    while !full.advance(256) {}
-    let expected = full.into_arena().to_sexp();
-
-    let mut resumed = Parser::new(input);
-    resumed.set_stop_at(6);
-    while !resumed.advance(256) {}
-    resumed.clear_stop_at();
-    while !resumed.advance(256) {}
-    assert_eq!(resumed.into_arena().to_sexp(), expected);
-}

@@ -9,13 +9,6 @@ pub fn parse_single_bracket(builder: &mut AstBuilder, start: usize, end: usize) 
         .or_else(|| parse_progress(builder, start, end, inner))
 }
 
-pub fn collect_inner_text(value: &str) -> &str {
-    value
-        .strip_prefix('[')
-        .and_then(|text| text.strip_suffix(']'))
-        .unwrap_or(value)
-}
-
 fn parse_checkbox(
     builder: &mut AstBuilder,
     start: usize,

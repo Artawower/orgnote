@@ -50,10 +50,6 @@ impl AstBuilder {
         }
     }
 
-    pub fn with_input(input: &str) -> Self {
-        Self::with_shared_input(Arc::from(input))
-    }
-
     pub fn with_shared_input(input: Arc<str>) -> Self {
         let scan_limit = input.len();
         Self {
@@ -75,8 +71,8 @@ impl AstBuilder {
         &self.input
     }
 
-    pub fn set_scan_limit(&mut self, limit: Option<usize>) {
-        self.scan_limit = limit.unwrap_or(self.input.len()).min(self.input.len());
+    pub fn set_scan_limit(&mut self, limit: usize) {
+        self.scan_limit = limit.min(self.input.len());
     }
 
     /// Scans forward from `start` to find first occurrence of `close`.

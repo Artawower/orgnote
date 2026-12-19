@@ -5,41 +5,31 @@ use super::types::{ClockEntry, Heading, MetaInfo, OrgDate};
 use crate::parser::handlers::link::{find_link_url, is_image_url};
 use crate::types::{arena::Arena, config::ParserConfig, node::NodeId, node_type::NodeType};
 
-pub fn collect(arena: &Arena, stop_at_non_root: bool) -> MetaInfo {
-    collect_with_config(arena, stop_at_non_root, &ParserConfig::default())
-}
-
-pub fn collect_with_config(
-    arena: &Arena,
-    stop_at_non_root: bool,
-    config: &ParserConfig,
-) -> MetaInfo {
-    let mut walk = MetaWalk::new(arena, stop_at_non_root);
+pub fn collect_with_config(arena: &Arena, config: &ParserConfig) -> MetaInfo {
+    let mut walk = MetaWalk::new(arena);
     while !walk.step(arena, config, usize::MAX) {}
     walk.finish()
 }
 
 pub struct MetaWalk {
-    stop_at_non_root: bool,
-    pending: Vec<(NodeId, bool)>,
+    pending: Vec<NodeId>,
     meta: MetaInfo,
 }
 
 impl MetaWalk {
-    pub fn new(arena: &Arena, stop_at_non_root: bool) -> Self {
+    pub fn new(arena: &Arena) -> Self {
         Self {
-            stop_at_non_root,
-            pending: vec![(arena.root_id(), false)],
+            pending: vec![arena.root_id()],
             meta: MetaInfo::default(),
         }
     }
 
     pub fn step(&mut self, arena: &Arena, config: &ParserConfig, max_nodes: usize) -> bool {
         for _ in 0..max_nodes {
-            let Some((node_id, inside_non_root)) = self.pending.pop() else {
+            let Some(node_id) = self.pending.pop() else {
                 return true;
             };
-            self.visit(arena, config, node_id, inside_non_root);
+            self.visit(arena, config, node_id);
         }
         self.pending.is_empty()
     }
@@ -48,17 +38,7 @@ impl MetaWalk {
         self.meta
     }
 
-    fn visit(
-        &mut self,
-        arena: &Arena,
-        config: &ParserConfig,
-        node_id: NodeId,
-        inside_non_root: bool,
-    ) {
-        if self.stop_at_non_root && inside_non_root {
-            return;
-        }
-
+    fn visit(&mut self, arena: &Arena, config: &ParserConfig, node_id: NodeId) {
         collect_from_keyword(arena, node_id, &mut self.meta);
         collect_from_property(arena, node_id, &mut self.meta);
         collect_image(arena, node_id, &mut self.meta, &config.img_extensions);
@@ -66,16 +46,9 @@ impl MetaWalk {
         collect_connected_note(arena, node_id, &mut self.meta);
 
         let node = arena.get(node_id);
-        let is_structural = matches!(node.node_type, NodeType::Headline | NodeType::Section);
-        self.pending
-            .extend(node.section.map(|section| (section, true)));
-        self.pending.extend(node.title.map(|title| (title, true)));
-        self.pending.extend(
-            node.children
-                .iter()
-                .rev()
-                .map(|&child| (child, inside_non_root || is_structural)),
-        );
+        self.pending.extend(node.section);
+        self.pending.extend(node.title);
+        self.pending.extend(node.children.iter().rev().copied());
     }
 }
 

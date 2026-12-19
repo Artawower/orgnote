@@ -213,19 +213,6 @@ impl ParseContext {
             .and_then(|id| arena.get(id).value.as_deref().map(|v| v.len() / 2))
             .unwrap_or(0)
     }
-    pub fn setup_new_parent_list_by_level(&mut self, arena: &Arena) -> Option<NodeId> {
-        let level = self.list_level(arena);
-        self.list
-            .nested_lists
-            .retain(|list_id| arena.get(*list_id).level.unwrap_or(0) <= level);
-        self.list.last_list()
-    }
-    pub fn last_list_item(&self, arena: &Arena) -> Option<NodeId> {
-        self.list
-            .nested_lists
-            .last()
-            .and_then(|list_id| arena.get(*list_id).children.last().copied())
-    }
     pub fn is_list_operator(text: &str) -> bool {
         let re_unordered = text == "- " || text == "+ ";
         let re_ordered = text.len() >= 3 && {
@@ -246,38 +233,4 @@ impl ParseContext {
     pub fn reset_indent(&mut self) {
         self.list.next_indent_node = None;
     }
-
-    // ── Block delegation ──────────────────────────────────────────────────
-
-    pub fn reset_src_block_info(&mut self) {
-        self.block.src_block_begin = None;
-    }
-    pub fn reset_block_info(&mut self) {
-        self.block.reset();
-    }
-
-    // ── LaTeX ─────────────────────────────────────────────────────────────
-
-    pub fn reset_latex_environment_info(&mut self) {
-        self.begin_latex_env_keyword = None;
-        self.end_latex_env_keyword = None;
-        self.begin_latex_bracket = None;
-    }
-
-    // ── Flat aliases for back-compat (used in handlers) ───────────────────
-    // These allow gradual migration: callers can use ctx.list.nested_lists instead
-    // of ctx.list.list.nested_lists until each handler is updated.
-
-    pub fn nested_lists_ref(&self) -> &Vec<NodeId> {
-        &self.list.nested_lists
-    }
-
-    pub fn markup_stack_ref(&self) -> &Vec<(NodeId, NodeType)> {
-        &self.markup.stack
-    }
-
-    #[allow(dead_code)]
-    pub fn exit_nested_list_in_ranges(&mut self, _start: usize, _end: usize) {}
-    #[allow(dead_code)]
-    pub fn exit_section_by_range(&mut self, _start: usize, _end: usize) {}
 }

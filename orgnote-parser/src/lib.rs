@@ -207,10 +207,7 @@ impl OrgParser {
         if !self.inner.is_complete() {
             return self.start_flatten();
         }
-        FinishStage::Meta(meta::collectors::MetaWalk::new(
-            &self.inner.builder.arena,
-            false,
-        ))
+        FinishStage::Meta(meta::collectors::MetaWalk::new(&self.inner.builder.arena))
     }
 
     fn start_flatten(&self) -> FinishStage {
