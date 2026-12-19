@@ -1,6 +1,6 @@
 {
   "name": "orgnote-api",
-  "version": "0.67.2",
+  "version": "0.68.0",
   "description": "Official API for creating extensions for OrgNote app",
   "type": "module",
   "main": "./dist/index.js",

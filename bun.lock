@@ -7,7 +7,7 @@
     },
     "orgnote-api": {
       "name": "orgnote-api",
-      "version": "0.67.2",
+      "version": "0.68.0",
       "dependencies": {
         "axios": "1.22.0",
         "date-fns": "2.30.0",
