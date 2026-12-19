@@ -1,16 +1,11 @@
 import { readFileSync } from 'fs';
-import { createRequire } from 'module';
-import { dirname, join } from 'path';
+import { fileURLToPath } from 'url';
 
-const require = createRequire(import.meta.url);
+const CORPUS_PATH = fileURLToPath(
+  new URL('../../../../orgnote-parser/tests/compat/corpus.json', import.meta.url)
+);
 
-/** Inputs of the parser's comparison corpus (synthetic Org documents). */
-export const readCorpusInputs = (): string[] => {
-  const dist = dirname(
-    require.resolve('orgnote-parser/orgnote_parser_bg.wasm')
+export const readCorpusInputs = (): string[] =>
+  JSON.parse(readFileSync(CORPUS_PATH, 'utf8')).map(
+    (entry: { text: string }) => entry.text
   );
-  const corpus = JSON.parse(
-    readFileSync(join(dist, '..', 'tests', 'compat', 'corpus.json'), 'utf8')
-  );
-  return corpus.map((entry: { text: string }) => entry.text);
-};
