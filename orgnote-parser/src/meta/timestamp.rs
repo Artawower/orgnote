@@ -2,6 +2,7 @@ use super::types::{OrgDate, OrgRepeater};
 
 const REPEATER_OPERATORS: &[&str] = &["++", ".+", "+"];
 const WARNING_OPERATORS: &[&str] = &["--", "-"];
+const RANGE_SEPARATOR: &str = "--";
 const MARK_UNITS: &[char] = &['h', 'd', 'w', 'm', 'y'];
 /// Characters a day name cannot contain, as in Emacs `org-ts-regexp`.
 const DAY_NAME_EXCLUDED: &[char] = &['+', '-', ']', '>'];
@@ -24,7 +25,26 @@ pub fn is_org_timestamp(raw: &str) -> bool {
 }
 
 pub fn parse_org_timestamp(raw: &str) -> Option<OrgDate> {
-    let timestamp = parse_timestamp(raw.trim())?;
+    let raw = raw.trim();
+    let Some((start, end)) = split_range(raw) else {
+        return parse_single_timestamp(raw);
+    };
+    let start = parse_single_timestamp(start)?;
+    let end = parse_single_timestamp(end)?;
+    Some(OrgDate {
+        to: Some(end.date),
+        ..start
+    })
+}
+
+fn split_range(raw: &str) -> Option<(&str, &str)> {
+    raw.match_indices(RANGE_SEPARATOR)
+        .map(|(index, separator)| (&raw[..index], &raw[index + separator.len()..]))
+        .find(|(start, end)| start.ends_with(['>', ']']) && end.starts_with(['<', '[']))
+}
+
+fn parse_single_timestamp(raw: &str) -> Option<OrgDate> {
+    let timestamp = parse_timestamp(raw)?;
     let with_time = |time: &str| format!("{}T{time}", timestamp.date);
     Some(OrgDate {
         date: timestamp
@@ -182,6 +202,58 @@ mod tests {
                 .map(|warning| warning.value),
             Some(1)
         );
+    }
+
+    #[test]
+    fn date_range_takes_the_end_from_the_second_timestamp() {
+        let parsed = parse_org_timestamp("<2024-01-15 Mon>--<2024-01-17 Wed>");
+        assert_eq!(
+            parsed.as_ref().map(|date| date.date.as_str()),
+            Some("2024-01-15")
+        );
+        assert_eq!(
+            parsed.and_then(|date| date.to),
+            Some("2024-01-17".to_string())
+        );
+    }
+
+    #[test]
+    fn date_range_keeps_the_time_of_each_end() {
+        let parsed = parse_org_timestamp("<2024-01-15 Mon>--<2024-01-16 Tue 15:45>");
+        assert_eq!(parsed.as_ref().map(|date| date.has_time), Some(false));
+        assert_eq!(
+            parsed.and_then(|date| date.to),
+            Some("2024-01-16T15:45".to_string())
+        );
+    }
+
+    #[test]
+    fn date_range_keeps_the_repeater_of_the_start() {
+        let parsed = parse_org_timestamp("<2024-01-15 Mon +1w>--<2024-01-16 Tue>");
+        assert_eq!(
+            parsed
+                .and_then(|date| date.repeater)
+                .map(|repeater| repeater.value),
+            Some(1)
+        );
+    }
+
+    #[test]
+    fn warning_with_two_dashes_is_not_a_range() {
+        let parsed = parse_org_timestamp("<2024-01-15 Mon --2d>");
+        assert_eq!(
+            parsed
+                .as_ref()
+                .and_then(|date| date.warning.as_ref())
+                .map(|warning| warning.value),
+            Some(2)
+        );
+        assert_eq!(parsed.and_then(|date| date.to), None);
+    }
+
+    #[test]
+    fn range_with_an_invalid_end_is_rejected() {
+        assert!(parse_org_timestamp("<2024-01-15 Mon>--<not a date>").is_none());
     }
 
     #[test]
