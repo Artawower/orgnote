@@ -16,6 +16,7 @@ const NODE_NAMES = [
   ...Object.values(NodeType),
   'FileTag',
   'ListBullet',
+  'ProgressMark',
   ...Array.from({ length: MAX_HEADLINE_NAME_LEVEL }, (_, index) => headlineName(index + 1)),
 ];
 
@@ -45,6 +46,7 @@ const nodeName = (node: OrgNode): string => {
     return 'ListBullet';
   }
   if (node.is(NodeType.Text) && node.parent?.is(NodeType.TagList)) return 'FileTag';
+  if (node.is(NodeType.Operator) && node.parent?.is(NodeType.Progress)) return 'ProgressMark';
   return node.type;
 };
 
