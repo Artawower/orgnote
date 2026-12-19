@@ -11,42 +11,17 @@
 
 <script lang="ts" setup>
 import { computed } from 'vue';
-import { walkTree, type OrgNode } from 'orgnote-api/parser';
 import { api } from 'src/boot/api';
 import { storeToRefs } from 'pinia';
 import AppFlex from './AppFlex.vue';
-import { escapeHtml } from 'src/utils/escape-html';
+import { useAstDump } from 'src/composables/ast-dump';
 
 const editorStore = api.core.useEditor();
 const { activeContext } = storeToRefs(editorStore);
 
-const orgNode = computed(() => activeContext.value?.orgNode);
+const orgNode = computed(() => activeContext.value?.orgNode ?? undefined);
 const cursorPosition = computed(() => activeContext.value?.cursorPosition ?? 0);
-
-const findNodeAtCursor = (node: OrgNode, position: number): OrgNode | null => {
-  let foundNode: OrgNode | null = null;
-  walkTree(node, (n: OrgNode) => {
-    if (n.start <= position && n.end >= position) {
-      foundNode = n;
-    }
-    return false;
-  });
-  return foundNode;
-};
-
-const formattedTree = computed(() => {
-  const node = orgNode.value;
-  if (!node) return '';
-
-  const selectedNode = findNodeAtCursor(node, cursorPosition.value);
-  const [start, end] = [selectedNode?.start, selectedNode?.end];
-  const escaped = escapeHtml(node.toString());
-
-  return escaped.replace(
-    `[${start}-${end}]`,
-    `<span class="highlighted-range">[${start}-${end}]</span>`,
-  );
-});
+const formattedTree = useAstDump(orgNode, cursorPosition);
 </script>
 
 <style lang="scss" scoped>
