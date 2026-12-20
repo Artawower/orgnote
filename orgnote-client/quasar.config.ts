@@ -2,6 +2,7 @@
 // https://v2.quasar.dev/quasar-cli-vite/quasar-config-file
 
 import { defineConfig } from '#q-app/wrappers';
+import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import fs from 'fs';
 
@@ -46,7 +47,16 @@ const getEnableDevtools = (): boolean => process.env[ENABLE_DEVTOOLS_ENV_NAME] =
 const getMacSigningIdentity = (): string | undefined =>
   process.env[MACOS_SIGNING_IDENTITY_ENV_NAME]?.trim() || undefined;
 
+const PARSER_DIR = fileURLToPath(new URL('../orgnote-parser/', import.meta.url));
+const PARSER_BUILD_TYPES = `${PARSER_DIR}dist/orgnote_parser.d.ts`;
+
+const ensureParserBuild = (): void => {
+  if (fs.existsSync(PARSER_BUILD_TYPES)) return;
+  execFileSync('bun', ['run', 'build'], { cwd: PARSER_DIR, stdio: 'inherit' });
+};
+
 export default defineConfig((ctx) => {
+  if (ctx.dev) ensureParserBuild();
   const updateChannel = getUpdateChannel();
   const enableDevtools = getEnableDevtools();
 
