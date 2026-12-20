@@ -102,7 +102,7 @@
     },
     "orgnote-client": {
       "name": "orgnote-client",
-      "version": "0.68.14",
+      "version": "0.69.0",
       "dependencies": {
         "@capacitor/app": "^7.1.0",
         "@capacitor/browser": "^8.0.0",
