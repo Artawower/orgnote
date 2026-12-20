@@ -1,6 +1,10 @@
 import { EditorView } from '@codemirror/view';
+import { Transaction } from '@codemirror/state';
 import { api } from 'src/boot/api';
 import { useEditorState, type UseEditorStateOptions } from './use-editor-state';
+import { setCursorToEOF } from './use-cursor';
+import { documentChanges } from './document-changes';
+import { selectionContext } from './use-active-context';
 
 export type UseEditorViewOptions = Omit<UseEditorStateOptions, 'editorViewGetter'>;
 
@@ -36,8 +40,7 @@ export const useEditorView = (options: UseEditorViewOptions) => {
 
     editorStore.setActiveContext({
       orgNode: orgNode.value,
-      cursorPosition: 0,
-      selection: '',
+      ...selectionContext(editorView.state),
       editorViewGetter: getEditorView,
       filePath: options.filePathGetter?.(),
       focused: editorView.hasFocus,
@@ -75,14 +78,12 @@ export const useEditorView = (options: UseEditorViewOptions) => {
     if (!editorView) return;
 
     const currentContent = editorView.state.doc.toString();
-    if (currentContent === content) return;
+    const nextContent = editorView.state.toText(content).toString();
+    if (currentContent === nextContent) return;
 
     editorView.dispatch({
-      changes: {
-        from: 0,
-        to: currentContent.length,
-        insert: content,
-      },
+      changes: documentChanges(currentContent, nextContent),
+      annotations: Transaction.addToHistory.of(false),
     });
   };
 
@@ -99,6 +100,7 @@ export const useEditorView = (options: UseEditorViewOptions) => {
 
     currentDocumentKey = documentKey;
     resetState(content);
+    setCursorToEOF(editorView);
     setEditorView(editorView);
     reconfigureWidgets(editorView);
     refreshActiveContext();

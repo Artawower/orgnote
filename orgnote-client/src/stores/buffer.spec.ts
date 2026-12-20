@@ -715,3 +715,99 @@ test('provider without watch does not set up watcher', async () => {
 
   expect(mockWatchers.has('path')).toBe(false);
 });
+
+const deferredReads = (path: string) => {
+  const pending: Array<(content: Uint8Array) => void> = [];
+  const provider = createFileProvider();
+  provider.read = (readPath: string) =>
+    readPath === path
+      ? new Promise<Uint8Array>((resolve) => pending.push(resolve))
+      : Promise.resolve(mockFileContents.get(readPath) ?? new Uint8Array(0));
+  mockProviders.set('file', provider);
+  return pending;
+};
+
+const resolveRead = (pending: Array<(content: Uint8Array) => void>, index: number, text: string) => {
+  const resolve = pending[index];
+  if (!resolve) throw new Error(`read ${index} was not started`);
+  resolve(textEncoder.encode(text));
+};
+
+const triggerExternalChange = (path: string): void => {
+  const watcher = mockWatchers.get(path);
+  if (!watcher) throw new Error(`no watcher for ${path}`);
+  watcher({ type: 'modify', path });
+};
+
+test('external file change keeps edits made while the reload was reading', async () => {
+  const store = useBufferStore();
+  const path = '/notes/race.org';
+  mockFileContents.set(path, textEncoder.encode('Original'));
+  const buffer = await store.getOrCreateBuffer(path);
+  const pendingReads = deferredReads(path);
+
+  triggerExternalChange(path);
+  expect(pendingReads).toHaveLength(1);
+  expect(buffer.isLoading).toBe(true);
+  buffer.setText('Original typed during read');
+  resolveRead(pendingReads, 0, 'Original');
+  await vi.runAllTimersAsync();
+
+  expect(buffer.text).toBe('Original typed during read');
+  expect(buffer.isLoading).toBe(false);
+  expect(textDecoder.decode(mockFileContents.get(path))).toBe('Original typed during read');
+});
+
+test('external file change applies only the latest of overlapping reloads', async () => {
+  const store = useBufferStore();
+  const path = '/notes/out-of-order.org';
+  mockFileContents.set(path, textEncoder.encode('Original'));
+  const buffer = await store.getOrCreateBuffer(path);
+  const pendingReads = deferredReads(path);
+
+  triggerExternalChange(path);
+  triggerExternalChange(path);
+  expect(pendingReads).toHaveLength(2);
+  resolveRead(pendingReads, 1, 'Newest');
+  await vi.runAllTimersAsync();
+  resolveRead(pendingReads, 0, 'Stale');
+  await vi.runAllTimersAsync();
+
+  expect(buffer.text).toBe('Newest');
+  expect(buffer.isLoading).toBe(false);
+});
+
+test('getOrCreateBuffer keeps the file when the placeholder is edited during the first read', async () => {
+  const store = useBufferStore();
+  const path = '/notes/slow-first-load.org';
+  const pendingReads = deferredReads(path);
+
+  const bufferPromise = store.getOrCreateBuffer(path);
+  expect(pendingReads).toHaveLength(1);
+  store.getBufferByUri(path)?.setText('early');
+  resolveRead(pendingReads, 0, 'existing file');
+  const buffer = await bufferPromise;
+
+  expect(buffer.text).toBe('existing file');
+  buffer.setText('existing file!');
+  await vi.runAllTimersAsync();
+  expect(textDecoder.decode(mockFileContents.get(path))).toBe('existing file!');
+});
+
+test('external file change with a missing provider drops the superseded read', async () => {
+  const store = useBufferStore();
+  const path = '/notes/provider-gone.org';
+  mockFileContents.set(path, textEncoder.encode('Original'));
+  const buffer = await store.getOrCreateBuffer(path);
+  const pendingReads = deferredReads(path);
+
+  triggerExternalChange(path);
+  mockProviders.delete('file');
+  triggerExternalChange(path);
+  resolveRead(pendingReads, 0, 'Stale');
+  await vi.runAllTimersAsync();
+
+  expect(buffer.text).toBe('Original');
+  expect(buffer.errors).toHaveLength(1);
+  expect(buffer.isLoading).toBe(false);
+});

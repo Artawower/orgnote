@@ -118,11 +118,41 @@ export const useBufferStore = defineStore<string, BufferStore>('buffers', (): Bu
     buffer.isSaving = false;
   };
 
+  const latestLoadIds = new Map<string, number>();
+  let nextLoadId = 0;
+
+  const startLoad = (buffer: OrgBuffer): number => {
+    nextLoadId += 1;
+    latestLoadIds.set(buffer.uri, nextLoadId);
+    return nextLoadId;
+  };
+
+  const finishLoad = (buffer: OrgBuffer, loadId: number): boolean => {
+    if (latestLoadIds.get(buffer.uri) !== loadId) return false;
+    latestLoadIds.delete(buffer.uri);
+    return true;
+  };
+
+  const applyLoadedContent = (
+    buffer: OrgBuffer,
+    content: Uint8Array,
+    contentBeforeRead: Uint8Array,
+  ): void => {
+    buffer.isLoading = false;
+    const wasLoaded = buffer.metadata.originalRawContent !== undefined;
+    // Edits made while a reload was in flight are newer than the file snapshot.
+    if (wasLoaded && buffer.rawContent !== contentBeforeRead) return;
+    buffer.rawContent = content;
+    buffer.metadata.originalRawContent = new Uint8Array(content);
+  };
+
   const loadBufferContent = async (buffer: OrgBuffer): Promise<void> => {
     buffer.isLoading = true;
+    const loadId = startLoad(buffer);
 
     const provider = getProvider(buffer.scheme);
     if (!provider) {
+      finishLoad(buffer, loadId);
       const errorMsg = `No provider registered for scheme: ${buffer.scheme}`;
       reporter.reportError(new Error(errorMsg));
       buffer.errors.push(errorMsg);
@@ -130,9 +160,11 @@ export const useBufferStore = defineStore<string, BufferStore>('buffers', (): Bu
       return;
     }
 
+    const contentBeforeRead = buffer.rawContent;
     const result = await to(provider.read.bind(provider), `Failed to load: ${buffer.uri}`)(
       buffer.path,
     );
+    if (!finishLoad(buffer, loadId)) return;
 
     if (result.isErr()) {
       reporter.reportError(result.error);
@@ -141,9 +173,7 @@ export const useBufferStore = defineStore<string, BufferStore>('buffers', (): Bu
       return;
     }
 
-    buffer.rawContent = result.value;
-    buffer.metadata.originalRawContent = new Uint8Array(result.value);
-    buffer.isLoading = false;
+    applyLoadedContent(buffer, result.value, contentBeforeRead);
   };
 
   const getSaveDelayMs = (): number => config.config.editor.saveDelayMs ?? DEFAULT_SAVE_DELAY_MS;
