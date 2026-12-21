@@ -1,191 +1,185 @@
-import { ref, reactive } from 'vue';
-import type { EditorView } from '@codemirror/view';
-import { vi, describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { EditorView } from '@codemirror/view';
+import { EDITOR_BOTTOM_PANEL_ATTRIBUTE } from 'src/constants/editor-bottom-panel';
+import { expect, onTestFinished, test, vi } from 'vitest';
+import { nextTick, ref } from 'vue';
+import { withSetup } from '../../../test/with-setup';
+import { useEditorState } from './use-editor-state';
+
+const SCREEN_HEIGHT = 700;
+const SCREEN_WIDTH = 360;
+const BAR_HEIGHT = 48;
+const PADDING = 16;
+const TOOLBAR_HEIGHT = BAR_HEIGHT + PADDING;
+const LINE_HEIGHT = 20;
+const LAST_LINE = 50;
+const NOTE = Array.from({ length: LAST_LINE }, (_, i) => `Line ${i}`).join('\n');
+const tabletBelow = ref(true);
+const keyboardOpened = ref(false);
+const keyboardHeight = ref(0);
 
 vi.mock('src/boot/api', () => ({
   api: {
     ui: {
-      useKeyboardState: vi.fn(() => ({
-        keyboardOpened: keyboardOpenedRef,
-        keyboardHeight: ref(0),
-      })),
-      useScreenDetection: vi.fn(() => ({
-        tabletBelow: tabletBelowRef,
-        tabletAbove: ref(true),
-      })),
+      useKeyboardState: () => ({ keyboardOpened, keyboardHeight }),
+      useScreenDetection: () => ({ tabletBelow }),
     },
     core: {
-      useConfig: vi.fn(() =>
-        reactive({
-          config: ref({
-            editor: {
-              showSpecialSymbols: true,
-            },
-          }),
-        }),
-      ),
-      useEditor: vi.fn(() =>
-        reactive({
-          updateActiveContext: vi.fn(),
-          setActiveContext: vi.fn(),
-          inlineWidgets: {},
-          multilineWidgets: {},
-          lineClasses: {},
-          extensions: [],
-        }),
-      ),
-      useKeybindings: vi.fn(() => ({
-        keybindings: [],
-        pushContext: vi.fn(() => vi.fn()),
-        popContext: vi.fn(),
-      })),
-      useCommands: vi.fn(() => ({
-        execute: vi.fn(),
-      })),
+      useConfig: () => ({ config: { editor: { showSpecialSymbols: true } } }),
+      useEditor: () => ({
+        inlineWidgets: {},
+        multilineWidgets: {},
+        lineClasses: {},
+        extensions: [],
+        setActiveContext: vi.fn(),
+        updateActiveContext: vi.fn(),
+      }),
+      useCommands: () => ({ execute: vi.fn() }),
+      useKeybindings: () => ({ keybindings: [] }),
     },
   },
 }));
 
-vi.mock('src/composables/use-widget-builder', () => ({
-  useWidgetBuilder: vi.fn(() => ({
-    createWidgetBuilder: vi.fn(),
-    createMultilineWidgetBuilder: vi.fn(),
-  })),
-}));
+vi.mock('src/composables/use-widget-builder', () => ({ useWidgetBuilder: () => ({}) }));
+vi.mock('src/utils/dynamic-component', () => ({ useDynamicComponent: () => ({}) }));
 
-vi.mock('src/utils/dynamic-component', () => ({
-  useDynamicComponent: vi.fn(() => ({})),
-}));
+const viewportHeight = () => SCREEN_HEIGHT - keyboardHeight.value;
 
-vi.mock('src/utils/css-utils', () => ({
-  getNumericCssVar: vi.fn(() => 52),
-}));
-
-vi.mock('./facets', () => ({
-  orgNodeGetterFacet: { of: vi.fn() },
-  readonlyFacet: { of: vi.fn() },
-  inlineWidgetsFacet: { of: vi.fn() },
-  multilineWidgetsFacet: { of: vi.fn() },
-  lineClassesFacet: { of: vi.fn() },
-}));
-
-vi.mock('./widgets', () => ({
-  orgInlineWidgets: {},
-  orgLineDecoration: {},
-  readOnlyTransactionFilter: {},
-}));
-
-vi.mock('./widgets/multiline-widgets', () => ({
-  createMultilineWidgetsField: vi.fn(() => ({})),
-}));
-
-const keyboardOpenedRef = ref(false);
-const tabletBelowRef = ref(false);
-
-type DispatchPayload = {
-  scrollIntoView?: boolean;
+// Vitest disables app CSS. Model the mobile toolbar and the default padding with the keyboard open.
+const mountToolbar = () => {
+  const style = document.createElement('style');
+  style.textContent = `
+    .cm-editor .cm-content { padding-bottom: ${PADDING}px; }
+  `;
+  const toolbar = document.createElement('div');
+  toolbar.toggleAttribute(EDITOR_BOTTOM_PANEL_ATTRIBUTE, true);
+  toolbar.getBoundingClientRect = () =>
+    new DOMRect(0, viewportHeight() - TOOLBAR_HEIGHT, SCREEN_WIDTH, TOOLBAR_HEIGHT);
+  document.body.append(style, toolbar);
+  onTestFinished(() => {
+    toolbar.remove();
+    style.remove();
+  });
+  return toolbar;
 };
 
-const getLastDispatchPayload = (dispatchMock: ReturnType<typeof vi.fn>): DispatchPayload => {
-  const lastCall = dispatchMock.mock.calls.at(-1);
-  expect(lastCall).toBeDefined();
-
-  const [payload] = lastCall as [DispatchPayload];
-  return payload;
+// happy-dom has no layout. Supply browser measurements and clamp scrollTop like a real scroller.
+const simulateScroller = (view: EditorView) => {
+  const { scrollDOM, contentDOM } = view;
+  let top = 0;
+  Object.defineProperties(scrollDOM, {
+    clientHeight: { get: viewportHeight },
+    offsetHeight: { get: viewportHeight },
+    clientWidth: { value: SCREEN_WIDTH },
+    scrollHeight: { get: () => view.state.doc.lines * LINE_HEIGHT + view.documentPadding.bottom },
+    scrollTop: {
+      get: () => top,
+      set: (value: number) =>
+        (top = Math.max(0, Math.min(value, scrollDOM.scrollHeight - viewportHeight()))),
+    },
+  });
+  const bounds = () => new DOMRect(0, 0, SCREEN_WIDTH, viewportHeight());
+  view.dom.getBoundingClientRect = bounds;
+  scrollDOM.getBoundingClientRect = bounds;
+  contentDOM.getBoundingClientRect = () =>
+    new DOMRect(0, -top, SCREEN_WIDTH, scrollDOM.scrollHeight);
 };
 
-describe('useEditorState', () => {
-  beforeEach(() => {
-    keyboardOpenedRef.value = false;
-    tabletBelowRef.value = false;
+const simulateCaret = (view: EditorView) => {
+  const caretBottom = () => {
+    const line = view.state.doc.lineAt(view.state.selection.main.head);
+    return line.number * LINE_HEIGHT - view.scrollDOM.scrollTop;
+  };
+  vi.spyOn(Range.prototype, 'getClientRects').mockImplementation(() => {
+    const rect = new DOMRect(50, caretBottom() - LINE_HEIGHT, 1, LINE_HEIGHT);
+    return Object.assign([rect], { item: (i: number) => (i === 0 ? rect : null) });
   });
+  return () => viewportHeight() - caretBottom();
+};
 
-  afterEach(() => {
-    vi.restoreAllMocks();
+const resizeKeyboard = async (height: number) => {
+  keyboardHeight.value = height;
+  keyboardOpened.value = height > 0;
+  await nextTick();
+  await new Promise(requestAnimationFrame);
+};
+
+const openEditor = async (line: number, mobile = true) => {
+  tabletBelow.value = mobile;
+  keyboardHeight.value = 0;
+  keyboardOpened.value = false;
+  const [view, app] = withSetup(() => {
+    const editorViewGetter = (): EditorView => editor;
+    const state = useEditorState({ editorViewGetter, onContentUpdate: vi.fn() });
+    const editor = new EditorView({ state: state.createState(NOTE), parent: document.body });
+    state.setupScrollMarginsWatcher(editorViewGetter);
+    return editor;
   });
-
-  describe('setupScrollMarginsWatcher', () => {
-    it('should dispatch scrollIntoView: true when keyboard opens on mobile', async () => {
-      const { useEditorState } = await import('./use-editor-state');
-
-      const fakeDispatch = vi.fn();
-      const fakeView = {
-        dispatch: fakeDispatch,
-        scrollDOM: {},
-      } as unknown as EditorView;
-
-      const { setupScrollMarginsWatcher } = useEditorState({
-        editorViewGetter: () => fakeView,
-        onContentUpdate: vi.fn(),
-        filePathGetter: () => '/test.org',
-      });
-
-      setupScrollMarginsWatcher(() => fakeView);
-
-      tabletBelowRef.value = true;
-      keyboardOpenedRef.value = true;
-
-      await new Promise((resolve) => setTimeout(resolve, 0));
-
-      expect(fakeDispatch).toHaveBeenCalled();
-      const lastCall = getLastDispatchPayload(fakeDispatch);
-      expect(lastCall.scrollIntoView).toBe(true);
-    });
-
-    it('should NOT dispatch scrollIntoView when keyboard opens on desktop', async () => {
-      const { useEditorState } = await import('./use-editor-state');
-
-      const fakeDispatch = vi.fn();
-      const fakeView = {
-        dispatch: fakeDispatch,
-        scrollDOM: {},
-      } as unknown as EditorView;
-
-      const { setupScrollMarginsWatcher } = useEditorState({
-        editorViewGetter: () => fakeView,
-        onContentUpdate: vi.fn(),
-        filePathGetter: () => '/test.org',
-      });
-
-      setupScrollMarginsWatcher(() => fakeView);
-
-      tabletBelowRef.value = false;
-      keyboardOpenedRef.value = true;
-
-      await new Promise((resolve) => setTimeout(resolve, 0));
-
-      expect(fakeDispatch).toHaveBeenCalled();
-      const lastCall = getLastDispatchPayload(fakeDispatch);
-      expect(lastCall.scrollIntoView).toBeFalsy();
-    });
-
-    it('should NOT dispatch scrollIntoView when keyboard closes', async () => {
-      const { useEditorState } = await import('./use-editor-state');
-
-      const fakeDispatch = vi.fn();
-      const fakeView = {
-        dispatch: fakeDispatch,
-        scrollDOM: {},
-      } as unknown as EditorView;
-
-      const { setupScrollMarginsWatcher } = useEditorState({
-        editorViewGetter: () => fakeView,
-        onContentUpdate: vi.fn(),
-        filePathGetter: () => '/test.org',
-      });
-
-      setupScrollMarginsWatcher(() => fakeView);
-
-      keyboardOpenedRef.value = true;
-      tabletBelowRef.value = true;
-      await new Promise((resolve) => setTimeout(resolve, 0));
-
-      keyboardOpenedRef.value = false;
-      await new Promise((resolve) => setTimeout(resolve, 0));
-
-      expect(fakeDispatch).toHaveBeenCalled();
-      const lastCall = getLastDispatchPayload(fakeDispatch);
-      expect(lastCall.scrollIntoView).toBeFalsy();
-    });
+  onTestFinished(() => {
+    app.unmount();
+    view.destroy();
   });
+  const toolbar = mountToolbar();
+  if (!mobile) toolbar.remove();
+  simulateScroller(view);
+  const clearance = simulateCaret(view);
+  view.dispatch({ selection: { anchor: view.state.doc.line(line).to } });
+  view.focus();
+  await resizeKeyboard(300);
+  return { view, clearance, toolbar };
+};
+
+test('RichEditor scrolls to the focused caret when the mobile keyboard opens', async () => {
+  const { view, clearance } = await openEditor(30);
+  expect(view.scrollDOM.scrollTop).toBeGreaterThan(0);
+  expect(clearance()).toBeGreaterThanOrEqual(TOOLBAR_HEIGHT);
+});
+
+test('RichEditor does not scroll on desktop keyboard changes', async () => {
+  const { view } = await openEditor(30, false);
+  expect(view.scrollDOM.scrollTop).toBe(0);
+});
+
+test('RichEditor preserves manual scrolling when the keyboard closes', async () => {
+  const { view } = await openEditor(LAST_LINE);
+  view.scrollDOM.scrollTop = 0;
+  await resizeKeyboard(0);
+  expect(view.scrollDOM.scrollTop).toBe(0);
+});
+
+test('RichEditor keeps the last line above the mobile toolbar when the keyboard opens', async () => {
+  const { clearance } = await openEditor(LAST_LINE);
+  expect(clearance()).toBeGreaterThanOrEqual(TOOLBAR_HEIGHT);
+});
+
+test('RichEditor keeps the caret visible when an open keyboard grows', async () => {
+  const { clearance } = await openEditor(30);
+  expect(clearance()).toBeGreaterThanOrEqual(TOOLBAR_HEIGHT);
+  await resizeKeyboard(420);
+  expect(clearance()).toBeGreaterThanOrEqual(TOOLBAR_HEIGHT);
+});
+
+test('RichEditor can scroll the last line into the upper half without adding newlines', async () => {
+  const { view, clearance } = await openEditor(LAST_LINE);
+  view.scrollDOM.scrollTop = view.scrollDOM.scrollHeight;
+  expect(view.state.doc.toString()).toBe(NOTE);
+  expect(clearance()).toBeGreaterThanOrEqual(view.scrollDOM.clientHeight / 2);
+});
+
+test('RichEditor clears the main footer when navigating with the keyboard closed', async () => {
+  const { view, clearance, toolbar } = await openEditor(30);
+  const footerHeight = 96;
+  toolbar.getBoundingClientRect = () =>
+    new DOMRect(0, viewportHeight() - footerHeight, SCREEN_WIDTH, footerHeight);
+  await resizeKeyboard(0);
+  view.dispatch({ selection: { anchor: NOTE.length }, scrollIntoView: true });
+  await new Promise(requestAnimationFrame);
+  expect(clearance()).toBeGreaterThanOrEqual(footerHeight);
+});
+
+test('RichEditor leaves an unfocused note at its manual scroll position on resize', async () => {
+  const { view } = await openEditor(30);
+  view.contentDOM.blur();
+  view.scrollDOM.scrollTop = 0;
+  await resizeKeyboard(420);
+  expect(view.scrollDOM.scrollTop).toBe(0);
 });
