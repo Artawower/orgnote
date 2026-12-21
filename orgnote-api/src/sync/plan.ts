@@ -1,25 +1,11 @@
+import { quarantinePaths } from './scan';
 import type {
   LocalFile,
   RemoteFile,
+  SyncedFile,
   SyncPlan,
   SyncStateData,
-  SyncedFile,
 } from './types';
-import { SyncOperationType } from './types';
-
-type FileAction =
-  | { type: SyncOperationType.Upload; file: LocalFile }
-  | { type: SyncOperationType.Download; file: RemoteFile }
-  | { type: SyncOperationType.DeleteLocal; path: string }
-  | { type: SyncOperationType.DeleteRemote; path: string }
-  | { type: 'unchanged'; path: string }
-  | { type: 'none' };
-
-interface FileIndex {
-  remoteByPath: Map<string, RemoteFile>;
-  localByPath: Map<string, LocalFile>;
-  deletedSet: Set<string>;
-}
 
 export interface CreatePlanParams {
   localFiles: LocalFile[];
@@ -27,190 +13,193 @@ export interface CreatePlanParams {
   remoteFiles: RemoteFile[];
   stateData: SyncStateData;
   serverTime: string;
+  blocked?: Set<string>;
+  directories?: string[];
 }
 
-export const createPlan = ({
-  localFiles,
-  deletedLocally,
-  remoteFiles,
-  stateData,
-  serverTime,
-}: CreatePlanParams): SyncPlan => {
-  const index = buildFileIndex(localFiles, deletedLocally, remoteFiles);
+interface Observation {
+  path: string;
+  local?: LocalFile;
+  remote?: RemoteFile;
+  stored?: SyncedFile;
+}
 
-  const localActions = localFiles.map((local) =>
-    resolveLocalFile(
-      local,
-      index.remoteByPath.get(local.path),
-      stateData.files[local.path]
-    )
-  );
-
-  const deletedActions = deletedLocally.map((path) =>
-    resolveDeletedLocally(
-      path,
-      index.remoteByPath.get(path),
-      stateData.files[path]
-    )
-  );
-
-  const remoteActions = remoteFiles
-    .filter((remote) => isNewRemote(remote, index))
-    .map(resolveNewRemote);
-
-  return buildPlanFromActions(
-    [...localActions, ...deletedActions, ...remoteActions],
-    serverTime
-  );
-};
-
-const buildFileIndex = (
-  localFiles: LocalFile[],
-  deletedLocally: string[],
-  remoteFiles: RemoteFile[]
-): FileIndex => ({
-  remoteByPath: new Map(remoteFiles.map((f) => [f.path, f])),
-  localByPath: new Map(localFiles.map((f) => [f.path, f])),
-  deletedSet: new Set(deletedLocally),
+const emptyPlan = (serverTime: string): SyncPlan => ({
+  toUpload: [], toDownload: [], toDeleteLocal: [], toDeleteRemote: [], unchangedPaths: [], serverTime,
 });
 
-const isNewRemote = (remote: RemoteFile, index: FileIndex): boolean =>
-  !index.localByPath.has(remote.path) && !index.deletedSet.has(remote.path);
-
-const buildPlanFromActions = (
-  actions: FileAction[],
-  serverTime: string
-): SyncPlan =>
-  actions.reduce<SyncPlan>((plan, action) => applyAction(plan, action), {
-    toUpload: [],
-    toDownload: [],
-    toDeleteLocal: [],
-    toDeleteRemote: [],
-    unchangedPaths: [],
-    serverTime,
+export const createPlan = (input: CreatePlanParams): SyncPlan => {
+  const plan = emptyPlan(input.serverTime);
+  const local = new Map(input.localFiles.map((file) => [file.path, file]));
+  const blocked = new Set(input.blocked);
+  const remote = latestRevisions(input, blocked);
+  const deleted = new Set(input.deletedLocally);
+  const paths = new Set([...local.keys(), ...deleted, ...remote.keys()]);
+  const active = [...paths].filter((path) => {
+    const stored = input.stateData.files[path];
+    const latest = remote.get(path);
+    return (
+      local.has(path) ||
+      !stored?.deleted ||
+      (latest && (!latest.deleted || latest.version !== stored.version))
+    );
   });
-
-type ActionHandler<T extends FileAction = FileAction> = (
-  plan: SyncPlan,
-  action: T
-) => SyncPlan;
-
-const actionHandlers: {
-  [K in FileAction['type']]: ActionHandler<Extract<FileAction, { type: K }>>;
-} = {
-  [SyncOperationType.Upload]: (plan, action) => ({
-    ...plan,
-    toUpload: [...plan.toUpload, action.file],
-  }),
-  [SyncOperationType.Download]: (plan, action) => ({
-    ...plan,
-    toDownload: [...plan.toDownload, action.file],
-  }),
-  [SyncOperationType.DeleteLocal]: (plan, action) => ({
-    ...plan,
-    toDeleteLocal: [...plan.toDeleteLocal, action.path],
-  }),
-  [SyncOperationType.DeleteRemote]: (plan, action) => ({
-    ...plan,
-    toDeleteRemote: [...plan.toDeleteRemote, action.path],
-  }),
-  unchanged: (plan, action) => ({
-    ...plan,
-    unchangedPaths: [...plan.unchangedPaths, action.path],
-  }),
-  none: (plan) => plan,
+  quarantinePaths(active, input.directories ?? [], blocked);
+  for (const path of paths) {
+    if (blocked.has(path)) continue;
+    const stored = input.stateData.files[path];
+    if (stored && !local.has(path) && !deleted.has(path)) continue;
+    const observation = { path, local: local.get(path), remote: remote.get(path), stored };
+    if (!validStoredVersion(stored)) blocked.add(path);
+    else decide(observation, plan);
+  }
+  if (blocked.size) plan.blocked = [...blocked];
+  return plan;
 };
 
-const applyAction = (plan: SyncPlan, action: FileAction): SyncPlan =>
-  actionHandlers[action.type](plan, action as never);
+const sameHash = (a?: string, b?: string): boolean =>
+  Boolean(a && b && a.toLowerCase() === b.toLowerCase());
 
-const normalizeContentHash = (contentHash?: string): string =>
-  contentHash?.trim().toLowerCase() ?? '';
-
-const hasMatchingContentHash = (
-  localHash: string | undefined,
-  remoteHash: string | undefined
+const validRevision = (
+  file: RemoteFile,
+  known?: RemoteFile | SyncedFile
 ): boolean => {
-  const normalizedLocalHash = normalizeContentHash(localHash);
-  if (!normalizedLocalHash) return false;
-  return normalizedLocalHash === normalizeContentHash(remoteHash);
+  if (!Number.isSafeInteger(file.version) || file.version <= 0) return false;
+  if (!known || file.version > (known.version ?? 0)) return true;
+  if (file.version !== known.version) return false;
+  if (file.deleted !== Boolean(known.deleted)) return false;
+  return (
+    file.deleted ||
+    !file.contentHash ||
+    !known.contentHash ||
+    sameHash(file.contentHash, known.contentHash)
+  );
 };
 
-const resolveLocalFile = (
+const latestRevisions = (
+  input: CreatePlanParams,
+  blocked: Set<string>
+): Map<string, RemoteFile> => {
+  const remote = new Map<string, RemoteFile>();
+  for (const file of input.remoteFiles) {
+    const previous = remote.get(file.path);
+    const stored = input.stateData.files[file.path];
+    const consistent =
+      stored?.status === 'synced'
+        ? validRevision(file, stored)
+        : file.version >= (stored?.version ?? 0);
+    if (!consistent || !validRevision(file, previous)) blocked.add(file.path);
+    if (!previous || previous.version < file.version)
+      remote.set(file.path, file);
+  }
+  return remote;
+};
+
+const changed = (local: LocalFile, stored?: SyncedFile): boolean => {
+  if (!stored || stored.deleted || stored.status === 'pending') return true;
+  if (local.contentHash && stored.contentHash)
+    return !sameHash(local.contentHash, stored.contentHash);
+  return local.size !== stored.size || local.mtime !== stored.mtime;
+};
+
+const confirmedLive = (stored?: SyncedFile): boolean =>
+  stored?.status === 'synced' &&
+  !!stored.version &&
+  !stored.deleted &&
+  !stored.attemptedHash;
+
+const validStoredVersion = (stored?: SyncedFile): boolean => {
+  const version = stored?.version ?? 0;
+  if (!Number.isSafeInteger(version) || version < 0) return false;
+  return version > 0 || (!stored?.deleted && stored?.status !== 'synced');
+};
+
+const decide = (observation: Observation, plan: SyncPlan): void => {
+  const { path, local, remote, stored } = observation;
+  if (stored?.status === 'conflict') return;
+  const version = stored?.version ?? 0;
+  if (!local) return decideMissing(observation, plan);
+  if (remote?.deleted && !(stored?.deleted && remote.version === version)) {
+    return decideTombstone(observation, plan);
+  }
+  const download =
+    remote && !remote.deleted && planDownload(local, remote, stored);
+  if (download) {
+    plan.toDownload.push(download);
+    return;
+  }
+  if (changed(local, stored) || (remote && remote.version > version)) {
+    plan.toUpload.push({ ...local, expectedVersion: version });
+    return;
+  }
+  plan.unchangedPaths.push(path);
+};
+
+const planDownload = (
   local: LocalFile,
-  remote: RemoteFile | undefined,
-  stored: SyncedFile | undefined
-): FileAction => {
-  const localChanged = isLocalChanged(local, stored);
-
-  if (!remote) {
-    return localChanged ? upload(local) : unchanged(local.path);
-  }
-
-  if (remote.deleted) {
-    return localChanged ? upload(local) : deleteLocal(local.path);
-  }
-
-  if (!stored && hasMatchingContentHash(local.contentHash, remote.contentHash)) {
-    return download(remote);
-  }
-
-  const remoteChanged = isRemoteChanged(remote, stored);
-
-  if (localChanged && remoteChanged) {
-    return upload(local);
-  }
-
-  if (localChanged) return upload(local);
-  if (remoteChanged) return download(remote);
-
-  return unchanged(local.path);
+  remote: RemoteFile,
+  stored?: SyncedFile
+): RemoteFile | undefined => {
+  const localHash = local.contentHash;
+  const newer = remote.version > (stored?.version ?? 0);
+  if (!newer && confirmedLive(stored) && stored?.contentHash) return;
+  if (sameHash(localHash, remote.contentHash)) return { ...remote, localHash };
+  if (!newer) return;
+  if (sameHash(stored?.attemptedHash, remote.contentHash))
+    return { ...remote, localHash, intent: 'recover' };
+  if (!confirmedLive(stored)) return;
+  const unchanged = localHash
+    ? sameHash(localHash, stored?.contentHash)
+    : !changed(local, stored);
+  if (unchanged) return { ...remote, localHash };
 };
 
-const resolveDeletedLocally = (
-  path: string,
-  remote: RemoteFile | undefined,
-  stored: SyncedFile | undefined
-): FileAction => {
-  if (!remote || remote.deleted) {
-    return deleteRemote(path);
+const decideTombstone = (
+  { local, remote, stored }: Observation,
+  plan: SyncPlan
+): void => {
+  if (!local || !remote) return;
+  const localHash = local.contentHash;
+  if (confirmedLive(stored) && sameHash(localHash, stored?.contentHash)) {
+    plan.toDeleteLocal.push({
+      path: local.path,
+      version: remote.version,
+      localHash,
+    });
+    return;
   }
-
-  return isRemoteChanged(remote, stored)
-    ? download(remote)
-    : deleteRemote(path);
+  plan.toDownload.push({ ...remote, localHash, intent: 'edit-delete' });
 };
 
-const resolveNewRemote = (remote: RemoteFile): FileAction =>
-  remote.deleted ? none() : download(remote);
-
-const isLocalChanged = (local: LocalFile, stored?: SyncedFile): boolean =>
-  !stored ||
-  stored.status === 'error' ||
-  stored.status === 'pending' ||
-  stored.status === 'conflict' ||
-  (local.contentHash && stored.contentHash
-    ? !hasMatchingContentHash(local.contentHash, stored.contentHash)
-    : local.mtime !== stored.mtime);
-
-const isRemoteChanged = (remote: RemoteFile, stored?: SyncedFile): boolean =>
-  !stored || remote.version > (stored.version ?? 0);
-
-const upload = (file: LocalFile): FileAction => ({
-  type: SyncOperationType.Upload,
-  file,
-});
-const download = (file: RemoteFile): FileAction => ({
-  type: SyncOperationType.Download,
-  file,
-});
-const deleteLocal = (path: string): FileAction => ({
-  type: SyncOperationType.DeleteLocal,
-  path,
-});
-const deleteRemote = (path: string): FileAction => ({
-  type: SyncOperationType.DeleteRemote,
-  path,
-});
-const unchanged = (path: string): FileAction => ({ type: 'unchanged', path });
-const none = (): FileAction => ({ type: 'none' });
+const decideMissing = (
+  { path, remote, stored }: Observation,
+  plan: SyncPlan
+): void => {
+  const version = stored?.version ?? 0;
+  if (remote?.deleted && stored && remote.version > version) {
+    plan.toDeleteLocal.push({ path, version: remote.version });
+    return;
+  }
+  if (
+    remote &&
+    !remote.deleted &&
+    !stored?.attemptedHash &&
+    (!version || stored?.deleted)
+  ) {
+    plan.toDownload.push(remote);
+    return;
+  }
+  if (
+    remote &&
+    !remote.deleted &&
+    (remote.version !== version || stored?.attemptedHash)
+  ) {
+    plan.toDownload.push({ ...remote, intent: 'delete-edit' });
+    return;
+  }
+  if (!remote?.deleted && confirmedLive(stored)) {
+    plan.toDeleteRemote.push({ path, version });
+    return;
+  }
+  if (stored?.deleted) plan.unchangedPaths.push(path);
+};

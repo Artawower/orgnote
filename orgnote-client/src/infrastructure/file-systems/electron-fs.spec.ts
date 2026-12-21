@@ -98,3 +98,14 @@ test('electron fs watch forwards only matching watch events', async () => {
   expect(unsubscribe).toHaveBeenCalledTimes(1);
   expect(electronApi.fs.watchStop).toHaveBeenCalledWith(7);
 });
+
+test('electron fs readFile restores structured missing errors without parsing IPC messages', async () => {
+  const fs = useElectronFs();
+  electronApi.fs.readFile.mockResolvedValueOnce(undefined).mockResolvedValueOnce('');
+  await expect(fs.readFile('/missing')).rejects.toMatchObject({ name: 'ErrorFileNotFound', code: 'ENOENT' });
+  await expect(fs.readFile('/empty')).resolves.toBe('');
+
+  const denied = new Error('ENOENT: not a structured error');
+  electronApi.fs.readFile.mockRejectedValueOnce(denied);
+  await expect(fs.readFile('/blocked')).rejects.toBe(denied);
+});

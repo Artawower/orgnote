@@ -1,18 +1,42 @@
-import type { SyncState, SyncStatus } from './types';
+import type { PlannedDeletion, SyncPlan, SyncState, SyncStateData } from './types';
 
-const isInterruptedStatus = (status: SyncStatus): boolean =>
-  status === 'uploading' || status === 'downloading';
+export const withDeletionHolds = (
+  files: SyncStateData['files'],
+  paths: readonly string[]
+) => {
+  const updated = { ...files };
+  for (const path of paths) {
+    const file = files[path];
+    if (file?.status === 'synced' && !file.deleted)
+      updated[path] = { ...file, deletionHeld: true };
+  }
+  return updated;
+};
+
+export const reviewHeldDeletions = async (
+  plan: SyncPlan,
+  confirm: (held: readonly PlannedDeletion[]) => Promise<boolean>
+): Promise<boolean> => {
+  const held = plan.heldDeletions;
+  if (!held?.length || held.some(file => file.reviewed)) return false;
+  const preview = held.map(file => Object.freeze({ ...file }));
+  if (!await confirm(Object.freeze(preview)) || held !== plan.heldDeletions) return false;
+  const reviewed = new Set(preview.map(file => file.path));
+  plan.blocked = plan.blocked?.filter(path => !reviewed.has(path));
+  plan.heldDeletions = preview.map(file => ({ ...file, reviewed: true }));
+  for (const file of plan.heldDeletions) {
+    const deletions = file.localHash ? plan.toDeleteLocal : plan.toDeleteRemote;
+    deletions.push(file);
+  }
+  return true;
+};
 
 export const recoverState = async (state: SyncState): Promise<void> => {
-  const data = await state.get();
-
-  const interruptedFiles = Object.entries(data.files).filter(([, file]) =>
-    isInterruptedStatus(file.status)
-  );
-
-  await Promise.all(
-    interruptedFiles.map(([path, file]) =>
-      state.setFile(path, { ...file, status: 'dirty' })
-    )
-  );
+  const { files } = await state.get();
+  for (const [path, file] of Object.entries(files)) {
+    if (file.status !== 'uploading' && file.status !== 'downloading') continue;
+    // Legacy attempts overwrote the base hash. Do not trust them as deletion evidence.
+    const confirmed = file.attemptedHash ? file : { mtime: 0, size: 0 };
+    await state.setFile(path, { ...confirmed, status: 'pending' });
+  }
 };

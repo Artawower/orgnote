@@ -83,23 +83,31 @@ const OP_HANDLERS: Record<number, (s: DiffState, t: string) => DiffState> = {
   [DIFF_INSERT]: applyInsert,
 };
 
-const applyDiffOp = (state: DiffState, [op, text]: DiffMatchPatch.Diff): DiffState =>
-  OP_HANDLERS[op](state, text);
+const applyDiffOp = (
+  state: DiffState,
+  [op, text]: DiffMatchPatch.Diff
+): DiffState => OP_HANDLERS[op](state, text);
 
 const diffToChangeRegions = (diffs: DiffMatchPatch.Diff[]): ChangeRegion[] => {
   const finalState = diffs.reduce(applyDiffOp, INITIAL_STATE);
   return commitPending(finalState).regions;
 };
 
+const isInsertion = (region: ChangeRegion): boolean =>
+  region.baseStart === region.baseEnd;
+
+const changesConflict = (a: ChangeRegion, b: ChangeRegion): boolean => {
+  if (isInsertion(a) || isInsertion(b)) {
+    return a.baseStart <= b.baseEnd && b.baseStart <= a.baseEnd;
+  }
+
+  return a.baseStart < b.baseEnd && b.baseStart < a.baseEnd;
+};
+
 const regionsOverlap = (
   local: ChangeRegion[],
   remote: ChangeRegion[]
-): boolean =>
-  local.some((lr) =>
-    remote.some(
-      (rr) => lr.baseStart < rr.baseEnd && rr.baseStart < lr.baseEnd
-    )
-  );
+): boolean => local.some((a) => remote.some((b) => changesConflict(a, b)));
 
 const applyRegionsToBase = (
   baseText: string,
@@ -147,9 +155,18 @@ type ShortCircuitRule = {
 };
 
 const SHORT_CIRCUIT_RULES: readonly ShortCircuitRule[] = [
-  { matches: ({ base, local }) => base === local, pick: ({ remote }) => remote },
-  { matches: ({ base, remote }) => base === remote, pick: ({ local }) => local },
-  { matches: ({ local, remote }) => local === remote, pick: ({ local }) => local },
+  {
+    matches: ({ base, local }) => base === local,
+    pick: ({ remote }) => remote,
+  },
+  {
+    matches: ({ base, remote }) => base === remote,
+    pick: ({ local }) => local,
+  },
+  {
+    matches: ({ local, remote }) => local === remote,
+    pick: ({ local }) => local,
+  },
 ];
 
 const toTextTriplet = (inputs: MergeInputs): TextTriplet => ({
@@ -159,17 +176,19 @@ const toTextTriplet = (inputs: MergeInputs): TextTriplet => ({
 });
 
 const resolveShortCircuit = (triplet: TextTriplet): string | null =>
-  SHORT_CIRCUIT_RULES.find((rule) => rule.matches(triplet))?.pick(triplet) ?? null;
+  SHORT_CIRCUIT_RULES.find((rule) => rule.matches(triplet))?.pick(triplet) ??
+  null;
 
 const toMergedResult = (merged: string | null): MergeResult => {
   if (merged === null) return { outcome: MergeOutcome.Ambiguous };
 
-  return { outcome: MergeOutcome.Merged, mergedContent: textToUint8Array(merged) };
+  return {
+    outcome: MergeOutcome.Merged,
+    mergedContent: textToUint8Array(merged),
+  };
 };
 
-const resolveByteShortCircuit = (
-  inputs: MergeInputs
-): MergeResult | null => {
+const resolveByteShortCircuit = (inputs: MergeInputs): MergeResult | null => {
   const baseEmpty = inputs.base.length === 0;
   const localEmpty = inputs.local.length === 0;
   const remoteEmpty = inputs.remote.length === 0;
@@ -191,8 +210,8 @@ export const mergeText = (inputs: MergeInputs): MergeResult => {
 
   const triplet = toTextTriplet(inputs);
   const merged =
-    resolveShortCircuit(triplet)
-    ?? mergeThreeWay(triplet.base, triplet.local, triplet.remote);
+    resolveShortCircuit(triplet) ??
+    mergeThreeWay(triplet.base, triplet.local, triplet.remote);
 
   return toMergedResult(merged);
 };

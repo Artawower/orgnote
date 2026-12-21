@@ -1,4 +1,4 @@
-import { existsSync, readFileSync } from 'fs';
+import { existsSync, readFileSync, realpathSync } from 'fs';
 import {
   SyncProfileConfigSchema,
   type SyncProfile,
@@ -37,7 +37,7 @@ const readConfigFile = (): SyncProfile[] | null => {
   const configPath = getConfigPath();
 
   if (!existsSync(configPath)) {
-    logger.warn(`Config file not found: ${configPath}`);
+    logger.warn('Config file not found');
     return null;
   }
 
@@ -48,7 +48,7 @@ const readConfigFile = (): SyncProfile[] | null => {
   })();
 
   if (result.isErr()) {
-    logger.error(`Failed to read config: %o`, result.error);
+    logger.error('Failed to read config');
     return null;
   }
 
@@ -104,29 +104,37 @@ export async function getConfig(
 
   const account = findAccount(accounts, accountName);
   if (!account) {
-    logger.error(`Account "${accountName}" not found in config`);
-    logger.info(
-      `Available accounts: ${accounts.map((a) => a.name).join(', ')}`
-    );
+    logger.error('Requested account not found in config');
     return null;
   }
 
   const baseConfig = mapAccountToPublished(account);
   const configWithOverrides = applyOverrides(baseConfig, override);
+  if (override.rootFolder) {
+    const configured = to(() => realpathSync.native(baseConfig.rootFolder))();
+    const selected = to(() =>
+      realpathSync.native(resolveHome(override.rootFolder))
+    )();
+    if (
+      configured.isErr() ||
+      selected.isErr() ||
+      configured.value !== selected.value
+    ) {
+      logger.error(
+        'Root override differs from configured vault or is inaccessible. Review the profile before syncing.'
+      );
+      return null;
+    }
+    configWithOverrides.rootFolder = selected.value;
+  }
 
   if (!configWithOverrides.token) {
-    logger.error(
-      'No token provided for account "%s"',
-      configWithOverrides.name
-    );
+    logger.error('No token provided for this account');
     return null;
   }
 
   if (!configWithOverrides.rootFolder) {
-    logger.error(
-      'No rootFolder provided for account "%s"',
-      configWithOverrides.name
-    );
+    logger.error('No rootFolder provided for this account');
     return null;
   }
 
@@ -136,7 +144,6 @@ export async function getConfig(
 export interface ValidateConfigResult {
   valid: boolean;
   configPath: string;
-  rawContent: string;
   accounts: string[];
   errors: string[];
 }
@@ -146,25 +153,23 @@ export function validateConfigFile(): ValidateConfigResult {
   const result: ValidateConfigResult = {
     valid: false,
     configPath,
-    rawContent: '',
     accounts: [],
     errors: [],
   };
 
   if (!existsSync(configPath)) {
-    result.errors.push(`Config file not found: ${configPath}`);
+    result.errors.push('Config file not found');
     return result;
   }
 
   const readResult = to(() => readFileSync(configPath, 'utf8'))();
   if (readResult.isErr()) {
-    result.errors.push(`Failed to read config file: ${readResult.error}`);
+    result.errors.push('Failed to read config file');
     return result;
   }
-  result.rawContent = readResult.value;
 
   const parseResult = to(() => {
-    const config = parseToml(result.rawContent, SyncProfileConfigSchema);
+    const config = parseToml(readResult.value, SyncProfileConfigSchema);
     const accounts = getAccountsFromConfig(config);
 
     if (accounts.length === 0) {
@@ -180,14 +185,10 @@ export function validateConfigFile(): ValidateConfigResult {
         result.errors.push(`Account #${index + 1}: missing "name" field`);
       }
       if (!account.token) {
-        result.errors.push(
-          `Account "${account.name || index + 1}": missing "token" field`
-        );
+        result.errors.push(`Account #${index + 1}: missing "token" field`);
       }
       if (!account.rootFolder) {
-        result.errors.push(
-          `Account "${account.name || index + 1}": missing "rootFolder" field`
-        );
+        result.errors.push(`Account #${index + 1}: missing "rootFolder" field`);
       }
     });
 
@@ -195,14 +196,7 @@ export function validateConfigFile(): ValidateConfigResult {
   })();
 
   if (parseResult.isErr()) {
-    const e = parseResult.error;
-    if (e instanceof SyntaxError) {
-      result.errors.push(`Invalid TOML syntax: ${e.message}`);
-    } else if (e instanceof TypeError) {
-      result.errors.push(`Invalid config format: ${e.message}`);
-    } else {
-      result.errors.push(`Validation error: ${e}`);
-    }
+    result.errors.push('Invalid TOML or profile format');
   }
 
   return result;

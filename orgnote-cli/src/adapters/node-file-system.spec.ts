@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
-import { chmodSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'fs';
+import { readdirSync, readFileSync, chmodSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
 import { createMemorySyncState, createSyncPlan } from 'orgnote-api';
@@ -69,7 +69,7 @@ test('readDir output stops the sync plan on a broken file symlink', async () => 
 
   await expect(
     planSync({ files: { '/notes/alias.org': SYNCED_FILE } })
-  ).rejects.toThrow('Cannot sync broken symlink: /notes/alias.org');
+  ).rejects.toThrow(/^Cannot sync broken symlink$/);
 });
 
 test('readDir output stops the sync plan on a broken directory symlink', async () => {
@@ -80,7 +80,7 @@ test('readDir output stops the sync plan on a broken directory symlink', async (
 
   await expect(
     planSync({ files: { '/linked/todo.org': SYNCED_FILE } })
-  ).rejects.toThrow('Cannot sync broken symlink: /linked');
+  ).rejects.toThrow(/^Cannot sync broken symlink$/);
 });
 
 test('readDir keeps symlinks that point to existing files', async () => {
@@ -103,4 +103,48 @@ test('readDir rethrows when the directory cannot be read', async () => {
 
 test('readDir rethrows when the directory is missing', async () => {
   await expect(readNames('/missing')).rejects.toMatchObject({ code: 'ENOENT' });
+});
+
+test('createNodeFileSystem rejects traversal, symlink escapes and reserved storage', async () => {
+  const fs = createNodeFileSystem(rootPath);
+  symlinkSync(tmpdir(), join(rootPath, 'outside'));
+  for (const path of ['/../fake.org', '/outside/fake.org', '/.sync-state/fake.org', 'C:\\fake.org']) {
+    await expect(fs.readFile(path)).rejects.toThrow();
+    await expect(fs.writeFile(path, 'unsafe')).rejects.toThrow();
+    await expect(fs.deleteFile(path)).rejects.toThrow();
+    await expect(fs.rename('/notes/todo.org', path)).rejects.toThrow();
+  }
+  await expect(planSync()).rejects.toThrow();
+  expect(await fs.readFile('/notes/todo.org')).toBe('* TODO fake task');
+});
+
+test('createNodeFileSystem preserves replaced and deleted versions outside the scan', async () => {
+  const fs = createNodeFileSystem(rootPath);
+  const path = '/notes/todo.org';
+  const before = await fs.fileInfo(path);
+  await fs.writeFile(path, '* TODO fake task');
+  expect((await fs.fileInfo(path))?.mtime).toBe(before?.mtime);
+  await fs.writeFile(path, 'edited');
+  expect(await fs.readFile(path)).toBe('edited');
+  await fs.deleteFile(path);
+  const dir = join(rootPath, '.sync-state');
+  const contents = readdirSync(dir).map((name) => readFileSync(join(dir, name, path), 'utf8'));
+  expect(contents.sort()).toEqual(['* TODO fake task', 'edited']);
+  expect((await planSync()).toUpload).toEqual([]);
+});
+
+test('createNodeFileSystem refuses an ambiguous spelling without overwriting', async () => {
+  const fs = createNodeFileSystem(rootPath);
+  await expect(fs.writeFile('/notes/TODO.org', 'other')).rejects.toThrow();
+  expect(await fs.readFile('/notes/todo.org')).toBe('* TODO fake task');
+});
+
+test('createNodeFileSystem publishes new binary files and rejects redirected staging', async () => {
+  const fs = createNodeFileSystem(rootPath);
+  await fs.writeFile('/nested/new.bin', new Uint8Array([0, 255]));
+  expect(Array.from(await fs.readFile('/nested/new.bin', 'binary'))).toEqual([0, 255]);
+  rmSync(join(rootPath, '.sync-state'), { recursive: true });
+  symlinkSync(tmpdir(), join(rootPath, '.sync-state'));
+  await expect(fs.writeFile('/notes/todo.org', 'unsafe')).rejects.toThrow();
+  expect(await fs.readFile('/notes/todo.org')).toBe('* TODO fake task');
 });

@@ -2,7 +2,10 @@ import { expect, test } from 'vitest';
 import type { DiskFile, FileSystem } from '../../models/file-system';
 import { createSyncPathIgnore, scanLocalFiles } from '../scan';
 
-const createDiskFile = (path: string, overrides: Partial<DiskFile> = {}): DiskFile => ({
+const createDiskFile = (
+  path: string,
+  overrides: Partial<DiskFile> = {}
+): DiskFile => ({
   name: path.split('/').pop() ?? path,
   path,
   type: 'file',
@@ -62,5 +65,21 @@ test('scanLocalFiles skips ignored broken links such as emacs lock files', async
 test('scanLocalFiles fails on a broken link that is not ignored', async () => {
   const fs = createFs([createDiskFile('/alias.org', { isBrokenLink: true })]);
 
-  await expect(scanLocalFiles(fs, '/')).rejects.toThrow('Cannot sync broken symlink: /alias.org');
+  await expect(scanLocalFiles(fs, '/')).rejects.toThrow(
+    'Cannot sync broken symlink'
+  );
+});
+
+test('scanLocalFiles rejects duplicate entries instead of silently choosing one', async () => {
+  const file = createDiskFile('/note.org');
+  await expect(scanLocalFiles(createFs([file, file]), '/')).rejects.toThrow(
+    'Ambiguous'
+  );
+});
+
+test('scanLocalFiles rejects paths outside the listed directory', async () => {
+  const fs = createFs([createDiskFile('/other/note.org')]);
+  await expect(scanLocalFiles(fs, '/notes')).rejects.toThrow(
+    'Invalid sync path'
+  );
 });

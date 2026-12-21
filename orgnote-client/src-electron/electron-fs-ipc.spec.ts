@@ -303,13 +303,13 @@ test('readDir marks broken symlinks that point outside the vault as broken links
   expect(entry).toMatchObject({ path: '/dir-0/outside.org', isBrokenLink: true });
 });
 
-test('readDir skips symlinks that resolve outside the vault', async () => {
+test('readDir protects symlinks that resolve outside the vault from deletion planning', async () => {
   await fs.writeFile(path.join(outsidePath, 'secret.org'), '* fake secret');
   await fs.symlink(path.join(outsidePath, 'secret.org'), path.join(vaultPath, 'dir-0', 'outside.org'));
 
-  const names = await readDirNames('/dir-0');
+  const entry = await findEntry('/dir-0', 'outside.org');
 
-  expect(names).not.toContain('outside.org');
+  expect(entry).toMatchObject({ path: '/dir-0/outside.org', isBrokenLink: true });
 });
 
 test('readDir rethrows when entries cannot be accessed', async () => {
@@ -321,4 +321,73 @@ test('readDir rethrows when entries cannot be accessed', async () => {
   } finally {
     await fs.chmod(directory, DEFAULT_DIRECTORY_MODE);
   }
+});
+
+test('fileInfo and readFile report only genuine absence as undefined across IPC', async () => {
+  await invoke(ELECTRON_FS_CHANNELS.mountRoot, vaultPath);
+  await expect(invoke(ELECTRON_FS_CHANNELS.fileInfo, '/missing/note')).resolves.toBeUndefined();
+  await expect(invoke(ELECTRON_FS_CHANNELS.readFile, '/missing/note')).resolves.toBeUndefined();
+  const denied = Object.assign(new Error('ENOENT in a message'), { code: 'EACCES' });
+  vi.spyOn(fs, 'stat').mockRejectedValue(denied);
+  vi.spyOn(fs, 'readFile').mockRejectedValue(denied);
+  await expect(invoke(ELECTRON_FS_CHANNELS.fileInfo, '/note')).rejects.toBe(denied);
+  await expect(invoke(ELECTRON_FS_CHANNELS.readFile, '/note')).rejects.toBe(denied);
+});
+
+test('electron fs rejects traversal and external or dangling symlinks, including parents', async () => {
+  const outside = path.join(outsidePath, 'note');
+  await fs.symlink(outsidePath, path.join(vaultPath, 'link'));
+  await fs.symlink(outside, path.join(vaultPath, 'broken'));
+  await invoke(ELECTRON_FS_CHANNELS.mountRoot, vaultPath);
+
+  for (const name of ['/link/note', '/broken', '/../note']) {
+    await expect(invoke(ELECTRON_FS_CHANNELS.fileInfo, name)).rejects.toThrow();
+    await expect(invoke(ELECTRON_FS_CHANNELS.readFile, name)).rejects.toThrow();
+    await expect(invoke(ELECTRON_FS_CHANNELS.writeFile, name, 'new')).rejects.toThrow();
+    await expect(invoke(ELECTRON_FS_CHANNELS.rename, '/dir-0/note-0.org', name)).rejects.toThrow();
+  }
+  await expect(fs.stat(outside)).rejects.toMatchObject({ code: 'ENOENT' });
+  expect(await fs.readFile(path.join(vaultPath, 'dir-0/note-0.org'), 'utf8')).toBe('* note');
+});
+
+test('electron fs rejects a staged rename if the vault changes during path resolution', async () => {
+  const stage = path.join(vaultPath, 'note.sync-stage-test');
+  const destination = path.join(outsidePath, 'note');
+  await fs.writeFile(stage, 'staged');
+  await fs.writeFile(destination, 'unrelated');
+  await invoke(ELECTRON_FS_CHANNELS.mountRoot, vaultPath);
+  const realpath = fs.realpath;
+  vi.spyOn(fs, 'realpath').mockImplementationOnce(async (input) => {
+    await invoke(ELECTRON_FS_CHANNELS.mountRoot, outsidePath);
+    return realpath(input);
+  });
+
+  await expect(invoke(ELECTRON_FS_CHANNELS.rename, '/note.sync-stage-test', '/note')).rejects.toThrow();
+  expect(await fs.readFile(stage, 'utf8')).toBe('staged');
+  expect(await fs.readFile(destination, 'utf8')).toBe('unrelated');
+});
+
+test('electron fs rechecks the stage directory after creating missing parents', async () => {
+  await invoke(ELECTRON_FS_CHANNELS.mountRoot, vaultPath);
+  vi.spyOn(fs, 'mkdir').mockImplementationOnce(async () => {
+    await fs.symlink(outsidePath, path.join(vaultPath, 'notes'), 'dir');
+    return undefined;
+  });
+
+  await expect(invoke(ELECTRON_FS_CHANNELS.writeFile, '/notes/note.sync-stage-test', 'new')).rejects.toThrow();
+  expect(await fs.readdir(outsidePath)).toEqual([]);
+});
+
+test('electron fs never replaces or removes a symlink target through its alias', async () => {
+  const note = path.join(vaultPath, 'note');
+  await fs.writeFile(note, 'old');
+  await fs.symlink(note, path.join(vaultPath, 'alias'));
+  await invoke(ELECTRON_FS_CHANNELS.mountRoot, vaultPath);
+
+  await expect(invoke(ELECTRON_FS_CHANNELS.readFile, '/alias')).resolves.toBe('old');
+  await expect(invoke(ELECTRON_FS_CHANNELS.rename, '/dir-0/note-0.org', '/alias')).rejects.toThrow();
+  await expect(invoke(ELECTRON_FS_CHANNELS.rename, '/alias', '/next')).rejects.toThrow();
+  await expect(invoke(ELECTRON_FS_CHANNELS.deleteFile, '/alias')).rejects.toThrow();
+  expect(await fs.readFile(note, 'utf8')).toBe('old');
+  expect(await fs.readlink(path.join(vaultPath, 'alias'))).toBe(note);
 });

@@ -104,13 +104,15 @@ export const createFileBaseContentStore = (
     const paths = createPaths(storeDir, path);
     ensureDir(paths.content);
     ensureDir(paths.metadata);
-    writeFileSync(paths.content, entry.content);
+    // Invalidate the old pair before publishing bytes for a new revision.
+    removeFile(paths.legacy);
+    removeFile(paths.metadata);
+    writeFileSync(paths.content, entry.content, { mode: 0o600 });
     writeFileSync(
       paths.metadata,
       JSON.stringify({ ...entry, content: undefined }, null, 2),
       ENCODING
     );
-    removeFile(paths.legacy);
   };
 
   const remove = async (path: string): Promise<void> => {

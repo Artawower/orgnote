@@ -89,8 +89,8 @@ const findConfigPlanOperation = (plan: SyncPlan): LifecycleDetails | null => {
   const download = plan.toDownload.find(({ path }) => isConfigPath(path));
   if (download) return { operation: 'download', remoteVersion: download.version };
 
-  if (plan.toDeleteLocal.some(isConfigPath)) return { operation: 'delete-local' };
-  if (plan.toDeleteRemote.some(isConfigPath)) return { operation: 'delete-remote' };
+  if (plan.toDeleteLocal.some(({ path }) => isConfigPath(path))) return { operation: 'delete-local' };
+  if (plan.toDeleteRemote.some(({ path }) => isConfigPath(path))) return { operation: 'delete-remote' };
   return null;
 };
 

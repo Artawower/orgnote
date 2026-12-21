@@ -1,4 +1,4 @@
-import type { Command, CommandHandlerParams, CommandIcon } from 'orgnote-api';
+import type { Command, CommandIcon } from 'orgnote-api';
 import { DefaultCommands, KEYBINDING_CONTEXTS, RouteNames, i18n, I18N } from 'orgnote-api';
 import { api } from 'src/boot/api';
 import { reporter } from 'src/boot/report';
@@ -6,16 +6,15 @@ import { useRouteActive } from 'src/composables/use-route-active';
 import TheSettings from 'src/containers/TheSettings.vue';
 import { createSettingsRouter } from 'src/containers/modal-settings-routes';
 import AppIcon from 'src/components/AppIcon.vue';
-import { getDatabase } from 'src/infrastructure/repositories';
 import { to } from 'orgnote-api/utils';
 import { defineAsyncComponent, defineComponent, h } from 'vue';
 import AppAvatar from 'src/components/AppAvatar.vue';
-import { usePanePersistence } from 'src/composables/pane-persistence';
 import { downloadTextFile } from 'src/utils/download-text-file';
 import type { Router } from 'vue-router';
 import { buildLocalSyncProfileToml } from 'src/utils/local-sync-profile-config';
 import { getUsePackageInstructions } from 'src/constants/install-scripts';
 import { getCliInstallInstructions } from 'src/constants/cli-install-scripts';
+import { reviewSyncDeletions } from './review-sync-deletions';
 import { isSelfHostedServer } from './command-guards';
 
 type TheSettingsModalProps = {
@@ -402,65 +401,27 @@ export function getSettingsCommands(): Command[] {
       },
     },
     {
-      command: DefaultCommands.RESET_SYSTEM,
+      command: I18N.REVIEW_SYNC_DELETIONS,
+      icon: 'sym_o_delete',
+      group: 'settings',
+      handler: reviewSyncDeletions,
+    },
+    {
+      command: I18N.CLEAR_SYNC_CACHE,
       icon: 'sym_o_update',
       group: 'settings',
-      description: i18n.RESET_SYSTEM_DESCRIPTION,
-      handler: async (api, params: CommandHandlerParams<{ force?: boolean }>) => {
-        const confirm =
-          params.data?.force ||
-          (await confirmationModal.confirm({
-            title: i18n.RESET_SYSTEM,
-            message: i18n.RESET_SYSTEM_WARNING,
-          }));
-
-        if (!confirm) {
-          return;
-        }
-
-        const panePersistence = usePanePersistence();
-        panePersistence.stop();
-
-        const fileSystem = api.core.useFileSystem();
-        const clearResult = await to(
-          () => fileSystem.removeAllFiles(),
-          'Failed to clear file system',
-        )();
-
-        if (clearResult.isErr()) {
-          reporter.reportError(clearResult.error);
-          return;
-        }
-
-        const db = getDatabase();
-        await db?.delete();
-
-        localStorage.clear();
-        sessionStorage.clear();
-
-        window.location.reload();
-      },
-    },
-    {
-      command: DefaultCommands.DELETE_ALL_NOTES,
-      icon: 'sym_o_event_busy',
-      group: 'settings',
-      handler: async () => {
-        await confirmationModal.confirm({
-          title: i18n.DELETE_ALL_NOTES,
-          message: i18n.CONFIRM_DELETE_NOTES,
+      description: I18N.CLEAR_SYNC_CACHE_DESCRIPTION,
+      handler: async (api) => {
+        const confirmed = await confirmationModal.confirm({
+          title: I18N.CLEAR_SYNC_CACHE,
+          message: I18N.CLEAR_SYNC_CACHE_DESCRIPTION,
         });
-      },
-    },
-    {
-      command: DefaultCommands.DELETE_ACCOUNT,
-      icon: 'sym_o_event_busy',
-      group: 'settings',
-      handler: async () => {
-        await confirmationModal.confirm({
-          title: i18n.REMOVE_ACCOUNT,
-          message: i18n.CONFIRM_DELETE_ACCOUNT,
-        });
+        if (!confirmed) return;
+
+        const result = await to(() => api.core.useSync().reset(), 'Failed to clear sync cache')();
+        if (result.isErr()) return reporter.reportError(result.error);
+
+        notifications.notify({ message: I18N.SYNC_CACHE_CLEARED, level: 'info' });
       },
     },
   ];

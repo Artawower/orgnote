@@ -1,7 +1,11 @@
 export { createSyncPlan } from './create-sync-plan';
 export { createPlan } from './plan';
 export { createMemorySyncState } from './memory-state';
-export { createSyncPathIgnore, scanLocalFiles, findDeletedLocally } from './scan';
+export {
+  createSyncPathIgnore,
+  scanLocalFiles,
+  findDeletedLocally,
+} from './scan';
 export { isSyncConflictPath } from './conflict-path';
 export { InvalidSyncResponseError } from './invalid-response-error';
 export type { InvalidSyncResponseDetails } from './invalid-response-error';
@@ -10,12 +14,15 @@ export type {
   InvalidSyncChangesResponseDetails,
   InvalidSyncChangesResponseReason,
 } from './fetch';
-export { validateSyncFileResponse, InvalidSyncFileResponseError } from './download-response';
+export {
+  validateSyncFileResponse,
+  InvalidSyncFileResponseError,
+} from './download-response';
 export type {
   InvalidSyncFileResponseDetails,
   InvalidSyncFileResponseReason,
 } from './download-response';
-export { recoverState } from './recovery';
+export { recoverState, withDeletionHolds, reviewHeldDeletions } from './recovery';
 export { getOldestSyncedAt } from './utils/oldest-synced-at';
 export { hashContent, hashBytes } from './utils/content-hash';
 
@@ -39,6 +46,8 @@ export type {
   SyncedFile,
   SyncStatus,
   LocalFile,
+  UploadSnapshot,
+  PlannedDeletion,
   RemoteFile,
   UploadResult,
   DeleteResult,
@@ -52,3 +61,4 @@ export type {
   BaseContentEntry,
   BaseContentStore,
 } from './types';
+export { SyncReplanError, SyncConflictError, withSyncPathLock } from './guard';

@@ -1,115 +1,36 @@
-import type { RemoteFile, SyncContext, SyncedFile } from '../types';
-import { hashContent } from '../utils/content-hash';
-import { createSyncedFile } from './synced-file';
-import { resolveContentHash } from './content-hash';
-import { readBinaryContent } from './read-binary-content';
-
-const storedMeta = (stored: SyncedFile | null) => ({
-  mtime: stored?.mtime ?? 0,
-  size: stored?.size ?? 0,
-});
-
-const markDownloading = async (
-  file: RemoteFile,
-  stored: SyncedFile | null,
-  ctx: SyncContext
-): Promise<void> => {
-  await ctx.state.setFile(
-    file.path,
-    createSyncedFile(storedMeta(stored), {
-      version: stored?.version,
-      status: 'downloading',
-      syncedAt: stored?.syncedAt,
-    })
-  );
-};
-
-const resolveDownloadedHash = (
-  content: Uint8Array | void,
-  file: RemoteFile,
-  ctx: SyncContext
-): Promise<string | undefined> =>
-  content ? hashContent(content) : resolveContentHash(ctx.fs, file.path);
-
-const resolveDownloadedMeta = async (
-  file: RemoteFile,
-  content: Uint8Array | void,
-  ctx: SyncContext
-): Promise<{ mtime: number; size: number; contentHash?: string }> => {
-  const fileInfo = await ctx.fs.fileInfo(file.path);
-  const contentHash = await resolveDownloadedHash(content, file, ctx);
-
-  return {
-    mtime: fileInfo?.mtime ?? 0,
-    size: fileInfo?.size ?? 0,
-    contentHash,
-  };
-};
-
-const markSynced = async (
-  file: RemoteFile,
-  meta: { mtime: number; size: number; contentHash?: string },
-  ctx: SyncContext
-): Promise<void> => {
-  await ctx.state.setFile(
-    file.path,
-    createSyncedFile(meta, {
-      version: file.version,
-      status: 'synced',
-      syncedAt: ctx.serverTime,
-    })
-  );
-};
-
-const markError = async (
-  file: RemoteFile,
-  stored: SyncedFile | null,
-  error: unknown,
-  ctx: SyncContext
-): Promise<void> => {
-  await ctx.state.setFile(
-    file.path,
-    createSyncedFile(storedMeta(stored), {
-      version: stored?.version,
-      status: 'error',
-      syncedAt: stored?.syncedAt,
-      errorMessage: String(error),
-    })
-  );
-};
-
-const refreshBaseStoreAfterDownload = async (
-  path: string,
-  version: number,
-  contentHash: string,
-  ctx: SyncContext
-): Promise<void> => {
-  if (!ctx.baseStore) return;
-
-  const content = await readBinaryContent(ctx.fs, path);
-  await ctx.baseStore.set(path, {
-    path,
-    version,
-    contentHash,
-    content,
-    updatedAt: ctx.serverTime,
-  });
-};
+import type { RemoteFile, SyncContext } from '../types';
+import { SyncReplanError, withSyncPathLock } from '../guard';
+import { assertCurrent, checkLocal, replaceLocal } from './local';
+import { preserveConflict } from './conflict';
+import { confirm, snapshot } from './snapshot';
 
 export const processDownload = async (
   file: RemoteFile,
   ctx: SyncContext
 ): Promise<void> => {
-  const stored = await ctx.state.getFile(file.path);
-  await markDownloading(file, stored, ctx);
-
-  try {
-    const content = await ctx.executor.download(file);
-    const downloadedMeta = await resolveDownloadedMeta(file, content, ctx);
-    await markSynced(file, downloadedMeta, ctx);
-    await refreshBaseStoreAfterDownload(file.path, file.version, downloadedMeta.contentHash ?? '', ctx);
-  } catch (error) {
-    await markError(file, stored, error, ctx);
-    throw error;
+  const { path, localHash, version, intent } = file;
+  assertCurrent(ctx);
+  const local = await checkLocal(path, localHash, ctx);
+  if (file.deleted) {
+    if (intent !== 'edit-delete') throw new SyncReplanError();
+    return withSyncPathLock(path, () => preserveConflict(file, undefined, ctx));
   }
+  const identical = local && localHash === file.contentHash?.toLowerCase();
+  const bytes = identical ? local : await ctx.executor.fetchContent(file);
+  const downloaded = await snapshot(path, bytes);
+  if (
+    file.contentHash &&
+    downloaded.contentHash !== file.contentHash.toLowerCase()
+  )
+    throw new SyncReplanError();
+  await withSyncPathLock(path, async () => {
+    const stored = await ctx.state.getFile(path);
+    if ((stored?.version ?? 0) > version || stored?.status === 'conflict')
+      throw new SyncReplanError();
+    if (intent === 'delete-edit') return preserveConflict(file, bytes, ctx);
+    if (intent !== 'recover') await replaceLocal(file, bytes, ctx);
+    downloaded.mtime = (await ctx.fs.fileInfo(path))?.mtime ?? 0;
+    await confirm(downloaded, version, ctx);
+    if (intent === 'recover') throw new SyncReplanError();
+  });
 };

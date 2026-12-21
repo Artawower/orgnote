@@ -29,6 +29,10 @@ export interface SyncedFile {
   syncedAt?: string;
   conflictPath?: string;
   errorMessage?: string;
+  deleted?: boolean;
+  attemptedHash?: string;
+  conflictVersion?: number;
+  deletionHeld?: boolean;
 }
 
 export interface SyncStateData {
@@ -39,44 +43,65 @@ export interface SyncState {
   get(): Promise<SyncStateData>;
   getFile(path: string): Promise<SyncedFile | null>;
   setFile(path: string, file: SyncedFile): Promise<void>;
+  holdDeletions(paths: readonly string[]): Promise<void>;
   setSyncedAt(paths: readonly string[], syncedAt: string): Promise<void>;
   removeFile(path: string): Promise<void>;
   clear(): Promise<void>;
 }
 
+export interface PlannedDeletion {
+  reviewed?: boolean;
+  path: string;
+  version: number;
+  localHash?: string;
+}
+
 export interface LocalFile {
+  expectedVersion?: number;
   path: string;
   mtime: number;
   size: number;
   contentHash?: string;
 }
 
+export interface UploadSnapshot extends LocalFile {
+  content: Uint8Array;
+  contentHash: string;
+}
+
 export type RemoteFile = Pick<
   FileChange,
   'path' | 'version' | 'deleted' | 'updatedAt' | 'contentHash'
->;
+> & {
+  localHash?: string;
+  intent?: 'edit-delete' | 'delete-edit' | 'recover' | 'unknown-lineage';
+};
 
 export type UploadResult =
   | { status: 'ok'; version: number }
-  | { status: 'conflict'; serverVersion: number };
+  | { status: 'conflict'; serverVersion: number; deleted?: boolean };
 
-export type DeleteResult =
-  | { status: 'ok' }
-  | { status: 'conflict'; serverVersion: number };
+export type DeleteResult = UploadResult;
 
 export interface SyncExecutor {
-  upload: (file: LocalFile, expectedVersion?: number) => Promise<UploadResult>;
-  download: (file: RemoteFile) => Promise<Uint8Array | void>;
+  upload: (
+    file: UploadSnapshot,
+    expectedVersion: number
+  ) => Promise<UploadResult>;
   fetchContent: (file: RemoteFile) => Promise<Uint8Array>;
-  deleteLocal: (path: string) => Promise<void>;
-  deleteRemote: (path: string, expectedVersion: number) => Promise<DeleteResult>;
+  deleteRemote: (
+    path: string,
+    expectedVersion: number
+  ) => Promise<DeleteResult>;
 }
 
 export interface SyncPlan {
+  blocked?: string[];
+  heldDeletions?: PlannedDeletion[];
   toUpload: LocalFile[];
   toDownload: RemoteFile[];
-  toDeleteLocal: string[];
-  toDeleteRemote: string[];
+  toDeleteLocal: PlannedDeletion[];
+  toDeleteRemote: PlannedDeletion[];
   unchangedPaths: string[];
   serverTime: string;
 }
@@ -102,6 +127,8 @@ export interface SyncContext {
   fs: FileSystem;
   serverTime: string;
   deviceName?: string;
+  recoverableWrites?: boolean;
+  isCurrent?: () => boolean;
   isDirtyFile?: (path: string) => Promise<boolean> | boolean;
   baseStore?: BaseContentStore;
 }
@@ -147,4 +174,3 @@ export const isMergeableFile = (path: string, size: number): boolean => {
   const extension = lastDot >= 0 ? path.substring(lastDot) : '';
   return MERGEABLE_EXTENSIONS.has(extension);
 };
-

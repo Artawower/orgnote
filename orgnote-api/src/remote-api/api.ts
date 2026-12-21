@@ -559,6 +559,12 @@ export interface SyncChangesResponse {
  */
 export interface VersionConflictResponse {
     /**
+     *
+     * @type {boolean}
+     * @memberof VersionConflictResponse
+     */
+    'deleted'?: boolean;
+    /**
      * 
      * @type {string}
      * @memberof VersionConflictResponse
@@ -1377,13 +1383,14 @@ export const SyncApiAxiosParamCreator = function (configuration?: Configuration)
          * Soft delete a file (creates tombstone for sync)
          * @summary Delete a file
          * @param {string} path File path
-         * @param {number} [version] Expected version for optimistic locking
+         * @param {number} version Expected version for optimistic locking
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        syncFilesDelete: async (path: string, version?: number, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+        syncFilesDelete: async (path: string, version: number, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
             // verify required parameter 'path' is not null or undefined
             assertParamExists('syncFilesDelete', 'path', path)
+            assertParamExists('syncFilesDelete', 'version', version)
             const localVarPath = `/sync/files`;
             // use dummy base URL string because the URL constructor only accepts absolute URLs.
             const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
@@ -1539,11 +1546,11 @@ export const SyncApiFp = function(configuration?: Configuration) {
          * Soft delete a file (creates tombstone for sync)
          * @summary Delete a file
          * @param {string} path File path
-         * @param {number} [version] Expected version for optimistic locking
+         * @param {number} version Expected version for optimistic locking
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        async syncFilesDelete(path: string, version?: number, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<HandlersHttpResponseModelsFileMetadataAny>> {
+        async syncFilesDelete(path: string, version: number, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<HandlersHttpResponseModelsFileMetadataAny>> {
             const localVarAxiosArgs = await localVarAxiosParamCreator.syncFilesDelete(path, version, options);
             const localVarOperationServerIndex = configuration?.serverIndex ?? 0;
             const localVarOperationServerBasePath = operationServerMap['SyncApi.syncFilesDelete']?.[localVarOperationServerIndex]?.url;
@@ -1604,11 +1611,11 @@ export const SyncApiFactory = function (configuration?: Configuration, basePath?
          * Soft delete a file (creates tombstone for sync)
          * @summary Delete a file
          * @param {string} path File path
-         * @param {number} [version] Expected version for optimistic locking
+         * @param {number} version Expected version for optimistic locking
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        syncFilesDelete(path: string, version?: number, options?: any): AxiosPromise<HandlersHttpResponseModelsFileMetadataAny> {
+        syncFilesDelete(path: string, version: number, options?: any): AxiosPromise<HandlersHttpResponseModelsFileMetadataAny> {
             return localVarFp.syncFilesDelete(path, version, options).then((request) => request(axios, basePath));
         },
         /**
@@ -1662,12 +1669,12 @@ export class SyncApi extends BaseAPI {
      * Soft delete a file (creates tombstone for sync)
      * @summary Delete a file
      * @param {string} path File path
-     * @param {number} [version] Expected version for optimistic locking
+     * @param {number} version Expected version for optimistic locking
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
      * @memberof SyncApi
      */
-    public syncFilesDelete(path: string, version?: number, options?: RawAxiosRequestConfig) {
+    public syncFilesDelete(path: string, version: number, options?: RawAxiosRequestConfig) {
         return SyncApiFp(this.configuration).syncFilesDelete(path, version, options).then((request) => request(this.axios, this.basePath));
     }
 

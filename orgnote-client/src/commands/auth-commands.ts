@@ -1,7 +1,6 @@
 import type { Command } from 'orgnote-api';
 import { DefaultCommands, RouteNames, i18n } from 'orgnote-api';
 import type { Router } from 'vue-router';
-import { useAuthStore } from 'src/stores/auth';
 import { isAuthenticated, isNotAuthenticated } from './command-guards';
 
 export const createAuthCommands = (router: Router): Command[] => {
@@ -13,12 +12,7 @@ export const createAuthCommands = (router: Router): Command[] => {
     icon: 'logout',
     hide: isNotAuthenticated,
     disabled: isNotAuthenticated,
-    handler: async (api) => {
-      const authStore = useAuthStore();
-      const commands = api.core.useCommands();
-      await commands.execute(DefaultCommands.DELETE_ALL_DATA, { force: true });
-      await authStore.logout();
-    },
+    handler: (api) => api.core.useAuth().logout(),
   };
 
   const loginCommand: Command = {
@@ -42,10 +36,7 @@ export const createAuthCommands = (router: Router): Command[] => {
     icon: 'person_remove',
     hide: isNotAuthenticated,
     disabled: isNotAuthenticated,
-    handler: async () => {
-      const authStore = useAuthStore();
-      await authStore.removeUserAccount();
-    },
+    handler: (api) => api.core.useAuth().removeUserAccount(),
   };
 
   return [logoutCommand, loginCommand, removeAccountCommand];

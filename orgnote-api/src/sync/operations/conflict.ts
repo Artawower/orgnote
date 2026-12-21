@@ -1,217 +1,102 @@
-import axios from 'axios';
-import type { FileSystem } from '../../models/file-system';
-import type { MergeInputs, SyncContext, UploadResult } from '../types';
-import { MergeOutcome } from '../types';
-import { createSyncedFile } from './synced-file';
-import { resolveContentHash } from './content-hash';
-import { readBinaryContent } from './read-binary-content';
+import type {
+  RemoteFile,
+  SyncContext,
+  UploadResult,
+  UploadSnapshot,
+} from '../types';
+import { MergeOutcome, isMergeableFile } from '../types';
 import { mergeFile } from '../merge/file-merge';
-import { isMergeableFile } from '../types';
-import { to } from '../../utils/to-error';
 import { generateConflictPath } from '../conflict-path';
-import { keepLocalConfig, shouldKeepLocalConfig } from './config-conflict';
-import { createRemoteFile, downloadRemoteContent } from './remote-content';
+import { hashContent } from '../utils/content-hash';
+import { SyncConflictError, SyncReplanError, withSyncPathLock } from '../guard';
+import { assertCurrent, checkLocal, readLocal, writeVerified } from './local';
 
 export { generateConflictPath } from '../conflict-path';
 
-type ConflictUploadResult = Extract<UploadResult, { status: 'conflict' }>;
+export const hasConflict = (file: {
+  conflictPath?: string;
+  status?: string;
+}): boolean => file.status === 'conflict' || Boolean(file.conflictPath);
 
-const copyFile = async (
-  fs: FileSystem,
-  src: string,
-  dest: string
-): Promise<void> => {
-  if (fs.copyFile) {
-    await fs.copyFile(src, dest);
-    return;
-  }
-
-  const content = await fs.readFile(src, 'binary');
-  await fs.writeFile(dest, content);
-};
-
-const isAxiosNotFound = (error: unknown): boolean => {
-  if (!axios.isAxiosError(error)) return false;
-  return error.response?.status === 404;
-};
-
-const refreshBaseStore = async (
-  path: string,
-  version: number,
-  contentHash: string,
+export const preserveConflict = async (
+  file: RemoteFile,
+  remote: Uint8Array | undefined,
   ctx: SyncContext
-): Promise<void> => {
-  if (!ctx.baseStore) return;
-
-  const content = await readBinaryContent(ctx.fs, path);
-  await ctx.baseStore.set(path, {
+): Promise<never> => {
+  const { path, version, localHash } = file;
+  const stored = await ctx.state.getFile(path);
+  if (stored?.status === 'conflict') throw new SyncConflictError();
+  const local = await checkLocal(path, localHash, ctx);
+  const alternative = remote ?? local;
+  if (!alternative) throw new SyncReplanError();
+  const side = remote ? 'remote' : 'local';
+  const conflictPath = generateConflictPath(
     path,
-    version,
-    contentHash,
-    content,
-    updatedAt: ctx.serverTime,
-  });
-};
-
-const removeBaseStoreEntry = async (
-  path: string,
-  ctx: SyncContext
-): Promise<void> => {
-  if (!ctx.baseStore) return;
-
-  await ctx.baseStore.remove(path);
-};
-
-const isDirty = async (path: string, ctx: SyncContext): Promise<boolean> => {
-  if (!ctx.isDirtyFile) return false;
-  return ctx.isDirtyFile(path);
-};
-
-const canAttemptMerge = async (
-  path: string,
-  baseContent: Uint8Array | null,
-  ctx: SyncContext
-): Promise<boolean> => {
-  const fileInfo = await ctx.fs.fileInfo(path);
-  if (!fileInfo) {
-    return false;
-  }
-
-  if (!isMergeableFile(path, fileInfo.size)) {
-    return false;
-  }
-
-  if (!baseContent) {
-    return false;
-  }
-
-  const dirty = await isDirty(path, ctx);
-  if (dirty) {
-    return false;
-  }
-
-  return true;
-};
-
-export const tryMergeConflict = async (
-  path: string,
-  conflictResult: ConflictUploadResult,
-  baseContent: Uint8Array | null,
-  ctx: SyncContext
-): Promise<Uint8Array | null> => {
-  if (!(await canAttemptMerge(path, baseContent, ctx))) return null;
-
-  const localContent = await readBinaryContent(ctx.fs, path);
-
-  let remoteContent: Uint8Array | null;
-  try {
-    remoteContent = await downloadRemoteContent(
-      path,
-      conflictResult.serverVersion,
-      ctx
-    );
-  } catch (error) {
-    await ctx.fs.writeFile(path, localContent);
-    throw error;
-  }
-
-  if (!remoteContent) {
-    await ctx.fs.writeFile(path, localContent);
-    return null;
-  }
-
-  const inputs: MergeInputs = {
-    base: baseContent,
-    local: localContent,
-    remote: remoteContent,
-  };
-
-  const mergeResult = mergeFile(path, inputs);
-
-  if (
-    mergeResult.outcome !== MergeOutcome.Merged ||
-    !mergeResult.mergedContent
-  ) {
-    if (!ctx.executor.fetchContent) await ctx.fs.writeFile(path, localContent);
-    return null;
-  }
-
-  await ctx.fs.writeFile(path, mergeResult.mergedContent);
-  return mergeResult.mergedContent;
-};
-
-const tryDownloadServerVersion = async (
-  path: string,
-  serverVersion: number,
-  ctx: SyncContext
-): Promise<boolean> => {
-  const result = await to(ctx.executor.download)(
-    createRemoteFile(path, serverVersion)
+    `${ctx.deviceName ?? 'device'}-${side}`
   );
-
-  if (result.isErr()) {
-    if (isAxiosNotFound(result.error)) return false;
-    throw result.error;
-  }
-
-  return true;
-};
-
-const removeMissingServerFile = async (
-  path: string,
-  ctx: SyncContext
-): Promise<void> => {
-  await ctx.fs.deleteFile(path);
-  await ctx.state.removeFile(path);
-  await removeBaseStoreEntry(path, ctx);
-};
-
-const storeDownloadedConflict = async (
-  path: string,
-  conflictPath: string,
-  serverVersion: number,
-  ctx: SyncContext
-): Promise<void> => {
-  const fileInfo = await ctx.fs.fileInfo(path);
-  const contentHash = await resolveContentHash(ctx.fs, path);
-  const meta = {
-    mtime: fileInfo?.mtime ?? 0,
-    size: fileInfo?.size ?? 0,
-    contentHash,
-  };
-  await ctx.state.setFile(path, createSyncedFile(meta, {
-    version: serverVersion,
-    status: 'synced',
-    syncedAt: ctx.serverTime,
+  await writeVerified(conflictPath, alternative, ctx);
+  assertCurrent(ctx);
+  await ctx.state.setFile(path, {
+    mtime: 0,
+    size: 0,
+    ...stored,
+    status: 'conflict',
     conflictPath,
-  }));
-  await refreshBaseStore(path, serverVersion, contentHash, ctx);
-};
-
-export const handleRemoteAuthoritativeConflict = async (
-  path: string,
-  conflictResult: ConflictUploadResult,
-  ctx: SyncContext
-): Promise<void> => {
-  const conflictPath = generateConflictPath(path, ctx.deviceName);
-  await copyFile(ctx.fs, path, conflictPath);
-  const downloaded = await tryDownloadServerVersion(
-    path,
-    conflictResult.serverVersion,
-    ctx
-  );
-  if (!downloaded) return removeMissingServerFile(path, ctx);
-  await storeDownloadedConflict(path, conflictPath, conflictResult.serverVersion, ctx);
+    conflictVersion: version || undefined,
+    errorMessage: file.intent ?? 'edit-edit',
+  });
+  throw new SyncConflictError();
 };
 
 export const handleConflict = async (
   path: string,
-  conflictResult: ConflictUploadResult,
+  result: Extract<UploadResult, { status: 'conflict' }>,
   ctx: SyncContext
 ): Promise<void> => {
-  if (shouldKeepLocalConfig(path)) return keepLocalConfig(path, conflictResult, ctx);
-  await handleRemoteAuthoritativeConflict(path, conflictResult, ctx);
+  const local = await readLocal(path, ctx);
+  if (!local || !result.serverVersion) throw new SyncReplanError();
+  const file = {
+    path,
+    version: result.serverVersion,
+    deleted: false,
+    updatedAt: '',
+    localHash: await hashContent(local),
+  };
+  if (result.deleted) {
+    return withSyncPathLock(path, () =>
+      preserveConflict(
+        { ...file, deleted: true, intent: 'edit-delete' },
+        undefined,
+        ctx
+      )
+    );
+  }
+  const remote = await ctx.executor.fetchContent(file);
+  return withSyncPathLock(path, () => preserveConflict(file, remote, ctx));
 };
 
-export const hasConflict = (file: { conflictPath?: string }): boolean =>
-  file.conflictPath !== undefined;
+export const tryMergeConflict = async (
+  file: UploadSnapshot,
+  remote: Uint8Array,
+  ctx: SyncContext
+): Promise<Uint8Array | undefined> => {
+  const { path, content: local } = file;
+  if (!isMergeableFile(path, Math.max(local.length, remote.length))) return;
+  const stored = await ctx.state.getFile(path);
+  const base = await ctx.baseStore?.get(path);
+  if (
+    !base ||
+    !stored?.version ||
+    base.version !== stored.version ||
+    base.path !== path
+  )
+    return;
+  if (
+    !isMergeableFile(path, base.content.length) ||
+    base.contentHash !== stored.contentHash
+  )
+    return;
+  if ((await hashContent(base.content)) !== base.contentHash) return;
+  const result = mergeFile(path, { base: base.content, local, remote });
+  if (result.outcome === MergeOutcome.Merged) return result.mergedContent;
+};

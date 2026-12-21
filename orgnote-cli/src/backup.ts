@@ -1,74 +1,71 @@
-import { existsSync, mkdirSync, readdirSync, statSync, unlinkSync } from 'fs';
-import { getLogger } from './logger.js';
-import { join } from 'path';
+import { createHash, randomUUID } from 'node:crypto';
+import {
+  mkdirSync,
+  readdirSync,
+  realpathSync,
+  renameSync,
+  rmSync,
+} from 'node:fs';
+import { join, relative, isAbsolute, sep } from 'node:path';
 import { zip } from 'zip-a-folder';
-import { to } from 'orgnote-api/utils';
+import { getLogger } from './logger.js';
 
-const logger = getLogger();
+const archiveName = /^\d{13}-[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}\.zip$/;
+
 export async function backupDirectory(
   dirPath: string,
   backupDir?: string,
-  backupCount: number = 20
+  backupCount = 20
 ): Promise<void> {
-  if (!backupDir) {
-    logger.warn(
-      '\n' +
-        `WARN! YOUR NOTES ARE NOT BACKUPED CAUSE OF MISSING BACKUP FOLDER
-BE NOTICE. THE APP CURRENTLY IN THE BETA VERSION. YOU CAN LOOSE YOUR DATA AND NOTES!\n` +
-        '-'.repeat(80)
-    );
+  if (!backupDir || backupCount === 0) {
+    getLogger().warn('Local sync backups are disabled');
     return;
   }
-  createBackupDir(backupDir);
-  clearOldBackups(backupDir, backupCount);
-  const zipName = `${new Date().toISOString()}.zip`;
-  const zipPath = join(backupDir, zipName);
-  logger.info(`[backup.ts][backupDirectory]: backups stored into %o`, zipPath);
-  await zip(dirPath, zipPath);
+  if (!Number.isSafeInteger(backupCount) || backupCount < 0) {
+    throw new Error('Invalid backup count');
+  }
+  const root = realpathSync.native(dirPath);
+  mkdirSync(backupDir, { recursive: true, mode: 0o700 });
+  const dir = realpathSync.native(backupDir);
+  const destination = relative(root, dir);
+  if (
+    !isAbsolute(destination) &&
+    destination !== '..' &&
+    !destination.startsWith(`..${sep}`)
+  ) {
+    throw new Error('Backup directory must be outside the vault');
+  }
+  const prefix = `orgnote-${createHash('sha256').update(root).digest('hex')}-`;
+  const name = `${prefix}${Date.now()}-${randomUUID()}.zip`;
+  await publishBackup(root, join(dir, name));
+  pruneBackups(dir, { prefix, name }, backupCount);
 }
 
-function createBackupDir(backupDir: string): void {
-  if (existsSync(backupDir)) {
-    return;
-  }
-  const result = to(() => mkdirSync(backupDir, { recursive: true }))();
-  if (result.isErr()) {
-    logger.error(
-      `[backup.ts][createBackupDir]: error while creating backup dir \n%o`,
-      result.error
-    );
+async function publishBackup(root: string, target: string): Promise<void> {
+  const staging = `${target}.partial`;
+  try {
+    await zip(root, staging);
+    renameSync(staging, target);
+  } finally {
+    rmSync(staging, { force: true });
   }
 }
 
-function clearOldBackups(dir: string, backupCount: number): void {
-  if (!dir) {
-    return;
-  }
-
-  const result = to(() => {
-    const files = readdirSync(dir)
-      .map((name) => ({
-        name,
-        time: statSync(join(dir, name)).mtime.getTime(),
-      }))
-      .filter((file) => /\.zip$/.test(file.name))
-      .sort((a, b) => b.time - a.time)
-      .map((v) => v.name);
-    const filesToDelete = files.slice(backupCount);
-    logger.info(
-      `✎: [backup.ts][${new Date().toString()}] old backups will be deleted \n%o`,
-      JSON.stringify(filesToDelete)
-    );
-
-    filesToDelete.forEach((file) => {
-      unlinkSync(join(dir, file));
-    });
-  })();
-
-  if (result.isErr()) {
-    logger.error(
-      `✎: [backup.ts][clearOldBackups] error when clear old backups %o`,
-      result.error
-    );
-  }
+function pruneBackups(
+  dir: string,
+  archive: { prefix: string; name: string },
+  count: number
+): void {
+  const { prefix, name } = archive;
+  readdirSync(dir, { withFileTypes: true })
+    .filter(
+      (entry) =>
+        entry.isFile() && entry.name !== name && entry.name.startsWith(prefix)
+    )
+    .map((entry) => entry.name)
+    .filter((file) => archiveName.test(file.slice(prefix.length)))
+    .sort()
+    .reverse()
+    .slice(count - 1)
+    .forEach((file) => rmSync(join(dir, file)));
 }

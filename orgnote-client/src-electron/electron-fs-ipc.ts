@@ -28,6 +28,8 @@ const toUnixPath = (value: string): string => value.split(path.sep).join('/');
 
 const stripRootSlash = (logicalPath: string): string => logicalPath.replace(/^\/+/, '');
 
+const isNotFound = (error: Error): boolean => 'code' in error && error.code === 'ENOENT';
+
 const selectDirectory = async (window?: BrowserWindow): Promise<string | undefined> => {
   const options: OpenDialogOptions = { properties: ['openDirectory', 'createDirectory'] };
   const result = window
@@ -40,7 +42,6 @@ const selectDirectory = async (window?: BrowserWindow): Promise<string | undefin
 const createElectronFsIpcRuntime = (
   options: RegisterElectronFsIpcOptions,
 ): ElectronFsIpcRuntime => {
-  let rootPath: string | undefined;
   let rootRealPath: string | undefined;
   let nextWatchId = 1;
   const watchers = new Map<number, WatchEntry>();
@@ -56,43 +57,48 @@ const createElectronFsIpcRuntime = (
   };
 
   const resolveInsideRoot = (logicalPath: string): string => {
-    if (!rootPath || !rootRealPath) throw new Error('Electron filesystem is not mounted');
-    const resolvedPath = path.resolve(rootPath, stripRootSlash(logicalPath));
-    if (!isInsideRoot(resolvedPath)) throw new Error(`Path escapes vault: ${logicalPath}`);
+    if (!rootRealPath) throw new Error('Electron filesystem is not mounted');
+    const resolvedPath = path.resolve(rootRealPath, stripRootSlash(logicalPath));
+    if (!isInsideRoot(resolvedPath)) throw new Error('Path escapes vault');
     return resolvedPath;
   };
 
-  const assertInsideRoot = (absolutePath: string, logicalPath: string): void => {
-    if (isInsideRoot(absolutePath)) return;
-    throw new Error(`Path escapes vault: ${logicalPath}`);
-  };
-
-  const resolveExistingInsideRoot = async (logicalPath: string): Promise<string> => {
-    const resolvedPath = resolveInsideRoot(logicalPath);
-    const realPath = await fs.realpath(resolvedPath);
-    assertInsideRoot(realPath, logicalPath);
-    return realPath;
-  };
-
-  const findExistingAncestor = async (absolutePath: string): Promise<string> => {
-    const realPath = await fs.realpath(absolutePath).catch(() => undefined);
-    if (realPath) return realPath;
-    const parentPath = path.dirname(absolutePath);
-    if (parentPath === absolutePath) throw new Error('Unable to resolve vault path ancestor');
-    return findExistingAncestor(parentPath);
-  };
-
-  const resolveWritableInsideRoot = async (logicalPath: string): Promise<string> => {
-    const resolvedPath = resolveInsideRoot(logicalPath);
-    const realPath = await fs.realpath(resolvedPath).catch(() => undefined);
-    if (realPath) {
-      assertInsideRoot(realPath, logicalPath);
-      return realPath;
+  const resolveFileLink = async (absolutePath: string): Promise<string | undefined> => {
+    const target = await to(() => fs.realpath(absolutePath))();
+    if (target.isErr()) {
+      if (isMissingEntryError(target.error)) return undefined;
+      throw target.error;
     }
+    if (!isInsideRoot(target.value)) return undefined;
+    return (await fs.stat(target.value)).isFile() ? target.value : undefined;
+  };
 
-    const ancestorRealPath = await findExistingAncestor(path.dirname(resolvedPath));
-    assertInsideRoot(ancestorRealPath, logicalPath);
+  const resolveSafePath = async (logicalPath: string, allowFileLink = false): Promise<string> => {
+    let resolvedPath = resolveInsideRoot(logicalPath);
+    const root = resolveInsideRoot('/');
+    if (await fs.realpath(root) !== root) throw new Error('Vault root changed');
+    let current = root;
+    for (const segment of path.relative(root, resolvedPath).split(path.sep)) {
+      current = path.join(current, segment);
+      const entry = await to(() => fs.lstat(current))();
+      if (entry.isErr() && isNotFound(entry.error)) break;
+      if (entry.isErr()) throw entry.error;
+      if (!entry.value.isSymbolicLink()) continue;
+      const target = allowFileLink && current === resolvedPath && await resolveFileLink(current);
+      if (!target) throw new Error('Unsafe vault symlink');
+      resolvedPath = target;
+      break;
+    }
+    if (root !== rootRealPath) throw new Error('Vault root changed');
     return resolvedPath;
+  };
+
+  const prepareDestination = async (logicalPath: string): Promise<string> => {
+    const root = rootRealPath;
+    const destination = await resolveSafePath(logicalPath);
+    await fs.mkdir(path.dirname(destination), { recursive: true });
+    if (root !== rootRealPath) throw new Error('Vault root changed');
+    return resolveSafePath(logicalPath);
   };
 
   const toDiskFile = (absolutePath: string, stat: Awaited<ReturnType<typeof fs.stat>>): DiskFile => ({
@@ -110,15 +116,17 @@ const createElectronFsIpcRuntime = (
     const realPath = await fs.realpath(root);
     const stat = await fs.stat(realPath);
     if (!stat.isDirectory()) throw new Error(`Vault root is not a directory: ${root}`);
-    rootPath = root;
     rootRealPath = realPath;
     return true;
   };
 
   const readFile = async (logicalPath: string, encoding: 'utf8' | 'binary' = 'utf8') => {
-    const resolvedPath = await resolveExistingInsideRoot(logicalPath);
-    if (encoding === 'binary') return fs.readFile(resolvedPath);
-    return fs.readFile(resolvedPath, 'utf8');
+    const resolvedPath = await resolveSafePath(logicalPath, true);
+    const result = await to(() => fs.readFile(resolvedPath, encoding === 'binary' ? undefined : 'utf8'))();
+    if (result.isOk()) return result.value;
+    // Electron drops error codes on rejected IPC calls. Only signal confirmed absence.
+    if (isNotFound(result.error)) return undefined;
+    throw result.error;
   };
 
   const writeFile = async (
@@ -126,63 +134,51 @@ const createElectronFsIpcRuntime = (
     content: string | Uint8Array,
     encoding?: BufferEncoding,
   ): Promise<void> => {
-    const resolvedPath = await resolveWritableInsideRoot(logicalPath);
-    await fs.mkdir(path.dirname(resolvedPath), { recursive: true });
+    const resolvedPath = await prepareDestination(logicalPath);
     await fs.writeFile(resolvedPath, content, encoding);
   };
 
-  const toSafeDiskFile = async (absolutePath: string): Promise<DiskFile | undefined> => {
-    const realPath = await fs.realpath(absolutePath);
-    if (!isInsideRoot(realPath)) return undefined;
-    const stat = await fs.stat(realPath);
-    return toDiskFile(absolutePath, stat);
-  };
-
-  const toBrokenLinkDiskFile = async (absolutePath: string): Promise<DiskFile | undefined> => {
-    const result = await to(() => fs.lstat(absolutePath))();
-    if (result.isOk()) return { ...toDiskFile(absolutePath, result.value), isBrokenLink: true };
-    if (!isMissingEntryError(result.error)) throw result.error;
-    return undefined;
-  };
-
-  const readDirEntry = async (absolutePath: string): Promise<DiskFile | undefined> => {
-    const result = await to(toSafeDiskFile)(absolutePath);
-    if (result.isOk()) return result.value;
-    if (!isMissingEntryError(result.error)) throw result.error;
-    return toBrokenLinkDiskFile(absolutePath);
+  const readDirEntry = async (absolutePath: string): Promise<DiskFile> => {
+    const stat = await fs.lstat(absolutePath);
+    if (!stat.isSymbolicLink()) return toDiskFile(absolutePath, stat);
+    const target = await resolveFileLink(absolutePath);
+    if (target) return toDiskFile(absolutePath, await fs.stat(target));
+    // An omitted path would be interpreted as a local deletion by sync.
+    return { ...toDiskFile(absolutePath, stat), isBrokenLink: true };
   };
 
   const readDir = async (logicalPath: string): Promise<DiskFile[]> => {
-    const resolvedPath = await resolveExistingInsideRoot(logicalPath);
+    const resolvedPath = await resolveSafePath(logicalPath);
     const entries = await fs.readdir(resolvedPath);
-    const files = await Promise.all(entries.map((entry) => readDirEntry(path.join(resolvedPath, entry))));
-    return files.filter((file): file is DiskFile => Boolean(file));
+    return Promise.all(entries.map((entry) => readDirEntry(path.join(resolvedPath, entry))));
   };
 
   const fileInfo = async (logicalPath: string): Promise<DiskFile | undefined> => {
-    const resolvedPath = resolveInsideRoot(logicalPath);
-    return toSafeDiskFile(resolvedPath).catch(() => undefined);
+    const resolvedPath = await resolveSafePath(logicalPath, true);
+    const stat = await to(() => fs.stat(resolvedPath))();
+    if (stat.isOk()) return toDiskFile(resolveInsideRoot(logicalPath), stat.value);
+    if (isNotFound(stat.error)) return undefined;
+    throw stat.error;
   };
 
   const rename = async (logicalPath: string, nextLogicalPath: string): Promise<void> => {
-    const resolvedPath = await resolveExistingInsideRoot(logicalPath);
-    const nextPath = await resolveWritableInsideRoot(nextLogicalPath);
-    await fs.mkdir(path.dirname(nextPath), { recursive: true });
+    const resolvedPath = await resolveSafePath(logicalPath);
+    const nextPath = await prepareDestination(nextLogicalPath);
     await fs.rename(resolvedPath, nextPath);
   };
 
   const deleteFile = async (logicalPath: string): Promise<void> => {
-    const resolvedPath = await resolveExistingInsideRoot(logicalPath);
+    const resolvedPath = await resolveSafePath(logicalPath);
     await fs.rm(resolvedPath, { force: false });
   };
 
   const rmdir = async (logicalPath: string): Promise<void> => {
-    const resolvedPath = await resolveExistingInsideRoot(logicalPath);
+    const resolvedPath = await resolveSafePath(logicalPath);
     await fs.rm(resolvedPath, { recursive: true, force: false });
   };
 
   const mkdir = async (logicalPath: string): Promise<void> => {
-    const resolvedPath = await resolveWritableInsideRoot(logicalPath);
+    const resolvedPath = await resolveSafePath(logicalPath);
     await fs.mkdir(resolvedPath, { recursive: true });
   };
 
@@ -191,13 +187,13 @@ const createElectronFsIpcRuntime = (
     atime?: string | number | Date,
     mtime?: string | number | Date,
   ): Promise<void> => {
-    const resolvedPath = await resolveExistingInsideRoot(logicalPath);
+    const resolvedPath = await resolveSafePath(logicalPath);
     await fs.utimes(resolvedPath, atime ? new Date(atime) : new Date(), mtime ? new Date(mtime) : new Date());
   };
 
   const copyFile = async (src: string, dest: string): Promise<void> => {
-    const srcPath = await resolveExistingInsideRoot(src);
-    const destPath = await resolveWritableInsideRoot(dest);
+    const srcPath = await resolveSafePath(src);
+    const destPath = await resolveSafePath(dest);
     await fs.copyFile(srcPath, destPath);
   };
 

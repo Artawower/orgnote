@@ -1,6 +1,9 @@
+import { withDeletionHolds } from './recovery';
 import type { SyncState, SyncStateData } from './types';
 
-export function createMemorySyncState(initial?: Partial<SyncStateData>): SyncState {
+export function createMemorySyncState(
+  initial?: Partial<SyncStateData>
+): SyncState {
   const data: SyncStateData = {
     files: { ...initial?.files },
   };
@@ -16,6 +19,10 @@ export function createMemorySyncState(initial?: Partial<SyncStateData>): SyncSta
 
     async setFile(path, file) {
       data.files[path] = { ...file };
+    },
+
+    async holdDeletions(paths) {
+      data.files = withDeletionHolds(data.files, paths);
     },
 
     async setSyncedAt(paths, syncedAt) {

@@ -20,7 +20,6 @@ export default defineBoot(({ store }) => {
   }, 1000);
 
   const reinitWebSocket = () => {
-    console.log('[line 23]: REINIT WS');
     if (wsClient) {
       wsClient.off('sync', debouncedSync);
     }
@@ -28,7 +27,6 @@ export default defineBoot(({ store }) => {
       apiUrl: configStore.config.network.apiUrl,
       wsUrl: configStore.config.network.wsUrl,
     });
-    console.log('✎: [line 31][infrastructure.ts] client: ', client);
 
     client.on('sync', debouncedSync);
     if (authStore.token) {
@@ -44,8 +42,6 @@ export default defineBoot(({ store }) => {
   );
 
   const handleTokenChange = (token: string): void => {
-    console.log('✎: [line 44][infrastructure.ts] token: ', token);
-    console.log('✎: [line 46][infrastructure.ts] wsClient: ', wsClient);
     if (!wsClient) {
       return;
     }

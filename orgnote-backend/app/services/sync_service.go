@@ -1,7 +1,6 @@
 package services
 
 import (
-	"errors"
 	"fmt"
 	"orgnote/app/infrastructure"
 	"orgnote/app/models"
@@ -139,17 +138,8 @@ func (s *SyncService) UploadFile(userID primitive.ObjectID, filePath string, con
 	}
 
 	metadata, err := s.fileMetadataRepo.Upsert(userID, filePath, computedHash, int64(len(content)), expectedVersion)
-	if versionErr, ok := err.(*repositories.VersionMismatchError); ok {
-		return nil, &VersionMismatchError{
-			Path:          versionErr.Path,
-			ServerVersion: versionErr.ServerVersion,
-		}
-	}
-	if errors.Is(err, repositories.ErrVersionMismatch) {
-		return nil, ErrVersionMismatch
-	}
 	if err != nil {
-		return nil, fmt.Errorf("sync service: upload: upsert metadata: %v", err)
+		return nil, fmt.Errorf("sync service: upload: upsert metadata: %w", err)
 	}
 
 	if storageDelta < 0 {
@@ -199,12 +189,16 @@ func (s *SyncService) releaseReservedStorage(userID primitive.ObjectID, reserved
 }
 
 func validateUploadVersion(metadata *models.FileMetadata, expectedVersion *int) error {
-	if metadata == nil || expectedVersion != nil {
+	if metadata == nil && expectedVersion != nil {
+		return ErrVersionMismatch
+	}
+	if metadata == nil || (expectedVersion != nil && *expectedVersion > 0 && metadata.Version == *expectedVersion) {
 		return nil
 	}
 	return &VersionMismatchError{
 		Path:          metadata.Path,
 		ServerVersion: metadata.Version,
+		Deleted:       metadata.DeletedAt != nil,
 	}
 }
 
@@ -280,7 +274,7 @@ func (s *SyncService) DownloadFile(userID primitive.ObjectID, filePath string) (
 	}
 
 	if metadata.DeletedAt != nil {
-		return nil, nil, ErrFileDeleted
+		return nil, metadata, ErrFileDeleted
 	}
 
 	content, err := s.blobStorage.Download(userID.Hex(), metadata.ContentHash)
@@ -296,22 +290,19 @@ func (s *SyncService) DownloadFile(userID primitive.ObjectID, filePath string) (
 }
 
 func (s *SyncService) DeleteFile(userID primitive.ObjectID, filePath string, expectedVersion *int, clientSocketID string) (*models.FileMetadata, error) {
+	if expectedVersion == nil || *expectedVersion <= 0 {
+		return nil, ErrVersionMismatch
+	}
 	filePath = tools.NormalizeFilePath(filePath)
-
 	metadata, err := s.fileMetadataRepo.SoftDeleteByPath(userID, filePath, expectedVersion)
-	if versionErr, ok := err.(*repositories.VersionMismatchError); ok {
-		return nil, &VersionMismatchError{
-			Path:          versionErr.Path,
-			ServerVersion: versionErr.ServerVersion,
-		}
-	}
 	if err != nil {
-		return nil, fmt.Errorf("sync service: delete: %v", err)
+		return nil, fmt.Errorf("sync service: delete: %w", err)
 	}
-	if metadata != nil {
-		if err := s.storageUsageRepo.ReleaseStorage(userID, metadata.Size); err != nil {
-			return nil, fmt.Errorf("sync service: delete: release storage: %v", err)
-		}
+	if metadata == nil {
+		return nil, nil
+	}
+	if err := s.storageUsageRepo.ReleaseStorage(userID, metadata.Size); err != nil {
+		return nil, fmt.Errorf("sync service: delete: release storage: %w", err)
 	}
 
 	s.notificationService.NotifySync(userID.Hex(), clientSocketID)

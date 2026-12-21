@@ -442,6 +442,10 @@ const docTemplate = `{
                             "X-Content-Hash": {
                                 "type": "string",
                                 "description": "SHA-256 hash of file content"
+                            },
+                            "X-File-Version": {
+                                "type": "integer",
+                                "description": "File version"
                             }
                         }
                     },
@@ -573,8 +577,10 @@ const docTemplate = `{
                     {
                         "type": "integer",
                         "description": "Expected version for optimistic locking",
+                        "minimum": 1,
                         "name": "version",
-                        "in": "query"
+                        "in": "query",
+                        "required": true
                     }
                 ],
                 "responses": {
@@ -902,6 +908,9 @@ const docTemplate = `{
                 "serverVersion"
             ],
             "properties": {
+                "deleted": {
+                    "type": "boolean"
+                },
                 "error": {
                     "type": "string",
                     "example": "version mismatch"

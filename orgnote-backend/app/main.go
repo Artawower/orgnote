@@ -25,7 +25,7 @@ import (
 	oauth2github "golang.org/x/oauth2/github"
 )
 
-const exposedResponseHeaders = "X-Content-Hash"
+const exposedResponseHeaders = "X-Content-Hash, X-File-Version"
 
 // @title Org Note API
 // @version 0.0.1
@@ -90,7 +90,11 @@ func main() {
 	api := app.Group("/v1")
 
 	userRepository := repositories.NewUserRepository(database)
-	fileMetadataRepository := repositories.NewFileMetadataRepository(database)
+	fileMetadataRepository, err := repositories.NewFileMetadataRepository(database)
+	if err != nil {
+		log.Fatal().Err(err).Msg("failed to initialize file metadata indexes")
+		return
+	}
 	storageUsageCron := cron.New()
 	defer storageUsageCron.Stop()
 	if _, err := storageUsageCron.AddFunc("@hourly", func() {

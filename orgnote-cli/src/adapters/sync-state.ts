@@ -1,14 +1,14 @@
 import type { SyncState, SyncStateData, SyncedFile } from 'orgnote-api';
+import { withDeletionHolds } from 'orgnote-api';
 import { initStore } from '../store/store.js';
 import { getLogger } from '../logger.js';
 
 const logger = getLogger();
 
 export const createSyncState = (accountName: string): SyncState => {
-  const onRecovery = (corruptedFile: string): void => {
+  const onRecovery = (): void => {
     logger.warn(
-      'Corrupted sync state was moved to %s; rebuilding state with a full sync',
-      corruptedFile
+      'Corrupted sync state was quarantined; rebuilding state with a full sync'
     );
   };
   const { get, set } = initStore(accountName, onRecovery);
@@ -34,6 +34,10 @@ export const createSyncState = (accountName: string): SyncState => {
       const data = getData();
       data.files[path] = file;
       saveData(data);
+    },
+
+    holdDeletions: async (paths) => {
+      saveData({ files: withDeletionHolds(getData().files, paths) });
     },
 
     setSyncedAt: async (paths: readonly string[], syncedAt: string) => {

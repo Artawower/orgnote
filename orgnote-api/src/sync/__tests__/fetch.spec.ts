@@ -25,9 +25,11 @@ const createSyncResponse = (data: unknown): unknown => ({ data: { data } });
 
 const expectInvalidSyncResponse = async (
   data: unknown,
-  reason: InvalidSyncChangesResponseReason,
+  reason: InvalidSyncChangesResponseReason
 ): Promise<void> => {
-  await expect(fetchRemoteChanges(createApi(createSyncResponse(data)))).rejects.toMatchObject({
+  await expect(
+    fetchRemoteChanges(createApi(createSyncResponse(data)))
+  ).rejects.toMatchObject({
     name: 'InvalidSyncChangesResponseError',
     details: {
       operation: 'syncChangesGet',
@@ -56,7 +58,7 @@ test('fetchRemoteChanges maps contentHash from API changes', async () => {
       changes: [validChange],
       hasMore: false,
       serverTime: '2024-01-01T00:00:00Z',
-    }),
+    })
   );
 
   const result = await fetchRemoteChanges(api);
@@ -92,7 +94,7 @@ test('fetchRemoteChanges rejects response without changes', async () => {
       hasMore: false,
       serverTime: '2024-01-01T00:00:00Z',
     },
-    'missing_changes',
+    'missing_changes'
   );
 });
 
@@ -103,6 +105,22 @@ test('fetchRemoteChanges rejects paginated response without cursor', async () =>
       hasMore: true,
       serverTime: '2024-01-01T00:00:00Z',
     },
-    'missing_cursor',
+    'missing_cursor'
+  );
+});
+
+test.each([
+  { version: 0 },
+  { version: 1.5 },
+  { path: 'a.org' },
+  { deleted: 'false' },
+])('fetchRemoteChanges rejects invalid change metadata %j', async (fields) => {
+  await expectInvalidSyncResponse(
+    {
+      changes: [{ ...validChange, ...fields }],
+      hasMore: false,
+      serverTime: validChange.updatedAt,
+    },
+    'invalid_change'
   );
 });

@@ -1,6 +1,9 @@
 package services
 
-import "errors"
+import (
+	"errors"
+	"orgnote/app/repositories"
+)
 
 var (
 	ErrNoStorageQuota       = errors.New("no storage quota: subscription required")
@@ -10,14 +13,7 @@ var (
 	ErrBlobNotFound         = errors.New("blob not found")
 	ErrHashMismatch         = errors.New("hash mismatch")
 	ErrFileTooLarge         = errors.New("file too large")
-	ErrVersionMismatch      = errors.New("version mismatch")
+	ErrVersionMismatch      = repositories.ErrVersionMismatch
 )
 
-type VersionMismatchError struct {
-	Path          string
-	ServerVersion int
-}
-
-func (e *VersionMismatchError) Error() string {
-	return "version mismatch"
-}
+type VersionMismatchError = repositories.VersionMismatchError

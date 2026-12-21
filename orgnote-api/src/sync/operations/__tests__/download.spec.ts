@@ -1,93 +1,80 @@
-import { expect, test, vi } from 'vitest';
-import type { FileSystem } from '../../../models/file-system';
-import type { RemoteFile, SyncExecutor } from '../../types';
+import { expect, test } from 'vitest';
+import { SyncConflictError, SyncReplanError } from '../../guard';
 import { processDownload } from '../download';
-import { createContext, SHA256_OF_ABC } from './fixtures';
+import { bytes, createContext, path, remoteFile } from './fixtures';
 
-test('processDownload stores the downloaded hash when remote metadata is stale', async () => {
-  const content = new TextEncoder().encode('abc');
-  const fs = {
-    fileInfo: vi.fn(async () => ({ mtime: 42, size: 3 })),
-    readFile: vi.fn(async () => {
-      throw new Error('must not be called');
-    }),
-  } as unknown as FileSystem;
-  const executor = {
-    download: vi.fn(async () => content),
-  } as unknown as SyncExecutor;
-  const ctx = createContext({ fs, executor });
-  const file: RemoteFile = {
-    path: '/a.org',
-    version: 2,
-    deleted: false,
-    updatedAt: '2024-01-01T00:00:00Z',
-    contentHash: 'stale-remote-hash',
-  };
-
-  await processDownload(file, ctx);
-
-  const stored = await ctx.state.getFile('/a.org');
-
-  expect(stored?.contentHash).toBe(SHA256_OF_ABC);
-  expect(fs.readFile).toHaveBeenCalledTimes(0);
-});
-
-test('processDownload computes contentHash when remote hash is absent', async () => {
-  const fs = {
-    fileInfo: vi.fn(async () => ({ mtime: 42, size: 10 })),
-    readFile: vi.fn(async () => new TextEncoder().encode('abc')),
-  } as unknown as FileSystem;
-  const executor = {
-    download: vi.fn(async () => undefined),
-  } as unknown as SyncExecutor;
-  const ctx = createContext({ fs, executor });
-  const file: RemoteFile = {
-    path: '/b.org',
+test('processDownload validates and installs a new file, then adopts identical bytes without touching mtime', async () => {
+  const ctx = createContext();
+  const remote = await remoteFile('B');
+  ctx.executor.fetchContent.mockResolvedValue(bytes('B'));
+  await processDownload(remote, ctx);
+  const original = await ctx.fs.fileInfo(path);
+  expect(await ctx.fs.readFile(path)).toBe('B');
+  await processDownload(
+    { ...remote, version: 3, localHash: remote.contentHash },
+    ctx
+  );
+  expect(await ctx.fs.fileInfo(path)).toEqual(original);
+  expect(ctx.executor.fetchContent).toHaveBeenCalledTimes(1);
+  expect(await ctx.baseStore.get(path)).toMatchObject({
     version: 3,
-    deleted: false,
-    updatedAt: '2024-01-01T00:00:00Z',
-  };
-
-  await processDownload(file, ctx);
-
-  const stored = await ctx.state.getFile('/b.org');
-
-  expect(stored?.contentHash).toBe(SHA256_OF_ABC);
-  expect(fs.readFile).toHaveBeenCalledTimes(1);
-});
-
-test('processDownload stores error status and rethrows when download fails', async () => {
-  const fs = {
-    fileInfo: vi.fn(async () => ({ mtime: 42, size: 10 })),
-    readFile: vi.fn(async () => new TextEncoder().encode('abc')),
-  } as unknown as FileSystem;
-  const downloadError = new Error('network');
-  const executor = {
-    download: vi.fn(async () => {
-      throw downloadError;
-    }),
-  } as unknown as SyncExecutor;
-  const ctx = createContext({ fs, executor });
-  const previousSyncedAt = '2023-12-01T00:00:00Z';
-  await ctx.state.setFile('/d.org', {
-    mtime: 10,
-    size: 10,
-    version: 2,
-    status: 'synced',
-    syncedAt: previousSyncedAt,
+    content: bytes('B'),
   });
-  const file: RemoteFile = {
-    path: '/d.org',
-    version: 3,
-    deleted: false,
-    updatedAt: '2024-01-01T00:00:00Z',
-  };
-
-  await expect(processDownload(file, ctx)).rejects.toThrow('network');
-
-  const stored = await ctx.state.getFile('/d.org');
-
-  expect(stored?.status).toBe('error');
-  expect(stored?.syncedAt).toBe(previousSyncedAt);
-  expect(stored?.errorMessage).toContain('network');
 });
+
+test('processDownload refuses a different revision before staging', async () => {
+  const ctx = createContext();
+  ctx.executor.fetchContent.mockResolvedValue(bytes('C'));
+  await expect(processDownload(await remoteFile('B'), ctx)).rejects.toThrow(
+    SyncReplanError
+  );
+  expect(ctx.fs.writeFile).not.toHaveBeenCalled();
+  expect(await ctx.state.getFile(path)).toBeNull();
+});
+
+test.each(['edit', 'dirty', 'switch'])(
+  'processDownload protects a concurrent %s during GET',
+  async (change) => {
+    const ctx = createContext();
+    const previous = await ctx.track();
+    const local = await ctx.save('A');
+    let pending = false;
+    ctx.executor.fetchContent.mockImplementation(async () => {
+      pending = true;
+      if (change === 'edit') await ctx.save('C');
+      return bytes('B');
+    });
+    const remote = await remoteFile('B', local.contentHash);
+    await expect(
+      processDownload(remote, {
+        ...ctx,
+        isDirtyFile: () => pending && change === 'dirty',
+        isCurrent: () => !pending || change !== 'switch',
+      })
+    ).rejects.toThrow(SyncReplanError);
+    expect(await ctx.fs.readFile(path)).toBe(change === 'edit' ? 'C' : 'A');
+    expect(await ctx.state.getFile(path)).toEqual(previous);
+    expect(ctx.fs.rename).not.toHaveBeenCalled();
+  }
+);
+
+test.each(['edit-delete', 'delete-edit'] as const)(
+  'processDownload preserves the surviving side of %s',
+  async (intent) => {
+    const ctx = createContext();
+    await ctx.track();
+    const deleted = intent === 'edit-delete';
+    const local = deleted ? await ctx.save('local') : undefined;
+    const file = await remoteFile('remote', local?.contentHash);
+    ctx.executor.fetchContent.mockResolvedValue(bytes('remote'));
+    await expect(
+      processDownload({ ...file, deleted, intent }, ctx)
+    ).rejects.toThrow(SyncConflictError);
+    const stored = await ctx.state.getFile(path);
+    expect(stored).toMatchObject({ status: 'conflict', errorMessage: intent });
+    expect(await ctx.fs.readFile(stored!.conflictPath!)).toBe(
+      deleted ? 'local' : 'remote'
+    );
+    expect(Boolean(await ctx.fs.fileInfo(path))).toBe(deleted);
+  }
+);

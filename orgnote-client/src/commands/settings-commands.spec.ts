@@ -24,6 +24,11 @@ const mockNotifications = {
 
 const mockCopyToClipboard = vi.fn(async () => undefined);
 const mockReportError = vi.fn();
+const mockConfirm = vi.fn();
+const mockReset = vi.fn();
+const createPlan = vi.fn();
+const executePlan = vi.fn();
+const mockRemoveAllFiles = vi.fn();
 let mockIsSelfHosted = false;
 
 const mockBuildLocalSyncProfileToml = vi.fn(() => '[profile]\nname = "default"');
@@ -33,15 +38,15 @@ const mockRevokeObjectURL = vi.fn();
 const mockApi = {
   ui: {
     useModal: vi.fn(() => mockModal),
-    useConfirmationModal: vi.fn(() => ({
-      confirm: vi.fn(),
-    })),
+    useConfirmationModal: () => ({ confirm: mockConfirm }),
   },
   core: {
     useAuth: vi.fn(() => ({
       user: null,
     })),
     useNotifications: vi.fn(() => mockNotifications),
+    useSync: () => ({ reset: mockReset, createPlan, executePlan }),
+    useFileSystem: () => ({ removeAllFiles: mockRemoveAllFiles }),
   },
   infrastructure: {},
   utils: {
@@ -93,10 +98,64 @@ beforeEach(() => {
   mockModal.component = null;
   mockModal.config = undefined;
   mockIsSelfHosted = false;
-  vi.stubGlobal('URL', {
-    createObjectURL: mockCreateObjectURL,
-    revokeObjectURL: mockRevokeObjectURL,
+  vi.spyOn(URL, 'createObjectURL').mockImplementation(mockCreateObjectURL);
+  vi.spyOn(URL, 'revokeObjectURL').mockImplementation(mockRevokeObjectURL);
+});
+
+const registerSettingsCommands = async () => {
+  const { useCommandsStore } = await import('src/stores/command');
+  const { getSettingsCommands } = await import('./settings-commands');
+  const commands = useCommandsStore();
+  commands.add(...getSettingsCommands());
+  return commands;
+};
+
+test('getSettingsCommands clears only the sync cache after confirmation', async () => {
+  const commands = await registerSettingsCommands();
+  mockConfirm.mockResolvedValueOnce(true);
+  localStorage.setItem('draft', 'unsent');
+  sessionStorage.setItem('draft', 'unsent');
+
+  await commands.execute('clear sync cache');
+
+  expect(mockConfirm).toHaveBeenCalledWith({
+    title: I18N.CLEAR_SYNC_CACHE,
+    message: I18N.CLEAR_SYNC_CACHE_DESCRIPTION,
   });
+  expect(mockReset).toHaveBeenCalledOnce();
+  expect(mockRemoveAllFiles).not.toHaveBeenCalled();
+  expect(localStorage.getItem('draft')).toBe('unsent');
+  expect(sessionStorage.getItem('draft')).toBe('unsent');
+  expect(mockNotifications.notify).toHaveBeenCalledWith({
+    message: I18N.SYNC_CACHE_CLEARED,
+    level: 'info',
+  });
+});
+
+test('getSettingsCommands cannot force a cache clear past cancellation', async () => {
+  const commands = await registerSettingsCommands();
+  mockConfirm.mockResolvedValueOnce(false);
+  await commands.execute(I18N.CLEAR_SYNC_CACHE, { force: true });
+  expect(mockConfirm).toHaveBeenCalledOnce();
+  expect(mockReset).not.toHaveBeenCalled();
+});
+
+test('getSettingsCommands reports failed cache invalidation without claiming success', async () => {
+  const commands = await registerSettingsCommands();
+  mockConfirm.mockResolvedValueOnce(true);
+  mockReset.mockRejectedValueOnce(new Error('storage unavailable'));
+  await commands.execute(I18N.CLEAR_SYNC_CACHE);
+  expect(mockReportError).toHaveBeenCalledOnce();
+  expect(mockNotifications.notify).not.toHaveBeenCalled();
+  expect(mockRemoveAllFiles).not.toHaveBeenCalled();
+});
+
+test('getSettingsCommands does not register legacy wipe or delete commands', async () => {
+  const commands = await registerSettingsCommands();
+  expect(commands.get(DefaultCommands.RESET_SYSTEM)).toBeUndefined();
+  expect(commands.get(DefaultCommands.DELETE_ALL_DATA)).toBeUndefined();
+  expect(commands.get(DefaultCommands.DELETE_ALL_NOTES)).toBeUndefined();
+  expect(commands.get(DefaultCommands.DELETE_ACCOUNT)).toBeUndefined();
 });
 
 test('openSettingsRoute opens settings modal with wide layout', async () => {
@@ -215,4 +274,16 @@ test('settings-commands DOWNLOAD_LOCAL_SYNC_CONFIG downloads generated toml and 
       level: 'info',
     }),
   );
+});
+
+
+test('reviewSyncDeletions leaves the plan untouched when the review is dismissed', async () => {
+  const { reviewSyncDeletions } = await import('./review-sync-deletions');
+  const plan = { heldDeletions: [{ path: '/example.org', version: 2 }], toDeleteRemote: [] };
+  createPlan.mockResolvedValueOnce(plan);
+  mockModal.open.mockResolvedValueOnce(undefined);
+  await reviewSyncDeletions();
+  expect(mockModal.open).toHaveBeenCalledOnce();
+  expect(executePlan).not.toHaveBeenCalled();
+  expect(plan.toDeleteRemote).toEqual([]);
 });

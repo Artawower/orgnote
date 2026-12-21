@@ -1,6 +1,7 @@
 import { beforeEach, expect, test, vi } from 'vitest';
 import type { OrgNotePublishedConfig } from '../config.js';
 import type { SyncStats } from './sync.js';
+import { backupDirectory } from '../backup.js';
 import { CliCommand, handleCommand } from './command-handlers.js';
 
 const { syncFilesMock } = vi.hoisted(() => ({ syncFilesMock: vi.fn() }));
@@ -10,6 +11,8 @@ vi.mock('../backup.js', () => ({ backupDirectory: vi.fn() }));
 
 const config = {
   name: 'Test',
+  backupCount: 2,
+  backupDir: '/tmp/fake-backups',
   rootFolder: '/tmp/orgnote-test',
 } as OrgNotePublishedConfig;
 
@@ -31,6 +34,7 @@ test('handleCommand reports success when sync has no errors', async () => {
   const result = await handleCommand(CliCommand.Sync, config, config.rootFolder);
 
   expect(result).toEqual({ success: true });
+  expect(backupDirectory).toHaveBeenCalledWith(config.rootFolder, config.backupDir, 2);
 });
 
 test('handleCommand reports failure when some files failed to sync', async () => {

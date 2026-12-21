@@ -1,6 +1,6 @@
 import type {
   SyncExecutor,
-  LocalFile,
+  UploadSnapshot,
   RemoteFile,
   SyncPlan,
   SyncContext,
@@ -17,6 +17,7 @@ import {
   processDeleteLocal,
   processDeleteRemote,
   recoverState,
+  reviewHeldDeletions,
   toRelativePath,
   validateSyncFileResponse,
 } from 'orgnote-api';
@@ -27,8 +28,7 @@ import { createSyncState } from '../adapters/sync-state.js';
 import { createFileBaseContentStore } from '../adapters/base-content-store.js';
 import { getApi, type Api } from './sdk.js';
 import { getLogger } from '../logger.js';
-import { join } from 'path';
-import { readFileSync, existsSync } from 'fs';
+import { getSyncBinding } from '../tools/paths.js';
 import FormData from 'form-data';
 import axios, { type AxiosError } from 'axios';
 import pMap from 'p-map';
@@ -37,27 +37,13 @@ import { readGitignorePatterns } from '../tools/gitignore.js';
 const logger = getLogger();
 const DEFAULT_SYNC_CONCURRENCY = 4;
 
-const createFormData = (filePath: string, absolutePath: string): FormData => {
-  if (!existsSync(absolutePath)) {
-    throw new Error(`File not found: ${absolutePath}`);
-  }
-
-  const content = readFileSync(absolutePath);
-  const filename = filePath.split('/').pop() || 'file';
-
+const createFormData = (file: UploadSnapshot): FormData => {
   const formData = new FormData();
-  formData.append('filePath', filePath);
-  formData.append('file', content, {
-    filename,
+  formData.append('filePath', file.path);
+  formData.append('file', Buffer.from(file.content), {
+    filename: file.path.split('/').pop() || 'file',
     contentType: 'application/octet-stream',
   });
-
-  logger.debug(
-    'FormData created: filePath=%s, absolutePath=%s, size=%d bytes',
-    filePath,
-    absolutePath,
-    content.length
-  );
   return formData;
 };
 
@@ -71,20 +57,19 @@ const extractConflictVersion = (
 ): number => error.response?.data?.serverVersion ?? 0;
 
 const uploadFile =
-  (api: Api, rootFolder: string) =>
-  async (file: LocalFile, expectedVersion?: number): Promise<UploadResult> => {
-    logger.info('Uploading: %s', file.path);
-
+  (api: Api) =>
+  async (
+    file: UploadSnapshot,
+    expectedVersion: number
+  ): Promise<UploadResult> => {
     const relativePath = toRelativePath(file.path);
-    const absolutePath = join(rootFolder, relativePath);
-    const formData = createFormData(file.path, absolutePath);
-
+    const formData = createFormData(file);
     const result = await to(() =>
       api.sync.uploadFile(
         relativePath,
         formData,
         file.contentHash,
-        expectedVersion
+        expectedVersion || undefined
       )
     )();
 
@@ -96,6 +81,7 @@ const uploadFile =
       return {
         status: 'conflict',
         serverVersion: extractConflictVersion(result.error),
+        deleted: result.error.response?.data?.deleted,
       };
     }
     throw result.error;
@@ -104,45 +90,28 @@ const uploadFile =
 const fetchFileContent =
   (api: Api) =>
   async (file: RemoteFile): Promise<Uint8Array> => {
-    logger.info('Fetching: %s', file.path);
     const response = await api.sync.downloadFile(file.path);
     return validateSyncFileResponse(response, file);
-  };
-
-const downloadFile =
-  (api: Api, fs: FileSystem) =>
-  async (file: RemoteFile): Promise<void> => {
-    await fs.writeFile(file.path, await fetchFileContent(api)(file));
-  };
-
-const deleteLocalFile =
-  (fs: FileSystem) =>
-  async (path: string): Promise<void> => {
-    logger.info('Deleting local: %s', path);
-    await fs.deleteFile(path);
   };
 
 const deleteRemoteFile =
   (api: Api) =>
   async (path: string, expectedVersion: number): Promise<DeleteResult> => {
-    logger.info('Deleting remote: %s', path);
     const result = await to(() => api.sync.deleteFile(path, expectedVersion))();
-    if (result.isOk()) return { status: 'ok' };
+    if (result.isOk())
+      return { status: 'ok', version: result.value.data.data?.version ?? 0 };
     if (isConflictError(result.error)) {
-      return { status: 'conflict', serverVersion: extractConflictVersion(result.error) };
+      return {
+        status: 'conflict',
+        serverVersion: extractConflictVersion(result.error),
+      };
     }
     throw result.error;
   };
 
-export const createExecutor = (
-  api: Api,
-  rootFolder: string,
-  fs: FileSystem
-): SyncExecutor => ({
-  upload: uploadFile(api, rootFolder),
-  download: downloadFile(api, fs),
+export const createExecutor = (api: Api): SyncExecutor => ({
+  upload: uploadFile(api),
   fetchContent: fetchFileContent(api),
-  deleteLocal: deleteLocalFile(fs),
   deleteRemote: deleteRemoteFile(api),
 });
 
@@ -152,13 +121,6 @@ const logPlanSummary = (plan: SyncPlan): void => {
   logger.info('  To download: %d files', plan.toDownload.length);
   logger.info('  To delete locally: %d files', plan.toDeleteLocal.length);
   logger.info('  To delete remotely: %d files', plan.toDeleteRemote.length);
-};
-
-const logPlanDetails = (plan: SyncPlan): void => {
-  plan.toUpload.forEach((f) => logger.debug('    upload: %s', f.path));
-  plan.toDownload.forEach((f) => logger.debug('    download: %s', f.path));
-  plan.toDeleteLocal.forEach((p) => logger.debug('    delete local: %s', p));
-  plan.toDeleteRemote.forEach((p) => logger.debug('    delete remote: %s', p));
 };
 
 const isPlanEmpty = (plan: SyncPlan): boolean =>
@@ -173,6 +135,7 @@ export interface SyncStats {
   deletedLocal: number;
   deletedRemote: number;
   errors: number;
+  unresolved?: string[];
 }
 
 const createStats = (): SyncStats => ({
@@ -195,124 +158,72 @@ const logStats = (stats: SyncStats): void => {
   }
 };
 
-const processItem = async <T>(
-  item: T,
-  processor: (item: T) => Promise<void>,
-  getPath: (item: T) => string,
-  operationName: string
-): Promise<boolean> => {
-  const result = await to(() => processor(item))();
-  if (result.isErr()) {
-    logger.error(
-      '%s failed: %s - %s',
-      operationName,
-      getPath(item),
-      result.error
-    );
-    return false;
-  }
-  return true;
-};
-
 export const getSyncConcurrency = (): number => {
-  const rawConcurrency = Number(process.env.SYNC_CONCURRENCY);
-  if (Number.isInteger(rawConcurrency) && rawConcurrency > 0) return rawConcurrency;
-  return DEFAULT_SYNC_CONCURRENCY;
+  const concurrency = Number(process.env.SYNC_CONCURRENCY);
+  return Number.isSafeInteger(concurrency) && concurrency > 0
+    ? concurrency
+    : DEFAULT_SYNC_CONCURRENCY;
 };
 
 export const executeWithErrorHandling = async <T>(
   items: T[],
   processor: (item: T) => Promise<void>,
-  getPath: (item: T) => string,
-  operationName: string
-): Promise<{ success: number; errors: number }> => {
+  operation: string
+) => {
   const results = await pMap(
     items,
-    (item) => processItem(item, processor, getPath, operationName),
-    { concurrency: getSyncConcurrency(), stopOnError: false }
+    async (item) => {
+      const result = await to(processor)(item);
+      return result.isErr() ? result.error.name : undefined;
+    },
+    { concurrency: getSyncConcurrency() }
   );
-
-  const success = results.filter(Boolean).length;
-  return { success, errors: results.length - success };
+  const failures = results.filter(Boolean);
+  if (!failures.length) return { success: results.length, errors: 0 };
+  const stale = failures.every((name) => name === 'SyncReplanError');
+  if (!stale)
+    logger.error('%s failed for %d files', operation, failures.length);
+  return {
+    success: results.length - failures.length,
+    errors: failures.length,
+    stale,
+  };
 };
 
-interface SyncOperation<T> {
-  items: T[];
-  processor: (item: T) => Promise<void>;
-  getPath: (item: T) => string;
-  name: string;
-  statKey: keyof Omit<SyncStats, 'errors'>;
-}
-
-const createOperations = (
-  plan: SyncPlan,
-  ctx: SyncContext
-): SyncOperation<LocalFile | RemoteFile | string>[] => [
-  {
-    items: plan.toUpload,
-    processor: (file) => processUpload(file as LocalFile, ctx),
-    getPath: (file) => (file as LocalFile).path,
-    name: 'Upload',
-    statKey: 'uploaded',
-  },
-  {
-    items: plan.toDownload,
-    processor: (file) => processDownload(file as RemoteFile, ctx),
-    getPath: (file) => (file as RemoteFile).path,
-    name: 'Download',
-    statKey: 'downloaded',
-  },
-  {
-    items: plan.toDeleteLocal,
-    processor: (path) => processDeleteLocal(path as string, ctx),
-    getPath: (path) => path as string,
-    name: 'Delete local',
-    statKey: 'deletedLocal',
-  },
-  {
-    items: plan.toDeleteRemote,
-    processor: (path) => processDeleteRemote(path as string, ctx),
-    getPath: (path) => path as string,
-    name: 'Delete remote',
-    statKey: 'deletedRemote',
-  },
-];
-
-const executePlan = async (
-  plan: SyncPlan,
-  ctx: SyncContext
-): Promise<SyncStats> => {
-  const operations = createOperations(plan, ctx);
-
-  const results = await Promise.all(
-    operations.map(async (op) => ({
-      statKey: op.statKey,
-      result: await executeWithErrorHandling(
-        op.items,
-        op.processor,
-        op.getPath,
-        op.name
-      ),
-    }))
-  );
-
-  return results.reduce(
-    (stats, { statKey, result }) => ({
-      ...stats,
-      [statKey]: result.success,
-      errors: stats.errors + result.errors,
-    }),
-    createStats()
-  );
+const executePlan = async (plan: SyncPlan, ctx: SyncContext) => {
+  const stats = createStats();
+  let stale = false;
+  const batch = async <T>(
+    items: T[],
+    process: (item: T, ctx: SyncContext) => Promise<void>,
+    key: 'uploaded' | 'downloaded' | 'deletedLocal' | 'deletedRemote'
+  ) => {
+    const result = await executeWithErrorHandling(
+      items,
+      (item) => process(item, ctx),
+      key
+    );
+    stats[key] += result.success;
+    if (result.errors)
+      stale = (!stats.errors || stale) && Boolean(result.stale);
+    stats.errors += result.errors;
+  };
+  await batch(plan.toUpload, processUpload, 'uploaded');
+  await batch(plan.toDownload, processDownload, 'downloaded');
+  if (!stats.errors)
+    await batch(plan.toDeleteLocal, processDeleteLocal, 'deletedLocal');
+  if (!stats.errors)
+    await batch(plan.toDeleteRemote, processDeleteRemote, 'deletedRemote');
+  return { stats, stale };
 };
 
 interface SyncDependencies {
   api: Api;
   fs: FileSystem;
   state: ReturnType<typeof createSyncState>;
-  rootFolder: string;
   baseStore: BaseContentStore;
   ignorePatterns: string[];
+  confirmDeletions?: Parameters<typeof reviewHeldDeletions>[1];
 }
 
 const initDependencies = (
@@ -320,9 +231,8 @@ const initDependencies = (
 ): SyncDependencies => ({
   api: getApi(config),
   fs: createNodeFileSystem(config.rootFolder),
-  state: createSyncState(config.name),
-  rootFolder: config.rootFolder,
-  baseStore: createFileBaseContentStore(config.name),
+  state: createSyncState(getSyncBinding(config)),
+  baseStore: createFileBaseContentStore(getSyncBinding(config)),
   ignorePatterns: config.ignorePatterns,
 });
 
@@ -345,45 +255,57 @@ const createSyncContext = (
   deps: SyncDependencies,
   serverTime: string
 ): SyncContext => ({
-  executor: createExecutor(deps.api, deps.rootFolder, deps.fs),
+  executor: createExecutor(deps.api),
   state: deps.state,
   fs: deps.fs,
   serverTime,
   baseStore: deps.baseStore,
+  recoverableWrites: true,
 });
 
-export const syncFiles = async (
-  config: OrgNotePublishedConfig
+const runPlan = async (
+  deps: SyncDependencies,
+  allowRetry: boolean
 ): Promise<SyncStats> => {
-  logger.info('Starting sync for account: %s', config.name);
-  logger.info('Root folder: %s', config.rootFolder);
-
-  const gitignorePatterns = readGitignorePatterns(config.rootFolder);
-  const mergedIgnorePatterns = [
-    ...gitignorePatterns,
-    ...config.ignorePatterns,
-  ];
-
-  const deps = initDependencies({
-    ...config,
-    ignorePatterns: mergedIgnorePatterns,
-  });
-
-  await recoverState(deps.state);
-
   const { plan, serverTime } = await buildSyncPlan(deps);
-
-  logPlanSummary(plan);
-  logPlanDetails(plan);
-
-  if (isPlanEmpty(plan)) {
-    logger.info('Everything is up to date.');
-    return createStats();
+  if (plan.heldDeletions?.length) {
+    await deps.state.holdDeletions(plan.heldDeletions.map((file) => file.path));
+    if (deps.confirmDeletions) await reviewHeldDeletions(plan, deps.confirmDeletions);
   }
-
+  logPlanSummary(plan);
   const ctx = createSyncContext(deps, serverTime);
-  const stats = await executePlan(plan, ctx);
-
+  const { stats, stale } = await executePlan(plan, ctx);
+  if (stale && allowRetry) return runPlan(deps, false);
+  const { files } = await deps.state.get();
+  const conflicts = Object.keys(files).filter(
+    (path) => files[path].status === 'conflict'
+  );
+  const unresolved = [...new Set([...conflicts, ...(plan.blocked ?? [])])];
+  if (unresolved.length) {
+    logger.warn(
+      '%d unresolved conflicts or blocked paths. Review sync results.',
+      unresolved.length
+    );
+    stats.unresolved = unresolved;
+    stats.errors = Math.max(stats.errors, unresolved.length);
+  }
+  if (!stats.errors && plan.unchangedPaths.length)
+    await deps.state.setSyncedAt(plan.unchangedPaths, serverTime);
+  if (!stats.errors && isPlanEmpty(plan))
+    logger.info('Everything is up to date.');
   logStats(stats);
   return stats;
+};
+
+export const syncFiles = async (
+  config: OrgNotePublishedConfig,
+  confirmDeletions?: SyncDependencies['confirmDeletions']
+): Promise<SyncStats> => {
+  const ignorePatterns = [
+    ...readGitignorePatterns(config.rootFolder),
+    ...config.ignorePatterns,
+  ];
+  const deps = initDependencies({ ...config, ignorePatterns });
+  await recoverState(deps.state);
+  return runPlan({ ...deps, confirmDeletions }, true);
 };

@@ -6,7 +6,7 @@ import type { OrgNotePublishedConfig } from './config.js';
 import { commandHandler } from './command-runner.js';
 
 const EXPECTED_FAILURE_EXIT_CODE = 1;
-const FATAL_ERROR_MESSAGE = 'ENOENT: stat failed';
+const FATAL_ERROR_MESSAGE = 'ENOENT: /fake/private/path fake-token';
 
 const { getConfigMock, handleCommandMock } = vi.hoisted(() => ({
   getConfigMock: vi.fn(),
@@ -18,7 +18,6 @@ vi.mock('./commands/command-handlers.js', () => ({
   CliCommand: { Sync: 'sync', ValidateConfig: 'validate-config' },
   handleCommand: handleCommandMock,
 }));
-vi.mock('./store/store.js', () => ({ initStore: () => ({ clear: vi.fn() }) }));
 vi.mock('./logger.js', () => ({
   getLogger: () => ({ error: vi.fn(), warn: vi.fn(), debug: vi.fn() }),
 }));
@@ -85,7 +84,9 @@ test('commandHandler appends fatal error to the existing log file', async () => 
 
   const log = readFileSync(logPath, 'utf8');
   expect(log).toContain('previous run');
-  expect(log).toContain(FATAL_ERROR_MESSAGE);
+  expect(log).toContain('Command execution failed');
+  expect(log).not.toContain('fake-token');
+  expect(log).not.toContain('/fake/private/path');
 });
 
 test('commandHandler writes fatal error to a log path inside home', async () => {
@@ -95,7 +96,7 @@ test('commandHandler writes fatal error to a log path inside home', async () => 
 
   await commandHandler('sync', {});
 
-  expect(readFileSync(join(logDir, 'logs', 'sync.log'), 'utf8')).toContain(FATAL_ERROR_MESSAGE);
+  expect(readFileSync(join(logDir, 'logs', 'sync.log'), 'utf8')).toContain('Command execution failed');
 });
 
 test('commandHandler sets exit code 1 when config is missing', async () => {
@@ -122,4 +123,11 @@ test('commandHandler runs validate-config without loading sync config', async ()
   expect(handleCommandMock).toHaveBeenCalledWith('validate-config', null, '');
   expect(getConfigMock).not.toHaveBeenCalled();
   expect(process.exitCode).toBeUndefined();
+});
+
+test('commandHandler refuses --force before sync or cache mutation', async () => {
+  getConfigMock.mockResolvedValue(createConfig());
+  await commandHandler('sync', { force: true });
+  expect(process.exitCode).toBe(EXPECTED_FAILURE_EXIT_CODE);
+  expect(handleCommandMock).not.toHaveBeenCalled();
 });

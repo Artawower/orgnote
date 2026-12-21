@@ -70,3 +70,19 @@ logPath = "~/tmp/logs/orgnote.log"
 
   cleanupConfigFile(configPath);
 });
+
+test('getConfig refuses a different root before sync and accepts the configured vault', async () => {
+  const configPath = createTempConfigPath();
+  const root = path.dirname(configPath);
+  mkdirSync(path.join(root, 'empty'));
+  writeFileSync(configPath, `[[accounts]]
+name = "local"
+remoteAddress = "http://localhost:8000/v1"
+token = "fake-token"
+rootFolder = '${root}'
+`);
+  process.env.ORGNOTE_CONFIG_PATH = configPath;
+  expect(await getConfig({ rootFolder: path.join(root, 'empty') })).toBeNull();
+  expect(await getConfig({ rootFolder: root })).toBeTruthy();
+  cleanupConfigFile(configPath);
+});

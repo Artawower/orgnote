@@ -2,6 +2,7 @@ import { expect, test, vi } from 'vitest';
 import type { DiskFile, FileSystem } from '../../models/file-system';
 import { createMemorySyncState } from '../memory-state';
 import { createSyncPlan } from '../create-sync-plan';
+import { hashContent } from '../utils/content-hash';
 import type { RemoteFile, SyncApi } from '../types';
 
 const createSyncApiMock = (changes: RemoteFile[] = []): SyncApi => {
@@ -33,7 +34,7 @@ const createFsMock = (
   } as unknown as FileSystem;
 };
 
-test('createSyncPlan falls back to original file when hash read fails', async () => {
+test('createSyncPlan aborts an incomplete scan when a file is unreadable', async () => {
   const fs = createFsMock(
     [{ name: 'a.org', path: '/a.org', type: 'file', size: 10, mtime: 10 }],
     async () => {
@@ -43,24 +44,22 @@ test('createSyncPlan falls back to original file when hash read fails', async ()
   const api = createSyncApiMock();
   const state = createMemorySyncState();
 
-  const plan = await createSyncPlan({
-    fs,
-    api,
-    state,
-    rootPath: '/',
-    enableContentHashCheck: true,
-  });
-
-  expect(plan.toUpload).toHaveLength(1);
-  expect(plan.toUpload[0].path).toBe('/a.org');
-  expect(plan.toUpload[0].contentHash).toBeUndefined();
+  await expect(
+    createSyncPlan({
+      fs,
+      api,
+      state,
+      rootPath: '/',
+      enableContentHashCheck: true,
+    })
+  ).rejects.toThrow('file locked');
 });
 
-test('createSyncPlan skips hashing when enableContentHashCheck is false', async () => {
+test('createSyncPlan requires a snapshot hash even when optional checks are disabled', async () => {
   const fs = createFsMock(
     [{ name: 'a.org', path: '/a.org', type: 'file', size: 10, mtime: 10 }],
     async () => {
-      throw new Error('must not be called');
+      return new Uint8Array();
     }
   );
   const api = createSyncApiMock();
@@ -75,10 +74,10 @@ test('createSyncPlan skips hashing when enableContentHashCheck is false', async 
   });
 
   expect(plan.toUpload).toHaveLength(1);
-  expect(fs.readFile).toHaveBeenCalledTimes(0);
+  expect(fs.readFile).toHaveBeenCalledTimes(1);
 });
 
-test('createSyncPlan advances only unchanged file syncedAt', async () => {
+test('createSyncPlan does not advance the checkpoint during preview', async () => {
   const oldSyncedAt = '2023-12-01T00:00:00Z';
   const fs = createFsMock(
     [
@@ -114,9 +113,7 @@ test('createSyncPlan advances only unchanged file syncedAt', async () => {
   });
 
   expect(plan.toUpload.map(({ path }) => path)).toEqual(['/b.org']);
-  expect((await state.getFile('/a.org'))?.syncedAt).toBe(
-    '2024-01-01T00:00:00Z'
-  );
+  expect((await state.getFile('/a.org'))?.syncedAt).toBe(oldSyncedAt);
   expect((await state.getFile('/b.org'))?.syncedAt).toBe(oldSyncedAt);
 });
 
@@ -131,7 +128,7 @@ test('createSyncPlan ignores local extension runtime files', async () => {
         mtime: 10,
       },
     ],
-    async () => new Uint8Array(),
+    async () => new Uint8Array()
   );
 
   const plan = await createSyncPlan({
@@ -167,7 +164,15 @@ test('createSyncPlan ignores remote extension runtime files', async () => {
 test('createSyncPlan ignores local conflict artifacts', async () => {
   const conflictPath = '/note.sync-conflict-100-device.org';
   const fs = createFsMock(
-    [{ name: 'note.sync-conflict-100-device.org', path: conflictPath, type: 'file', size: 10, mtime: 10 }],
+    [
+      {
+        name: 'note.sync-conflict-100-device.org',
+        path: conflictPath,
+        type: 'file',
+        size: 10,
+        mtime: 10,
+      },
+    ],
     async () => new Uint8Array()
   );
 
@@ -224,16 +229,34 @@ test('createSyncPlan does not delete tracked conflict artifacts remotely', async
 
 test('createSyncPlan keeps remote files inside an ignored directory', async () => {
   const fs = createFsMock(
-    [{ name: 'project~', path: '/project~', type: 'directory', size: 0, mtime: 10 }],
+    [
+      {
+        name: 'project~',
+        path: '/project~',
+        type: 'directory',
+        size: 0,
+        mtime: 10,
+      },
+    ],
     async () => new Uint8Array()
   );
   const state = createMemorySyncState({
     files: {
-      '/project~/todo.org': { mtime: 10, size: 10, version: 1, status: 'synced' },
+      '/project~/todo.org': {
+        mtime: 10,
+        size: 10,
+        version: 1,
+        status: 'synced',
+      },
     },
   });
 
-  const plan = await createSyncPlan({ fs, api: createSyncApiMock(), state, rootPath: '/' });
+  const plan = await createSyncPlan({
+    fs,
+    api: createSyncApiMock(),
+    state,
+    rootPath: '/',
+  });
 
   expect(plan.toDeleteRemote).toEqual([]);
 });
@@ -241,6 +264,7 @@ test('createSyncPlan keeps remote files inside an ignored directory', async () =
 test('createSyncPlan does not download files into an ignored directory', async () => {
   const remoteFile = {
     path: '/drafts/a.org',
+    deleted: false,
     version: 2,
     updatedAt: '2024-01-01T00:00:00Z',
   } as RemoteFile;
@@ -255,4 +279,232 @@ test('createSyncPlan does not download files into an ignored directory', async (
   });
 
   expect(plan.toDownload).toEqual([]);
+});
+
+const entry: DiskFile = {
+  name: 'a.org',
+  path: '/a.org',
+  type: 'file',
+  size: 1,
+  mtime: 1,
+};
+const tracked = {
+  mtime: 1,
+  size: 1,
+  status: 'synced',
+  version: 1,
+  syncedAt: '2024-01-01T00:00:00Z',
+} as const;
+const bytes = async () => new Uint8Array([1]);
+
+test.each([
+  ['/A.org', '/a.org'],
+  ['/café.org', '/cafe\u0301.org'],
+  ['/Notes/a.org', '/notes/b.org'],
+  ['/notes', '/notes/b.org'],
+])(
+  'createSyncPlan quarantines ambiguous tracked and remote paths %s and %s',
+  async (prior, path) => {
+    const state = createMemorySyncState({ files: { [prior]: tracked } });
+    const api = createSyncApiMock([
+      { path, version: 1, deleted: false, updatedAt: '' },
+    ]);
+    const fs = createFsMock(
+      [{ ...entry, path: '/other.org', name: 'other.org' }],
+      bytes
+    );
+    const plan = await createSyncPlan({ state, api, fs, rootPath: '/' });
+    expect(plan.blocked).toEqual([prior, path]);
+    expect(plan.toDeleteRemote).toEqual([]);
+    expect(plan.toDownload).toEqual([]);
+    expect(plan.toUpload.map((file) => file.path)).toEqual(['/other.org']);
+  }
+);
+
+test.each([1, 10])(
+  'createSyncPlan requires review for empty or bulk deletion (%i)',
+  async (count) => {
+    const files = Object.fromEntries(
+      Array.from({ length: count }, (_, i) => [`/${i}.org`, tracked])
+    );
+    const state = createMemorySyncState({ files });
+    const fs = createFsMock(count === 1 ? [] : [entry], bytes);
+    const remote = {
+      path: '/new.org',
+      deleted: false,
+      version: 1,
+      updatedAt: '',
+    };
+    const api = createSyncApiMock([remote]);
+    const plan = await createSyncPlan({ state, api, fs, rootPath: '/' });
+    expect(plan.blocked).toEqual(Object.keys(files));
+    expect(plan.toDeleteRemote).toEqual([]);
+    expect(plan.toDownload).toEqual([remote]);
+    expect(plan.toUpload).toHaveLength(count === 1 ? 0 : 1);
+    expect(await state.get()).toEqual({ files });
+  }
+);
+
+test('createSyncPlan allows an empty scan to acknowledge tombstones without deleting files', async () => {
+  const state = createMemorySyncState({ files: { [entry.path]: tracked } });
+  const api = createSyncApiMock([
+    { path: entry.path, version: 2, deleted: true, updatedAt: '' },
+  ]);
+  const plan = await createSyncPlan({
+    state,
+    api,
+    fs: createFsMock([], bytes),
+    rootPath: '/',
+  });
+  expect(plan.toDeleteLocal).toEqual([{ path: entry.path, version: 2 }]);
+  expect(plan.toDeleteRemote).toEqual([]);
+});
+
+test('createSyncPlan aborts before fetching deltas when a nested directory is unreadable', async () => {
+  const state = createMemorySyncState({ files: { '/notes/a.org': tracked } });
+  const fs = createFsMock([], bytes);
+  vi.mocked(fs.readDir)
+    .mockResolvedValueOnce([
+      { ...entry, type: 'directory', name: 'notes', path: '/notes' },
+    ])
+    .mockRejectedValueOnce(new Error('access denied'));
+  const api = createSyncApiMock();
+  await expect(
+    createSyncPlan({ state, api, fs, rootPath: '/' })
+  ).rejects.toThrow('access denied');
+  expect(api.syncChangesGet).not.toHaveBeenCalled();
+});
+
+test('createSyncPlan checks for a lost acknowledgement outside the incremental window', async () => {
+  const file = { ...tracked, attemptedHash: 'b', contentHash: 'a' };
+  const state = createMemorySyncState({ files: { [entry.path]: file } });
+  const api = createSyncApiMock([
+    {
+      path: entry.path,
+      version: 2,
+      deleted: false,
+      contentHash: 'b',
+      updatedAt: '',
+    },
+  ]);
+  const plan = await createSyncPlan({
+    state,
+    api,
+    fs: createFsMock([entry], bytes),
+    rootPath: '/',
+  });
+  expect(vi.mocked(api.syncChangesGet).mock.calls[0][0]).toBeUndefined();
+  expect(plan.toDownload[0]).toMatchObject({ intent: 'recover', version: 2 });
+  expect(await state.getFile(entry.path)).toEqual(file);
+});
+
+test('createSyncPlan skips unsafe local names before reading and blocks writes below ambiguous directories', async () => {
+  const invalid = '/10:30.org';
+  const dirs = ['/Docs', '/docs'].map((path) => ({
+    ...entry,
+    path,
+    type: 'directory' as const,
+  }));
+  const fs = createFsMock([...dirs, { ...entry, path: invalid }, entry], bytes);
+  const state = createMemorySyncState({
+    files: { '/docs/old.org': tracked, [invalid]: tracked },
+  });
+  const api = createSyncApiMock(
+    ['/DOCS/new.org', '/bad:name.org'].map((path) => ({
+      path,
+      version: 1,
+      deleted: false,
+      updatedAt: '',
+    }))
+  );
+  const plan = await createSyncPlan({ state, api, fs, rootPath: '/' });
+  expect(fs.readDir).toHaveBeenCalledTimes(1);
+  expect(fs.readFile).toHaveBeenCalledTimes(1);
+  expect(plan.blocked).toEqual(
+    expect.arrayContaining([
+      invalid,
+      '/docs/old.org',
+      '/DOCS/new.org',
+      '/bad:name.org',
+    ])
+  );
+  expect(plan.toUpload.map((file) => file.path)).toEqual([entry.path]);
+  expect(plan.toDownload).toEqual([]);
+  expect(plan.toDeleteRemote).toEqual([]);
+});
+
+test('createSyncPlan excludes acknowledged tombstones from live name collisions', async () => {
+  const path = '/A.org';
+  const state = createMemorySyncState({
+    files: { [path]: { ...tracked, deleted: true } },
+  });
+  const api = createSyncApiMock([
+    { path, deleted: true, version: 1, updatedAt: '' },
+  ]);
+  const plan = await createSyncPlan({
+    state,
+    api,
+    fs: createFsMock([entry], bytes),
+    rootPath: '/',
+  });
+  expect(plan.toUpload.map((file) => file.path)).toEqual([entry.path]);
+  expect(plan.toDeleteRemote).toEqual([]);
+});
+
+test('createSyncPlan holds mixed bulk deletes but still acknowledges both-deleted paths', async () => {
+  const contentHash = await hashContent(await bytes());
+  const paths = Array.from({ length: 9 }, (_, i) => `/${i}.org`);
+  const files = Object.fromEntries(
+    [...paths, '/missing.org', '/gone.org'].map((path) => [
+      path,
+      { ...tracked, contentHash },
+    ])
+  );
+  const state = createMemorySyncState({ files });
+  const fs = createFsMock(
+    [...paths.map((path) => ({ ...entry, path })), entry],
+    bytes
+  );
+  const api = createSyncApiMock(
+    [...paths, '/gone.org'].map((path) => ({
+      path,
+      version: 2,
+      deleted: true,
+      updatedAt: '',
+    }))
+  );
+  const plan = await createSyncPlan({ state, api, fs, rootPath: '/' });
+  expect(plan.toDeleteRemote).toEqual([]);
+  expect(plan.toDeleteLocal).toEqual([{ path: '/gone.org', version: 2 }]);
+  expect(plan.blocked).toEqual(['/missing.org', ...paths]);
+  expect(plan.toUpload.map((file) => file.path)).toEqual([entry.path]);
+});
+
+test('createSyncPlan never releases a held deletion when a download repopulates the vault', async () => {
+  const state = createMemorySyncState({ files: { '/old.org': tracked } });
+  const api = createSyncApiMock([
+    { path: entry.path, version: 1, deleted: false, updatedAt: '' },
+  ]);
+  const plan = await createSyncPlan({
+    state,
+    api,
+    fs: createFsMock([], bytes),
+    rootPath: '/',
+  });
+  expect(plan.blocked).toEqual(['/old.org']);
+  await state.holdDeletions(plan.blocked!);
+  await state.setFile(entry.path, {
+    ...tracked,
+    contentHash: await hashContent(await bytes()),
+  });
+  const restarted = createMemorySyncState(await state.get());
+  const next = await createSyncPlan({
+    state: restarted,
+    api,
+    fs: createFsMock([entry], bytes),
+    rootPath: '/',
+  });
+  expect(next.toDeleteRemote).toEqual([]);
+  expect(next.blocked).toEqual(['/old.org']);
+  expect(next.unchangedPaths).toEqual([entry.path]);
 });

@@ -1,4 +1,4 @@
-import type { FileChange, SyncChangesResponse } from '../remote-api';
+import type { SyncChangesResponse } from '../remote-api';
 import type { SyncApi, RemoteFile } from './types';
 import { getHttpHeader, isRecord } from './utils/http-headers';
 import {
@@ -21,9 +21,11 @@ export type InvalidSyncChangesResponseReason =
   | 'invalid_server_time'
   | 'invalid_has_more'
   | 'missing_cursor'
+  | 'invalid_change'
   | 'invalid_response_shape';
 
-export interface InvalidSyncChangesResponseDetails extends InvalidSyncResponseDetails {
+export interface InvalidSyncChangesResponseDetails
+  extends InvalidSyncResponseDetails {
   operation: typeof SYNC_CHANGES_OPERATION;
   reason: InvalidSyncChangesResponseReason;
   topLevelKeys: string[];
@@ -35,7 +37,7 @@ export class InvalidSyncChangesResponseError extends InvalidSyncResponseError<In
     super(
       'Invalid sync changes response. Check the configured API URL.',
       'InvalidSyncChangesResponseError',
-      details,
+      details
     );
   }
 }
@@ -73,38 +75,58 @@ const fetchPage = async (
 ): Promise<FetchResult> => {
   const sinceMs = toTimestamp(since);
   const response = await api.syncChangesGet(sinceMs, DEFAULT_LIMIT, cursor);
-  const data = getSyncChangesData(response.data);
-
-  if (!data) {
-    throw new InvalidSyncChangesResponseError(createInvalidResponseDetails(response));
+  const page = parsePage(response.data);
+  if (typeof page === 'string') {
+    throw new InvalidSyncChangesResponseError(
+      createInvalidResponseDetails(response, page)
+    );
   }
-
-  return {
-    files: mapChangesToFiles(data.changes),
-    serverTime: data.serverTime,
-    cursor: data.hasMore ? data.cursor : undefined,
-  };
+  return page;
 };
 
-const getDataField = (body: unknown): unknown => (isRecord(body) ? body.data : undefined);
+const getDataField = (body: unknown): Record<string, unknown> | undefined =>
+  isRecord(body) && isRecord(body.data) ? body.data : undefined;
 
-const getKeys = (value: unknown): string[] => (isRecord(value) ? Object.keys(value) : []);
+const getKeys = (value: unknown): string[] =>
+  isRecord(value) ? Object.keys(value) : [];
 
-const getSyncChangesData = (body: unknown): SyncChangesResponse | null => {
-  if (getInvalidSyncChangesReason(body)) return null;
-  return getDataField(body) as SyncChangesResponse;
-};
+const validChange = (value: unknown): value is RemoteFile =>
+  isRecord(value) &&
+  typeof value.path === 'string' &&
+  value.path.startsWith('/') &&
+  typeof value.updatedAt === 'string' &&
+  typeof value.deleted === 'boolean' &&
+  typeof value.version === 'number' &&
+  Number.isSafeInteger(value.version) &&
+  value.version > 0 &&
+  (value.contentHash === undefined || typeof value.contentHash === 'string');
 
-const getInvalidSyncChangesReason = (
-  body: unknown,
-): InvalidSyncChangesResponseReason | undefined => {
+const parsePage = (
+  body: unknown
+): FetchResult | InvalidSyncChangesResponseReason => {
   const data = getDataField(body);
-  if (!isRecord(data)) return 'missing_data';
-  if (!Array.isArray(data.changes)) return 'missing_changes';
-  if (typeof data.serverTime !== 'string') return 'invalid_server_time';
-  if (typeof data.hasMore !== 'boolean') return 'invalid_has_more';
-  if (data.hasMore && typeof data.cursor !== 'string') return 'missing_cursor';
-  return undefined;
+  if (!data) return 'missing_data';
+  const { changes, serverTime, hasMore, cursor } = data;
+  if (!Array.isArray(changes)) return 'missing_changes';
+  if (!changes.every(validChange)) return 'invalid_change';
+  if (
+    typeof serverTime !== 'string' ||
+    !Number.isFinite(Date.parse(serverTime))
+  )
+    return 'invalid_server_time';
+  if (typeof hasMore !== 'boolean') return 'invalid_has_more';
+  const files = changes.map(
+    ({ path, version, deleted, updatedAt, contentHash }) => ({
+      path,
+      version,
+      deleted,
+      updatedAt,
+      contentHash,
+    })
+  );
+  if (!hasMore) return { files, serverTime };
+  if (typeof cursor !== 'string' || !cursor) return 'missing_cursor';
+  return { files, serverTime, cursor };
 };
 
 const getResponseKind = (body: unknown): string => {
@@ -116,11 +138,14 @@ const getResponseKind = (body: unknown): string => {
   return typeof body;
 };
 
-const createInvalidResponseDetails = (response: unknown): InvalidSyncChangesResponseDetails => {
+const createInvalidResponseDetails = (
+  response: unknown,
+  reason: InvalidSyncChangesResponseReason
+): InvalidSyncChangesResponseDetails => {
   const body = isRecord(response) ? response.data : undefined;
   return {
     operation: SYNC_CHANGES_OPERATION,
-    reason: getInvalidSyncChangesReason(body) ?? 'invalid_response_shape',
+    reason,
     responseKind: getResponseKind(body),
     status: getResponseStatus(response),
     contentType: getContentType(response),
@@ -138,14 +163,3 @@ const getContentType = (response: unknown): string | undefined => {
   if (!isRecord(response)) return undefined;
   return getHttpHeader(response.headers, 'content-type');
 };
-
-const mapChangesToFiles = (changes: FileChange[]): RemoteFile[] =>
-  changes.map(toRemoteFile);
-
-const toRemoteFile = (change: FileChange): RemoteFile => ({
-  path: change.path,
-  version: change.version,
-  deleted: change.deleted,
-  updatedAt: change.updatedAt,
-  contentHash: change.contentHash,
-});
