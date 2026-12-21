@@ -1,5 +1,5 @@
 import { stringifyToml } from 'orgnote-api/utils';
-import type { LogLevel, OrgNoteConfig } from 'orgnote-api';
+import { DEFAULT_MOBILE_PREDICTIVE_TYPING, type LogLevel, type OrgNoteConfig } from 'orgnote-api';
 import { DEFAULT_FONT_FAMILIES } from './fonts';
 import { DEFAULT_GRAPH_CONFIG } from './graph-defaults';
 
@@ -21,6 +21,7 @@ export const DEFAULT_CONFIG: OrgNoteConfig = {
     saveDelayMs: DEFAULT_SAVE_DELAY_MS,
     validationDelayMs: DEFAULT_VALIDATION_DELAY_MS,
     autoCreateMissingNotes: true,
+    mobilePredictiveTyping: DEFAULT_MOBILE_PREDICTIVE_TYPING,
   },
   developer: {
     developerMode: Boolean(process.env.DEV),

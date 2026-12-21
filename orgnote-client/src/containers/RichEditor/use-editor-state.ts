@@ -25,6 +25,7 @@ import {
   createFacetExtensions,
   editorScrollMargins,
   createWidgetExtensions,
+  mobilePredictiveTyping,
 } from './store-extensions';
 import { createActiveContextExtensions } from './use-active-context';
 import { useEditorKeybindings } from 'src/composables/use-editor-keybindings';
@@ -85,9 +86,17 @@ export const useEditorState = (options: UseEditorStateOptions) => {
 
   const compartments = {
     readonly: new Compartment(),
+    typing: new Compartment(),
     widgets: new Compartment(),
     editorExtensions: new Compartment(),
   };
+
+  const typing = computed(() =>
+    editorConfig.value.mobilePredictiveTyping ? mobilePredictiveTyping() : [],
+  );
+  watch(typing, (extension) => {
+    options.editorViewGetter()?.dispatch({ effects: compartments.typing.reconfigure(extension) });
+  });
 
   const orgNode = shallowRef<OrgNode | null>(null);
   const getOrgNode: OrgNodeGetter = () => orgNode.value;
@@ -170,6 +179,7 @@ export const useEditorState = (options: UseEditorStateOptions) => {
           getOrgNode,
         }),
         compartments.readonly.of(createReadonlyExtensions(readonly)),
+        compartments.typing.of(typing.value),
         compartments.widgets.of([
           ...createFacetExtensions(
             getOrgNode,

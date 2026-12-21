@@ -1,5 +1,6 @@
 import type { Extension } from '@codemirror/state';
 import { EditorView } from '@codemirror/view';
+import { mobileOnly } from 'src/utils/platform-specific';
 import { EDITOR_BOTTOM_PANEL_SELECTOR } from 'src/constants/editor-bottom-panel';
 import type { InlineEmbeddedWidgets, MultilineEmbeddedWidgets, OrgLineClasses } from 'orgnote-api';
 import {
@@ -35,6 +36,17 @@ export const createFacetExtensions = (
   multilineWidgetsFacet.of(multilineWidgets),
   lineClassesFacet.of(lineClasses),
 ];
+
+export const mobilePredictiveTyping = mobileOnly(
+  (): Extension =>
+    EditorView.contentAttributes.of({
+      autocorrect: 'on',
+      autocapitalize: 'sentences',
+      spellcheck: 'true',
+      writingsuggestions: 'true',
+    }),
+  [],
+);
 
 const CARET_GAP = 8;
 

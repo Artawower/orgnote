@@ -48,3 +48,17 @@ test('parseOrgNoteConfigToml returns TypeError for invalid schema and sets error
   expect(error).toBeInstanceOf(InvalidOrgNoteConfigSchemaError);
   expect((error as InvalidOrgNoteConfigSchemaError).errors.length).toBeGreaterThan(0);
 });
+
+test('parseOrgNoteConfigToml enables mobile predictive typing for legacy configs', () => {
+  const { mobilePredictiveTyping, ...editor } = DEFAULT_CONFIG.editor;
+  expect(mobilePredictiveTyping).toBe(true);
+  const result = parseOrgNoteConfigToml(stringifyToml({ ...DEFAULT_CONFIG, editor }));
+  expect(result._unsafeUnwrap().editor.mobilePredictiveTyping).toBe(true);
+});
+
+test('parseOrgNoteConfigToml preserves a mobile predictive typing opt-out', () => {
+  const config = cloneConfig(DEFAULT_CONFIG);
+  config.editor.mobilePredictiveTyping = false;
+  const result = parseOrgNoteConfigToml(stringifyToml(config));
+  expect(result._unsafeUnwrap().editor.mobilePredictiveTyping).toBe(false);
+});

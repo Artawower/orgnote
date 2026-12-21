@@ -16,6 +16,8 @@ import { OrgNoteEncryptionSchema } from './encryption';
 import { LOG_LEVEL_SCHEMA } from './log';
 import { KEYBINDINGS_CONFIG_SCHEMA } from './keybinding-schemas';
 
+export const DEFAULT_MOBILE_PREDICTIVE_TYPING = true;
+
 export const ORG_NOTE_CONFIG_SCHEMA = pipe(
   objectWithRest(
     {
@@ -25,6 +27,7 @@ export const ORG_NOTE_CONFIG_SCHEMA = pipe(
         saveDelayMs: optional(number()),
         validationDelayMs: optional(number()),
         autoCreateMissingNotes: optional(boolean()),
+        mobilePredictiveTyping: optional(boolean(), DEFAULT_MOBILE_PREDICTIVE_TYPING),
       }),
       developer: object({
         developerMode: boolean(),

@@ -16,6 +16,7 @@ orgnote.el/
 plans
 .serena
 .pi-lens
+.pi/*
 .certs
 .claude/settings.local.json
 WORKFLOW.md

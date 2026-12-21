@@ -1,7 +1,9 @@
 import { EditorView } from '@codemirror/view';
+import { Platform } from 'quasar';
+import { DEFAULT_CONFIG } from 'src/constants/config';
 import { EDITOR_BOTTOM_PANEL_ATTRIBUTE } from 'src/constants/editor-bottom-panel';
 import { expect, onTestFinished, test, vi } from 'vitest';
-import { nextTick, ref } from 'vue';
+import { nextTick, reactive, ref } from 'vue';
 import { withSetup } from '../../../test/with-setup';
 import { useEditorState } from './use-editor-state';
 
@@ -13,6 +15,7 @@ const TOOLBAR_HEIGHT = BAR_HEIGHT + PADDING;
 const LINE_HEIGHT = 20;
 const LAST_LINE = 50;
 const NOTE = Array.from({ length: LAST_LINE }, (_, i) => `Line ${i}`).join('\n');
+const editorConfig = reactive({ ...DEFAULT_CONFIG.editor, showSpecialSymbols: true });
 const tabletBelow = ref(true);
 const keyboardOpened = ref(false);
 const keyboardHeight = ref(0);
@@ -24,7 +27,7 @@ vi.mock('src/boot/api', () => ({
       useScreenDetection: () => ({ tabletBelow }),
     },
     core: {
-      useConfig: () => ({ config: { editor: { showSpecialSymbols: true } } }),
+      useConfig: () => ({ config: { editor: editorConfig } }),
       useEditor: () => ({
         inlineWidgets: {},
         multilineWidgets: {},
@@ -103,10 +106,20 @@ const resizeKeyboard = async (height: number) => {
   await new Promise(requestAnimationFrame);
 };
 
-const openEditor = async (line: number, mobile = true) => {
+const setupPlatform = (mobile: boolean) => {
+  const wasMobile = Platform.is.mobile;
+  Platform.is.mobile = mobile;
   tabletBelow.value = mobile;
   keyboardHeight.value = 0;
   keyboardOpened.value = false;
+  onTestFinished(() => {
+    Platform.is.mobile = wasMobile;
+    editorConfig.mobilePredictiveTyping = DEFAULT_CONFIG.editor.mobilePredictiveTyping;
+  });
+};
+
+const openEditor = async (line: number, mobile = true) => {
+  setupPlatform(mobile);
   const [view, app] = withSetup(() => {
     const editorViewGetter = (): EditorView => editor;
     const state = useEditorState({ editorViewGetter, onContentUpdate: vi.fn() });
@@ -182,4 +195,25 @@ test('RichEditor leaves an unfocused note at its manual scroll position on resiz
   view.scrollDOM.scrollTop = 0;
   await resizeKeyboard(420);
   expect(view.scrollDOM.scrollTop).toBe(0);
+});
+
+test('RichEditor enables predictive typing on mobile and respects a live opt-out', async () => {
+  const { view } = await openEditor(1);
+  const { contentDOM } = view;
+  expect(contentDOM.getAttribute('autocorrect')).toBe('on');
+  expect(contentDOM.getAttribute('writingsuggestions')).toBe('true');
+  expect(contentDOM.getAttribute('autocapitalize')).toBe('sentences');
+  expect(contentDOM.getAttribute('spellcheck')).toBe('true');
+
+  editorConfig.mobilePredictiveTyping = false;
+  await nextTick();
+  expect(contentDOM.getAttribute('autocorrect')).toBe('off');
+  expect(contentDOM.getAttribute('writingsuggestions')).toBe('false');
+  expect(view.state.doc.toString()).toBe(NOTE);
+});
+
+test('RichEditor keeps predictive typing disabled on desktop', async () => {
+  const { view } = await openEditor(1, false);
+  expect(view.contentDOM.getAttribute('autocorrect')).toBe('off');
+  expect(view.contentDOM.getAttribute('writingsuggestions')).toBe('false');
 });
