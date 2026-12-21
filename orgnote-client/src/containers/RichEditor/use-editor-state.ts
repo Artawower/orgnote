@@ -1,5 +1,5 @@
 import { Compartment, EditorState, type Extension } from '@codemirror/state';
-import { EditorView, highlightActiveLine, keymap } from '@codemirror/view';
+import { EditorView, highlightActiveLine, keymap, scrollPastEnd } from '@codemirror/view';
 import type { OrgNode } from 'orgnote-api/parser';
 import type {
   EditorExtension,
@@ -23,7 +23,7 @@ import { editorLanguages } from './editor-languages';
 import { type OrgNodeGetter } from './facets';
 import {
   createFacetExtensions,
-  createScrollMarginsExtension,
+  editorScrollMargins,
   createWidgetExtensions,
 } from './store-extensions';
 import { createActiveContextExtensions } from './use-active-context';
@@ -44,6 +44,8 @@ const createBaseRichEditorExtensions = (
   ...createBaseEditorExtensions({ onContentUpdate }),
   orgSelectionTheme,
   EditorView.lineWrapping,
+  scrollPastEnd(),
+  editorScrollMargins,
   keymap.of([
     {
       key: 'Escape',
@@ -76,7 +78,7 @@ export const useEditorState = (options: UseEditorStateOptions) => {
   const editorConfig = computed(() => configStore.config.editor);
   const { createWidgetBuilder, createMultilineWidgetBuilder } = useWidgetBuilder();
   const dynamicComponent = useDynamicComponent();
-  const { keyboardOpened } = api.ui.useKeyboardState();
+  const { keyboardOpened, keyboardHeight } = api.ui.useKeyboardState();
   const { tabletBelow } = api.ui.useScreenDetection();
 
   const editorViewRef: { current: EditorView | null } = { current: null };
@@ -85,7 +87,6 @@ export const useEditorState = (options: UseEditorStateOptions) => {
     readonly: new Compartment(),
     widgets: new Compartment(),
     editorExtensions: new Compartment(),
-    scrollMargins: new Compartment(),
   };
 
   const orgNode = shallowRef<OrgNode | null>(null);
@@ -180,9 +181,6 @@ export const useEditorState = (options: UseEditorStateOptions) => {
           ...widgetExts,
         ]),
         compartments.editorExtensions.of(buildEditorExtensions(readonly)),
-        compartments.scrollMargins.of(
-          createScrollMarginsExtension(keyboardOpened.value, tabletBelow.value),
-        ),
         editorKeybindings.initialExtension,
         createOrgLanguageExtension({
           wrap: editorLanguages,
@@ -239,16 +237,15 @@ export const useEditorState = (options: UseEditorStateOptions) => {
   };
 
   const setupScrollMarginsWatcher = (viewGetter: () => EditorView | undefined): void => {
-    watch([keyboardOpened, tabletBelow], ([newKeyboard, newTablet], [oldKeyboard]) => {
-      const view = viewGetter();
-      if (!view) return;
-      const scrollExt = createScrollMarginsExtension(newKeyboard, newTablet);
-      const isKeyboardOpening = !oldKeyboard && newKeyboard && newTablet;
-      view.dispatch({
-        effects: compartments.scrollMargins.reconfigure(scrollExt),
-        scrollIntoView: isKeyboardOpening,
-      });
-    });
+    watch(
+      [keyboardOpened, keyboardHeight, tabletBelow],
+      () => {
+        const view = viewGetter();
+        if (!keyboardOpened.value || !tabletBelow.value || !view?.hasFocus) return;
+        view.dispatch({ scrollIntoView: true });
+      },
+      { flush: 'post' },
+    );
   };
 
   const setEditorView = (view: EditorView | null): void => {

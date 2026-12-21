@@ -1,8 +1,7 @@
 import type { Extension } from '@codemirror/state';
-import type { EditorView } from '@codemirror/view';
-import { EditorView as EV } from '@codemirror/view';
+import { EditorView } from '@codemirror/view';
+import { EDITOR_BOTTOM_PANEL_SELECTOR } from 'src/constants/editor-bottom-panel';
 import type { InlineEmbeddedWidgets, MultilineEmbeddedWidgets, OrgLineClasses } from 'orgnote-api';
-import { getNumericCssVar } from 'src/utils/css-utils';
 import {
   inlineWidgetsFacet,
   lineClassesFacet,
@@ -37,18 +36,14 @@ export const createFacetExtensions = (
   lineClassesFacet.of(lineClasses),
 ];
 
-const getToolbarHeight = (): number => {
-  const toolbarHeight = getNumericCssVar('--editor-toolbar-height') ?? 52;
-  const footerPadding = getNumericCssVar('--footer-wrapper-padding-y') ?? 0;
-  const additionalOffset = 8;
-  return toolbarHeight + footerPadding + additionalOffset;
-};
+const CARET_GAP = 8;
 
-export const createScrollMarginsExtension = (
-  keyboardOpened: boolean,
-  isMobile: boolean,
-): Extension =>
-  EV.scrollMargins.of(() => {
-    if (!isMobile || !keyboardOpened) return null;
-    return { bottom: getToolbarHeight() };
-  });
+export const editorScrollMargins = EditorView.scrollMargins.of((view) => {
+  const panel = view.dom.ownerDocument.querySelector(EDITOR_BOTTOM_PANEL_SELECTOR);
+  if (!panel) return null;
+
+  const overlay = panel.getBoundingClientRect();
+  const editor = view.scrollDOM.getBoundingClientRect();
+  if (!overlay.height || overlay.top >= editor.bottom || overlay.bottom <= editor.top) return null;
+  return { bottom: editor.bottom - overlay.top + CARET_GAP };
+});

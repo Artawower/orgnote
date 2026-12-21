@@ -7,6 +7,7 @@
       a-center
       gap="md"
       class="editor-actions-toolbar"
+      v-bind="{ [EDITOR_BOTTOM_PANEL_ATTRIBUTE]: '' }"
       @mousedown.prevent
     >
       <app-flex class="editor-actions" row start a-center gap="xs">
@@ -28,6 +29,7 @@
 <script lang="ts" setup>
 import { computed } from 'vue';
 import { api } from 'src/boot/api';
+import { EDITOR_BOTTOM_PANEL_ATTRIBUTE } from 'src/constants/editor-bottom-panel';
 import CommandActionButton from './CommandActionButton.vue';
 import AppFlex from 'src/components/AppFlex.vue';
 import { suspendEditorInput, resumeEditorInput } from 'src/utils/editor-primitives';
