@@ -166,8 +166,8 @@ test('recordConfigPlanEvent records the selected config operation', () => {
 });
 
 test.each([
-  ['delete-local', { toDeleteLocal: ['/.orgnote/config.toml'], toDeleteRemote: [] }],
-  ['delete-remote', { toDeleteLocal: [], toDeleteRemote: ['/.orgnote/config.toml'] }],
+  ['delete-local', { toDeleteLocal: [{ path: '/.orgnote/config.toml', version: 2 }], toDeleteRemote: [] }],
+  ['delete-remote', { toDeleteLocal: [], toDeleteRemote: [{ path: '/.orgnote/config.toml', version: 2 }] }],
 ])('recordConfigPlanEvent records %s config operation', (operation, partialPlan) => {
   const plan: SyncPlan = {
     serverTime: '2026-09-03T00:00:00Z',

@@ -9,6 +9,7 @@ import {
   safeParse,
   unknown,
 } from 'valibot';
+import { SyncReplanError } from './guard';
 import type { RemoteFile } from './types';
 import { hashBytes } from './utils/content-hash';
 import { getHttpHeader, isRecord } from './utils/http-headers';
@@ -42,7 +43,8 @@ export type InvalidSyncFileResponseReason =
   | 'invalid_content_hash'
   | 'content_hash_mismatch';
 
-export interface InvalidSyncFileResponseDetails extends InvalidSyncResponseDetails {
+export interface InvalidSyncFileResponseDetails
+  extends InvalidSyncResponseDetails {
   operation: typeof SYNC_FILE_OPERATION;
   path: string;
   reason: InvalidSyncFileResponseReason;
@@ -74,7 +76,9 @@ const toBytes = (data: unknown): Uint8Array | null => {
   return new Uint8Array(data.buffer, data.byteOffset, data.byteLength).slice();
 };
 
-type RemoteContentIdentity = Pick<RemoteFile, 'path' | 'contentHash'>;
+type RemoteContentIdentity = Pick<RemoteFile, 'path' | 'contentHash'> & {
+  version?: number;
+};
 
 const createError = (
   file: RemoteContentIdentity,
@@ -154,5 +158,11 @@ export const validateSyncFileResponse = async (
     parsed.output.headers
   );
   await assertBodyContentHash(file, response, content, responseHash);
+  if (file.version === undefined) return content;
+  const version = getHttpHeader(parsed.output.headers, 'x-file-version');
+  if (version && Number(version) !== file.version) throw new SyncReplanError();
+  if (!version && !file.contentHash) throw new SyncReplanError();
+  if (file.contentHash && responseHash !== file.contentHash.toLowerCase())
+    throw new SyncReplanError();
   return content;
 };

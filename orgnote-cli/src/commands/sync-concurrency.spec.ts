@@ -25,7 +25,7 @@ test('executeWithErrorHandling limits concurrent processors', async () => {
   let maxRunning = 0;
   const resolvers: Array<() => void> = [];
 
-  const processor = async (_item: number): Promise<void> => {
+  const processor = async (): Promise<void> => {
     running += 1;
     maxRunning = Math.max(maxRunning, running);
 
@@ -36,7 +36,7 @@ test('executeWithErrorHandling limits concurrent processors', async () => {
     running -= 1;
   };
 
-  const promise = executeWithErrorHandling([1, 2, 3, 4, 5], processor, String, 'Test');
+  const promise = executeWithErrorHandling([1, 2, 3, 4, 5], processor, 'Test');
 
   await new Promise<void>((resolve) => setTimeout(resolve, 0));
   expect(maxRunning).toBe(2);
@@ -57,9 +57,8 @@ test('executeWithErrorHandling counts failed items without rejecting', async () 
     async (item) => {
       if (item === 2) throw new Error('boom');
     },
-    String,
-    'Test',
+    'Test'
   );
 
-  expect(result).toEqual({ success: 2, errors: 1 });
+  expect(result).toMatchObject({ success: 2, errors: 1 });
 });

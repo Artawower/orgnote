@@ -89,6 +89,8 @@ definitions:
   VersionConflictResponse:
     description: Response when optimistic locking fails due to version mismatch
     properties:
+      deleted:
+        type: boolean
       error:
         example: version mismatch
         type: string
@@ -523,7 +525,9 @@ paths:
         type: string
       - description: Expected version for optimistic locking
         in: query
+        minimum: 1
         name: version
+        required: true
         type: integer
       produces:
       - application/json
@@ -572,6 +576,9 @@ paths:
             X-Content-Hash:
               description: SHA-256 hash of file content
               type: string
+            X-File-Version:
+              description: File version
+              type: integer
           schema:
             type: file
         "400":

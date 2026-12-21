@@ -1,5 +1,7 @@
 import { test, expect, vi, beforeEach } from 'vitest';
 import { setActivePinia, createPinia } from 'pinia';
+import { createApp, ref } from 'vue';
+import persistedState from 'pinia-plugin-persistedstate';
 import type { SyncPlan } from 'orgnote-api';
 
 const mockEnqueuePlanOperations = vi.fn();
@@ -9,19 +11,23 @@ const mockCreateSyncPlan = vi.fn();
 const mockReportError = vi.fn();
 
 let mockUserActive: string | undefined = 'pro';
-let mockUserExists = true;
+const mockUserExists = ref(true);
+const mockNotify = vi.fn();
 let mockUserAnonymous = false;
 let mockIsSelfHosted = false;
 let mockSyncType: string = 'api';
 let mockApiUrl = '/v1';
+let mockUserId = 'user';
+let mockRoot = '/vault';
 
 vi.mock('src/boot/api', () => ({
   api: {
     core: {
+      useNotifications: () => ({ notify: mockNotify }),
       useAuth: vi.fn(() => ({
         get user() {
-          return mockUserExists
-            ? { active: mockUserActive, isAnonymous: mockUserAnonymous }
+          return mockUserExists.value
+            ? { id: mockUserId, active: mockUserActive, isAnonymous: mockUserAnonymous }
             : undefined;
         },
       })),
@@ -103,7 +109,7 @@ vi.mock('src/boot/axios', () => ({
 
 vi.mock('./file-system-manager', () => ({
   useFileSystemManagerStore: vi.fn(() => ({
-    currentFs: {},
+    currentSession: { id: 1, fs: {}, fsName: 'test', root: mockRoot, storageKey: 'test' },
   })),
 }));
 
@@ -123,9 +129,13 @@ const createNonEmptyPlan = (): SyncPlan => ({
 
 beforeEach(() => {
   vi.clearAllMocks();
+  mockUserId = 'user';
+  mockRoot = '/vault';
+  mockCreateSyncPlan.mockReset();
+  mockEnqueuePlanOperations.mockReset();
   setActivePinia(createPinia());
   mockUserActive = 'pro';
-  mockUserExists = true;
+  mockUserExists.value = true;
   mockUserAnonymous = false;
   mockIsSelfHosted = false;
   mockSyncType = 'api';
@@ -144,7 +154,7 @@ test('sync does not create plan when user is not active', async () => {
 });
 
 test('sync blocks unauthenticated self-hosted users', async () => {
-  mockUserExists = false;
+  mockUserExists.value = false;
   mockIsSelfHosted = true;
   const { useSyncStore } = await import('./sync');
   const store = useSyncStore();
@@ -222,7 +232,7 @@ test('sync proceeds to plan creation when user is active and sync type is api', 
   expect(mockEnqueuePlanOperations).toHaveBeenCalled();
 });
 
-test('sync skips executePlan when plan is empty', async () => {
+test('sync skips queueing when plan is empty', async () => {
   mockRecoverState.mockResolvedValueOnce(undefined);
   mockCreateSyncPlan.mockResolvedValueOnce(createEmptyPlan());
   mockIsPlanEmpty.mockReturnValueOnce(true);
@@ -378,4 +388,167 @@ test('reset clears currentPlan', async () => {
   await store.reset();
 
   expect(store.currentPlan).toBeNull();
+});
+
+test('sync refuses to reuse a plan after an account, server or vault change', async () => {
+  const { useSyncStore } = await import('./sync');
+  const store = useSyncStore();
+  mockCreateSyncPlan.mockResolvedValueOnce(createNonEmptyPlan());
+  const plan = await store.createPlan();
+  mockUserId = 'other';
+  await expect(store.executePlan(plan!)).rejects.toThrow('no longer current');
+  mockUserId = 'user';
+  mockApiUrl = '/other';
+  await expect(store.executePlan(plan!)).rejects.toThrow('no longer current');
+  mockApiUrl = '/v1';
+  mockRoot = '/other';
+  await expect(store.executePlan(plan!)).rejects.toThrow('no longer current');
+  await store.sync();
+  expect(mockCreateSyncPlan).toHaveBeenCalledOnce();
+  expect(mockEnqueuePlanOperations).not.toHaveBeenCalled();
+});
+
+test('sync replans only once after a stale queue observation', async () => {
+  const { useSyncStore } = await import('./sync');
+  const stale = Object.assign(new Error(), { name: 'SyncReplanError' });
+  mockCreateSyncPlan.mockResolvedValue(createNonEmptyPlan());
+  mockIsPlanEmpty.mockReturnValue(false);
+  mockEnqueuePlanOperations.mockRejectedValue(new Error('Task failed', { cause: stale }));
+  await useSyncStore().sync();
+  expect(mockCreateSyncPlan).toHaveBeenCalledTimes(2);
+  expect(mockEnqueuePlanOperations).toHaveBeenCalledTimes(2);
+});
+
+test('reset invalidates in-flight work and preserves conflicts without deletion evidence', async () => {
+  const { useSyncStore } = await import('./sync');
+  const store = useSyncStore();
+  mockCreateSyncPlan.mockResolvedValue(createNonEmptyPlan());
+  mockIsPlanEmpty.mockReturnValue(false);
+  let finish!: () => void;
+  const done = new Promise<void>((resolve) => {
+    finish = resolve;
+  });
+  mockEnqueuePlanOperations.mockReturnValueOnce(done);
+  const syncing = store.sync();
+  await vi.waitFor(() => expect(mockEnqueuePlanOperations).toHaveBeenCalledOnce());
+  const id = mockEnqueuePlanOperations.mock.calls[0]![1];
+  const binding = store.getBinding(id)!;
+  const file = { mtime: 1, size: 1, version: 7, status: 'synced' } as const;
+  await binding.state.setFile('/file', file);
+  await binding.state.setFile('/review', { ...file, conflictPath: '/copy' });
+  const oldData = store.stateData;
+  await store.reset();
+  expect(store.getBinding(id)).toBeUndefined();
+  expect(binding.isCurrent()).toBe(false);
+  await expect(binding.state.setFile('/file', file)).rejects.toThrow('no longer current');
+  finish();
+  await syncing;
+  setActivePinia(createPinia());
+  const restarted = useSyncStore();
+  restarted.stateData = oldData;
+  await restarted.createPlan();
+  expect(restarted.getBinding(id)).toBeUndefined();
+  expect(restarted.stateData?.files['/file']).toBeUndefined();
+  expect(restarted.stateData?.files['/review']).toMatchObject({
+    status: 'conflict',
+    conflictPath: '/copy',
+    version: undefined,
+  });
+});
+
+const stablePath = '/stable.org';
+const stableFile = {
+  mtime: 1,
+  size: 1,
+  status: 'synced',
+  syncedAt: '2023-01-01T00:00:00Z',
+} as const;
+
+test('sync checkpoints unchanged files only after successful execution, not preview or failure', async () => {
+  const { useSyncStore } = await import('./sync');
+  const store = useSyncStore();
+  const plan = { ...createNonEmptyPlan(), unchangedPaths: [stablePath] };
+  mockCreateSyncPlan.mockResolvedValue(plan);
+  mockIsPlanEmpty.mockReturnValue(false);
+  mockEnqueuePlanOperations.mockRejectedValueOnce(new Error('queue failed'));
+  await store.createPlan();
+  store.stateData!.files[stablePath] = stableFile;
+  await store.createPlan();
+  expect(store.stateData?.files[stablePath]?.syncedAt).toBe(stableFile.syncedAt);
+  await store.sync();
+  expect(store.stateData?.files[stablePath]?.syncedAt).toBe(stableFile.syncedAt);
+  await store.sync();
+  expect(store.stateData?.files[stablePath]?.syncedAt).toBe(plan.serverTime);
+});
+
+test('sync checkpoints a no-op and notifies about existing conflicts and blocked paths without logging', async () => {
+  const { useSyncStore } = await import('./sync');
+  const store = useSyncStore();
+  const plan = { ...createEmptyPlan(), unchangedPaths: [stablePath], blocked: ['/blocked.org'] };
+  mockCreateSyncPlan.mockResolvedValue(plan);
+  mockIsPlanEmpty.mockReturnValue(true);
+  await store.createPlan();
+  store.stateData!.files[stablePath] = stableFile;
+  store.stateData!.files['/note.org'] = {
+    ...stableFile,
+    status: 'conflict',
+    conflictPath: '/copy.org',
+  };
+  await store.sync();
+  expect(store.stateData?.files[stablePath]?.syncedAt).toBe(plan.serverTime);
+  expect(store.stateData?.files['/note.org']?.syncedAt).toBe(stableFile.syncedAt);
+  expect(mockEnqueuePlanOperations).not.toHaveBeenCalled();
+  expect(mockNotify).toHaveBeenCalledWith(
+    expect.objectContaining({ description: '/note.org → /copy.org' }),
+  );
+  expect(mockNotify).toHaveBeenCalledWith(expect.objectContaining({ description: '/blocked.org' }));
+  expect(mockReportError).not.toHaveBeenCalled();
+});
+
+test('sync invalidates queued work across immediate logout and login to the same account', async () => {
+  const { useSyncStore } = await import('./sync');
+  const store = useSyncStore();
+  mockCreateSyncPlan.mockResolvedValue({ ...createNonEmptyPlan(), unchangedPaths: [stablePath] });
+  mockIsPlanEmpty.mockReturnValue(false);
+  const queued = Promise.withResolvers<void>();
+  mockEnqueuePlanOperations.mockReturnValueOnce(queued.promise);
+  const syncing = store.sync();
+  await vi.waitFor(() => expect(mockEnqueuePlanOperations).toHaveBeenCalledOnce());
+  const id = mockEnqueuePlanOperations.mock.calls[0]![1];
+  const binding = store.getBinding(id)!;
+  await binding.state.setFile(stablePath, stableFile);
+  mockUserExists.value = false;
+  mockUserExists.value = true;
+  queued.resolve();
+  await syncing;
+  expect(store.getBinding(id)).toBeUndefined();
+  expect(binding.isCurrent()).toBe(false);
+  expect(store.stateData?.files[stablePath]?.syncedAt).toBe(stableFile.syncedAt);
+});
+
+test('sync persists deletion holds and upload attempts before a transfer can start', async () => {
+  const { useSyncStore } = await import('./sync');
+  const pinia = createPinia().use(persistedState);
+  createApp({}).use(pinia);
+  const store = useSyncStore(pinia);
+  const plan = { ...createNonEmptyPlan(), blocked: [stablePath], heldDeletions: [{ path: stablePath, version: 1 }] };
+  mockCreateSyncPlan.mockResolvedValue(plan);
+  mockIsPlanEmpty.mockReturnValue(false);
+  await store.createPlan();
+  store.stateData!.files[stablePath] = { ...stableFile, version: 1 };
+  mockEnqueuePlanOperations.mockImplementationOnce(async (_, id) => {
+    await store.getBinding(id)!.state.setFile('/note.org', { ...stableFile, attemptedHash: 'B' });
+    const restart = createPinia().use(persistedState);
+    createApp({}).use(restart);
+    const files = useSyncStore(restart).stateData?.files;
+    return {
+      held: files?.[stablePath]?.deletionHeld,
+      attempt: files?.['/note.org']?.attemptedHash,
+    };
+  });
+  await store.sync();
+  await expect(mockEnqueuePlanOperations.mock.results[0]?.value).resolves.toEqual({
+    held: true,
+    attempt: 'B',
+  });
 });

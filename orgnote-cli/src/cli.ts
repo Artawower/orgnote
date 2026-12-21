@@ -6,6 +6,7 @@ export interface CliArguments {
   debug?: boolean;
   rootFolder?: string;
   force?: boolean;
+  reviewDeletions?: boolean;
   account?: string;
 }
 
@@ -24,14 +25,16 @@ export function run(
     .version(version);
 
   Object.entries(commandDescriptionMan).forEach(([command, description]) => {
-    program
+    const subcommand = program
       .command(command)
       .option('-d, --debug', 'Debug mode for more logs')
       .option('-r, --rootFolder <string>', 'Root folder for files')
-      .option('-f, --force', 'Force operation, clear local cache before sync')
+      .option('-f, --force', 'Disabled: unsafe cache reset')
       .option('-a, --account <string>', 'Account name from config file')
       .description(description)
       .action(async (args) => await fn(command, args as CliArguments));
+    if (command === CliCommand.Sync)
+      subcommand.option('--review-deletions', 'Review held deletions interactively');
   });
 
   program.showHelpAfterError();

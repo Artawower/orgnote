@@ -152,39 +152,38 @@ export const useSimpleFs = (): FileSystem => {
     }
   };
 
-  const rename: FileSystem['rename'] = async (oldPath: string, newPath: string) => {
-    oldPath = toAbsolutePath(oldPath);
-    newPath = toAbsolutePath(newPath);
+  const rename: FileSystem['rename'] = async (from, to) => {
+    const oldPath = toAbsolutePath(from);
+    const newPath = toAbsolutePath(to);
+    if (oldPath === newPath) return;
 
-    const filesToRename = await getFilesToRename(oldPath);
-    await updateFilePaths(filesToRename, oldPath, newPath);
+    await db.transaction('rw', fs, async () => {
+      const source = await fs.get(oldPath);
+      if (!source) throw new ErrorFileNotFound(oldPath);
+      const destination = await fs.get(newPath);
+      if (destination?.type === 'directory') throw new ErrorDirectoryAlreadyExist(newPath);
+      const parent = getFileDirPath(newPath);
+      if (parent !== '/' && (await fs.get(parent))?.type !== 'directory') {
+        throw new ErrorFileNotFound(parent);
+      }
+
+      const name = extractFileNameFromPath(newPath);
+      const moved = { ...source, path: newPath, name, mtime: Date.now() };
+      if (source.type === 'directory') await moveDirectory(oldPath, moved);
+      else await fs.put(moved);
+      await fs.delete(oldPath);
+    });
     emitRename(newPath, oldPath);
   };
 
-  const getFilesToRename = async (oldPath: string): Promise<string[]> => {
-    const files: string[] = [];
-    await fs.each((f) => {
-      if (f.path.startsWith(oldPath)) {
-        files.push(f.path);
-      }
+  const moveDirectory = async (oldPath: string, moved: File) => {
+    if (oldPath === '/' || moved.path.startsWith(`${oldPath}/`)) {
+      throw new Error('Invalid directory move');
+    }
+    await fs.add(moved);
+    await fs.where('path').startsWith(`${oldPath}/`).modify((entry) => {
+      entry.path = moved.path + entry.path.slice(oldPath.length);
     });
-    return files;
-  };
-
-  const updateFilePaths = async (files: string[], oldPath: string, newPath: string) => {
-    await Promise.all(
-      files.map(async (filePath) => {
-        const relativePath = filePath.slice(oldPath.length);
-        const newFilePath = `${newPath}${relativePath}`;
-        const fileName = extractFileNameFromPath(newFilePath);
-
-        await fs.update(filePath, {
-          path: newFilePath,
-          name: fileName,
-          mtime: Date.now(),
-        });
-      }),
-    );
   };
 
   const deleteFile: FileSystem['deleteFile'] = async (path: string) => {

@@ -1,3 +1,5 @@
+import { createInterface } from 'node:readline';
+import type { PlannedDeletion } from 'orgnote-api';
 import { OrgNotePublishedConfig } from '../config.js';
 import { backupDirectory } from '../backup.js';
 import { validateConfig } from './validate-config.js';
@@ -14,7 +16,7 @@ export interface CommandResult {
 
 type CommandHandlerFn = (
   config: OrgNotePublishedConfig | null,
-  path?: string
+  reviewDeletions?: boolean
 ) => Promise<CommandResult>;
 
 const commands: Record<string, CommandHandlerFn> = {};
@@ -23,11 +25,31 @@ const registerCommand = (command: CliCommand, handler: CommandHandlerFn) => {
   commands[command] = handler;
 };
 
-registerCommand(CliCommand.Sync, async (config): Promise<CommandResult> => {
+async function confirmDeletions(held: readonly PlannedDeletion[]): Promise<boolean> {
+  const { stdin, stdout } = process;
+  if (!stdin.isTTY || !stdout.isTTY) return false;
+  for (const file of held) {
+    const target = file.localHash ? 'local' : 'remote (server and other devices)';
+    stdout.write(`Delete ${target}: ${JSON.stringify(file.path)} (version ${file.version})\n`);
+  }
+  const prompt = createInterface({ input: stdin, output: stdout });
+  return new Promise<boolean>((resolve) => {
+    prompt.once('close', () => resolve(false));
+    prompt.question('Type DELETE to confirm these deletions [cancel]: ', (answer) => {
+      resolve(answer === 'DELETE');
+      prompt.close();
+    });
+  });
+}
+
+registerCommand(CliCommand.Sync, async (config, reviewDeletions): Promise<CommandResult> => {
   if (!config) {
     throw new Error('Config is required for sync');
   }
-  const stats = await syncFiles(config);
+  const stats = await syncFiles(config, reviewDeletions ? confirmDeletions : undefined);
+  if (stats.unresolved && process.stdout.isTTY) {
+    for (const path of stats.unresolved) process.stdout.write(`Review: ${JSON.stringify(path)}\n`);
+  }
   return { success: stats.errors === 0 };
 });
 
@@ -42,7 +64,8 @@ registerCommand(
 export async function handleCommand(
   command: CliCommand,
   config: OrgNotePublishedConfig | null,
-  path: string
+  _path: string,
+  reviewDeletions = false
 ): Promise<CommandResult> {
   const commandExecutor = commands[command];
   if (!commandExecutor) {
@@ -52,13 +75,13 @@ export async function handleCommand(
   }
 
   if (command === CliCommand.ValidateConfig) {
-    return await commandExecutor(config, path);
+    return await commandExecutor(config, reviewDeletions);
   }
 
   if (!config) {
     throw new Error('Config is required for this command');
   }
 
-  await backupDirectory(config.rootFolder, config.backupDir);
-  return await commandExecutor(config, path);
+  await backupDirectory(config.rootFolder, config.backupDir, config.backupCount);
+  return await commandExecutor(config, reviewDeletions);
 }

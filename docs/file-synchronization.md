@@ -89,7 +89,7 @@ Both the client and CLI persist per-file sync metadata. That state is used to de
 
 ### Version-based conflict detection
 
-The backend uses optimistic version checks. Upload and delete operations can send `expectedVersion`. If the server version does not match, the backend returns a conflict response.
+An upload without `expectedVersion` is create-only. Updating an existing path (including a tombstone) requires its matching positive version. DELETE requires a positive planned version. A version mismatch returns HTTP `409`.
 
 ### Content-addressed blobs
 
@@ -141,7 +141,7 @@ sequenceDiagram
 
   U->>CLI: orgnote sync
   CLI->>CLI: validate config
-  CLI->>CLI: create local backup
+  CLI->>CLI: create local backup if enabled
   CLI->>P: recoverState()
   CLI->>P: createSyncPlan()
   P->>B: GET /sync/changes
@@ -210,14 +210,9 @@ This means the system mixes:
 
 The client does not execute the sync plan immediately inside the store. It converts the plan into queue tasks and persists them.
 
-Important properties of the registered sync queue:
+The queue runs one task at a time with `deduplicationStrategy: 'replace'` and `maxRetries: 0`. The client waits for the upload/download batch to succeed before enqueueing deletes. A stale observation can trigger one fresh planning pass, not a retry of the old task.
 
-- `concurrent: 1`
-- `maxRetries: 2`
-- `retryDelay: 1000`
-- `deduplicationStrategy: 'replace'`
-
-This keeps execution serialized and makes restart recovery possible.
+Tasks carry a plan ID, not file bodies. Execution requires a live binding to the same server, user, filesystem session, root, storage key and cache generation. Persisted tasks alone cannot authorize writes after restart or a vault switch. A profile mismatch requires review and a local cache reset. Reset rotates the generation and retains unresolved conflicts without reusing old versions as deletion evidence.
 
 #### Persistent queue storage
 
@@ -235,7 +230,7 @@ The queue stores:
 This allows the app to:
 
 - survive restarts
-- resume pending sync work
+- inspect persisted work without replaying an expired plan
 - inspect failed tasks
 - serialize sync activity cleanly
 
@@ -271,7 +266,7 @@ It is responsible for:
 
 - scanning local files
 - loading persisted sync state
-- computing optional content hashes
+- hashing local file contents
 - detecting local deletions
 - fetching remote changes
 - producing a deterministic sync plan
@@ -286,13 +281,9 @@ The current sequence is:
 
 1. load stored sync state
 2. scan local files
-3. optionally hash local file contents
-4. detect files deleted locally
-5. calculate the oldest synced timestamp
-6. fetch remote changes since that point
-7. build the final sync plan
-
-This design keeps planning independent from the client and CLI runtime.
+3. hash the scanned files and identify missing, non-ignored tracked paths
+4. fetch changes since the oldest sync timestamp, omitting `since` for unresolved upload attempts outside conflict review
+5. validate path identities, compare revisions and apply the deletion safeguards below
 
 #### Decision engine
 
@@ -312,31 +303,7 @@ From that comparison it decides:
 - delete remote file
 - do nothing
 
-Important rules from the current implementation:
-
-- if a local file changed and the remote copy is missing, upload it
-- if the remote file is marked deleted and the local file did not change, delete it locally
-- if a local deletion is observed and the remote file is unchanged, delete it remotely
-- if a local deletion is observed but the remote file changed, download the remote file back locally
-- new remote files that do not exist locally are downloaded
-
-> [!WARNING]
-> If both local and remote changed, the planner currently prefers an upload operation.
-> The write is still guarded by `expectedVersion` on the backend, so this is not a silent overwrite path.
-> A version mismatch triggers conflict handling instead.
-
-#### Conflict handling
-
-Conflict behavior is implemented in `orgnote-api/src/sync/operations/conflict.ts`.
-
-When a version conflict is detected:
-
-1. the local file is copied to a generated conflict path
-2. the path includes a timestamp and device identity
-3. the implementation attempts to fetch the server version
-4. sync state stores the conflict copy path
-
-This preserves local user data before overwriting with the server version.
+A missing entry in an incremental response is not a tombstone. A changed local file normally uploads against the stored version. A newer live remote revision downloads over an unchanged confirmed local file. Matching bytes can confirm a revision without rewriting the file. Divergent edits go through a conditional upload and [conflict handling](#conflict-handling). Paths marked `conflict` are skipped, even if the rest of the plan is empty.
 
 #### Shared operation helpers
 
@@ -448,8 +415,8 @@ Download flow on the server:
 Delete flow on the server:
 
 1. normalize file path
-2. soft-delete the metadata row
-3. enforce expected version if provided
+2. require a positive `expectedVersion`
+3. soft-delete only the matching metadata revision
 4. emit a websocket sync notification
 
 Deletes are represented as tombstones rather than immediate hard deletes.
@@ -510,7 +477,7 @@ It is responsible for:
 
 - reading published sync configuration
 - validating required config values
-- making a local backup before sync
+- making a local backup before sync when enabled
 - constructing a local filesystem adapter
 - constructing persistent sync state
 - creating a shared sync plan through `orgnote-api`
@@ -524,17 +491,16 @@ The CLI entry point exposes `sync` and `validate-config`.
 The `sync` command path:
 
 1. validates configuration
-2. creates a backup of the root folder
-3. initializes API, filesystem, and sync state dependencies
-4. recovers state
-5. builds a sync plan
-6. logs summary and per-item details
-7. executes uploads, downloads, local deletes, and remote deletes
-8. prints final stats
+2. creates a backup if enabled
+3. initializes the API, filesystem, sync state and merge base store
+4. recovers interrupted state and builds a plan
+5. runs transfers before deletes, withholding deletes after transfer errors
+6. rebuilds the plan and retries once if every execution failure was a `SyncReplanError`
+7. reports stored conflicts and blocked paths as unresolved errors, even with no operations. Interactive terminals list the paths; logs report the count. Only an error-free final plan advances timestamps for unchanged paths.
 
 #### Persistent sync state
 
-The CLI stores per-account sync state under the local config directory. This gives the CLI the same kind of memory the app uses for planning.
+The CLI keys state and merge bases by a digest of the server URL, profile name, token, canonical root, device and inode. Changing roots or rotating the token starts fresh rather than inheriting deletion evidence. This is not a stable server-issued account identity. `--force` is disabled; it cannot clear unresolved work or approve deletions.
 
 #### SDK wrapper
 
@@ -547,9 +513,7 @@ The CLI SDK wraps the generated sync API for:
 
 #### Backup strategy
 
-The CLI creates a zip backup of the entire notes directory before sync and trims older backups according to the configured retention count.
-
-This is a protective measure that differs from the client flow. The client relies on persistent queue state, retries, and conflict recovery instead of creating a full pre-sync backup.
+With a backup directory and positive `backupCount`, the CLI finishes the new ZIP before pruning older archives matching its naming pattern for that root. Unrelated ZIPs are left alone. A missing backup directory setting or zero count disables backups. The client does not make a full pre-sync archive.
 
 ---
 
@@ -560,9 +524,9 @@ The planner is the center of the current architecture.
 ```mermaid
 flowchart TD
   A[Load persisted sync state] --> B[Scan local files]
-  B --> C[Optional content hash calculation]
+  B --> C[Hash local files]
   C --> D[Find locally deleted files]
-  D --> E[Get oldest synced timestamp]
+  D --> E[Choose incremental or recovery scan]
   E --> F[Fetch remote changes]
   F --> G[Compare local vs remote vs stored state]
   G --> H[Build SyncPlan]
@@ -583,23 +547,19 @@ The planner needs:
 
 ### Local file change detection
 
-A local file is treated as changed when:
-
-- there is no stored state
-- stored status is `error`
-- content hash differs when both hashes are known
-- otherwise file modification time differs
+New, recreated and pending files are candidates for upload. Otherwise the planner compares hashes, falling back to size and modification time if hashes are unavailable. An error alone is not evidence of an edit.
 
 ### Remote file change detection
 
-A remote file is treated as changed when:
+The planner keeps the highest revision per path. Invalid versions, regressions against stored versions and contradictory metadata for the same revision put the affected path in `plan.blocked`. It is held for review without preventing unrelated paths from syncing.
 
-- there is no stored state
-- remote `version` is greater than stored `version`
+### Deletion safeguards
 
-### Local deletions
-
-Local deletions are inferred by comparing the current local snapshot to stored sync state.
+- A missing, non-ignored local file can trigger DELETE only from confirmed live state without an outstanding upload attempt. Execution rechecks absence and sends the planned version. A `409` requires fresh comparison, not a delete against the newer version.
+- A new remote tombstone removes a local file only if its hash still matches the confirmed base. If both sides deleted the file, sync records the tombstone without deleting more bytes. A local recreation can upload against a known tombstone.
+- An edit opposite a deletion is a conflict, not permission to restore or discard the edit. A failed fetch or generic `404` is not deletion evidence.
+- Scan failures and broken links stop planning. Ambiguous case or Unicode paths are isolated for review. A scan with no local files, or a plan that would delete at least 10 files across both sides, holds destructive operations but allows unrelated transfers. Recording an already absent local file does not count.
+- Before executing transfers, the client and CLI persist holds only on the specific deletions that require review. An unrelated download cannot authorize a deletion on the next scan. Review the proposed local and remote removals using **Review held sync deletions** or `orgnote-cli sync --review-deletions` in an interactive terminal. Approval is scoped to that plan. Each deletion still checks its preconditions; it cannot bypass quarantine or authorize a retry.
 
 ### New remote files
 
@@ -616,8 +576,8 @@ The client transforms the plan into queue tasks. That queue is durable and proce
 Benefits of the current approach:
 
 - fewer overlapping sync writes
-- restart-safe execution
-- retriable task processing
+- rejection of tasks detached from their active plan
+- fresh comparison after stale observations
 - better UI-level observability of progress and failures
 
 Tradeoffs:
@@ -643,34 +603,23 @@ Tradeoffs:
 
 ---
 
+## Snapshot and mutation safety (phase 0)
+
+Uploads read a snapshot at execution, check it against the planned hash and send those same bytes. Sync records `attemptedHash` separately from the confirmed base. An acknowledgement confirms the sent bytes and returned version, not a later disk read. A subsequent local edit requires another comparison. If saving the merge base fails, sync removes the unusable base and reports the error.
+
+After a lost reply, a newer remote revision matching the attempted hash can confirm that upload without overwriting newer local edits. Recovery marks interrupted legacy transfers pending rather than trusting them as deletion evidence.
+
+Downloads verify the response hash against the bytes and check the planned hash and version when available. Without a version header, a planned hash is required for a versioned download. Before mutation, sync rechecks the local hash or expected absence. The client also defers for unsaved, loading or saving buffers. Identical content is not rewritten.
+
+Cooperating sync writers serialize local mutations per path. The client stages replacements and keeps `.sync-prior-*` files; the CLI uses staging and recovery entries under `.sync-state`. These checks are **not** atomic compare-and-swap against external editors. Transfer ordering protects possible rename sources after failed transfers, but sync does not identify renames as a single operation.
+
 ## Conflict handling
 
-The backend detects write conflicts through optimistic version checks.
+On an upload `409`, identical remote bytes can confirm the revision. For eligible files with a verified common base, sync tries a three-way merge and conditionally uploads a clean result. Ambiguous insertions and replacement boundaries are not safe automatic merges. A second version race requires replanning.
 
-Conflict path:
+If the edits cannot be merged, sync leaves the original local path untouched and writes the remote alternative to a generated `.sync-conflict-*` file. A local deletion stays absent with the remote edit saved separately. For a remote deletion, sync keeps the local edit and saves a local conflict copy.
 
-1. client or CLI sends an upload or delete request with `expectedVersion`
-2. backend compares that version to the latest metadata version
-3. backend returns a `409` conflict response with the server version
-4. shared conflict handling creates a local conflict copy
-5. the implementation fetches or retries against the server version
-6. sync state records the conflict artifact
-
-```mermaid
-flowchart TD
-  A[Local upload/delete with expectedVersion] --> B[Backend version check]
-  B -->|match| C[Apply change]
-  B -->|mismatch| D[409 conflict]
-  D --> E[Create .sync-conflict copy locally]
-  E --> F[Fetch or preserve server version]
-  F --> G[Record conflict path in sync state]
-```
-
-Important current behavior:
-
-- conflicts are handled as a recovery path, not an interactive merge flow
-- the user’s local content is preserved under a generated conflict filename
-- server versioning is authoritative for write acceptance
+Sync records the conflict path, revision and reason. These are not successful uploads. A missing or regressed version on an upload conflict also requires review: the server may have already purged an old tombstone. Sync preserves the edit instead of unconditionally recreating the file. A recorded conflict persists across runs. Editing a copy alone does not clear it. Deletion review does not resolve edit conflicts.
 
 ---
 
@@ -705,7 +654,7 @@ The client persists:
 
 The CLI persists:
 
-- per-account sync state in the local config store
+- binding-specific sync state and merge bases in the local config directory
 - backups in the configured backup location
 
 ### Recovery usage

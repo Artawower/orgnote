@@ -12,6 +12,8 @@ const DEFAULT_IGNORE_PATTERNS = [
   '.DS_Store',
   'node_modules',
   '.sync-state',
+  '*.sync-stage-*',
+  '*.sync-prior-*',
   '.Trash',
   '.orgnote/extensions/**',
   '.#*',
@@ -28,10 +30,82 @@ const compileMatchers = (patterns: string[]): IgnoreMatcher[] =>
 export const createSyncPathIgnore = (
   ignorePatterns: string[] = []
 ): ShouldIgnorePath => {
-  const matchers = compileMatchers([...DEFAULT_IGNORE_PATTERNS, ...ignorePatterns]);
+  const matchers = compileMatchers([
+    ...DEFAULT_IGNORE_PATTERNS,
+    ...ignorePatterns,
+  ]);
 
   return (path: string): boolean =>
     isSyncConflictPath(path) || shouldIgnore(toRelativePath(path), matchers);
+};
+
+const syncPathParts = (path: string): string[] =>
+  toRelativePath(path).split('/');
+
+const invalidPart = (part: string): boolean =>
+  !part || part === '.' || part === '..' || /[\\:\0]/.test(part);
+
+const pathKey = (path: string): string =>
+  toAbsolutePath(path).normalize().toLowerCase();
+
+export const quarantinePaths = (
+  paths: string[],
+  directories: string[],
+  blocked: Set<string>
+): void => {
+  const known = new Map(directories.map((path) => [pathKey(path), `${path}/`]));
+  const ambiguous = new Set([...blocked].map(pathKey));
+  const prefixes = new Map<string, string[]>();
+  for (const path of paths) {
+    const parts = syncPathParts(path);
+    if (parts.some(invalidPart)) {
+      blocked.add(path);
+      continue;
+    }
+    let prefix = '';
+    prefixes.set(
+      path,
+      parts.map((part, index) => {
+        prefix += `/${part}`;
+        const key = pathKey(prefix);
+        const identity = index === parts.length - 1 ? path : `${prefix}/`;
+        if (known.has(key) && known.get(key) !== identity) ambiguous.add(key);
+        known.set(key, identity);
+        return key;
+      })
+    );
+  }
+  for (const [path, keys] of prefixes) {
+    if (keys.some((key) => ambiguous.has(key))) blocked.add(path);
+  }
+};
+
+interface ScanContext {
+  fs: FileSystem;
+  ignore: ShouldIgnorePath;
+  blocked: Set<string>;
+  directories: string[];
+}
+
+const safeEntries = (
+  entries: DiskFile[],
+  dirPath: string,
+  blocked: Set<string>
+): DiskFile[] => {
+  const known = new Map<string, string>();
+  const parent = toRelativePath(dirPath).replace(/\/$/, '');
+  for (const entry of entries) {
+    const path = toAbsolutePath(entry.path);
+    const parts = syncPathParts(path);
+    if (parts.slice(0, -1).join('/') !== parent)
+      throw new Error('Invalid sync path');
+    const key = pathKey(path);
+    const previous = known.get(key);
+    if (previous) blocked.add(previous);
+    if (previous || parts.some(invalidPart)) blocked.add(path);
+    known.set(key, path);
+  }
+  return entries.filter((entry) => !blocked.has(toAbsolutePath(entry.path)));
 };
 
 export async function scanLocalFiles(
@@ -39,38 +113,47 @@ export async function scanLocalFiles(
   rootPath: string,
   ignorePatterns: string[] = []
 ): Promise<LocalFile[]> {
-  return scanDir(fs, rootPath, createSyncPathIgnore(ignorePatterns));
+  const { files, blocked } = await scanSyncTree(fs, rootPath, ignorePatterns);
+  if (blocked.size) throw new Error('Ambiguous or invalid sync paths');
+  return files;
+}
+
+export async function scanSyncTree(
+  fs: FileSystem,
+  rootPath: string,
+  ignorePatterns: string[] = []
+) {
+  const context: ScanContext = {
+    fs,
+    ignore: createSyncPathIgnore(ignorePatterns),
+    blocked: new Set(),
+    directories: [],
+  };
+  const files = await scanDir(context, rootPath);
+  return { files, blocked: context.blocked, directories: context.directories };
 }
 
 async function scanDir(
-  fs: FileSystem,
-  dirPath: string,
-  shouldIgnorePath: ShouldIgnorePath
+  context: ScanContext,
+  dirPath: string
 ): Promise<LocalFile[]> {
-  const entries = await fs.readDir(dirPath);
-  const filteredEntries = entries.filter((entry) => !shouldIgnorePath(entry.path));
-
-  const nestedResults = await Promise.all(
-    filteredEntries.map((entry) => processEntry(fs, entry, shouldIgnorePath))
+  const entries = await context.fs.readDir(dirPath);
+  const filtered = entries.filter((entry) => !context.ignore(entry.path));
+  const safe = safeEntries(filtered, dirPath, context.blocked);
+  const nested = await Promise.all(
+    safe.map((entry) => processEntry(context, entry))
   );
-
-  return nestedResults.flat();
+  return nested.flat();
 }
 
 async function processEntry(
-  fs: FileSystem,
-  entry: DiskFile,
-  shouldIgnorePath: ShouldIgnorePath
+  context: ScanContext,
+  entry: DiskFile
 ): Promise<LocalFile[]> {
-  if (entry.isBrokenLink) {
-    throw new Error(`Cannot sync broken symlink: ${toAbsolutePath(entry.path)}`);
-  }
-
-  if (entry.type === 'directory') {
-    return scanDir(fs, entry.path, shouldIgnorePath);
-  }
-
-  return [toLocalFile(entry)];
+  if (entry.isBrokenLink) throw new Error('Cannot sync broken symlink');
+  if (entry.type !== 'directory') return [toLocalFile(entry)];
+  context.directories.push(toAbsolutePath(entry.path));
+  return scanDir(context, entry.path);
 }
 
 const toLocalFile = (entry: DiskFile): LocalFile => ({
@@ -92,7 +175,9 @@ const shouldIgnore = (
   matchers: IgnoreMatcher[]
 ): boolean => {
   const candidates = toMatchCandidates(relativePath);
-  return matchers.some((match) => candidates.some((candidate) => match(candidate)));
+  return matchers.some((match) =>
+    candidates.some((candidate) => match(candidate))
+  );
 };
 
 export const findDeletedLocally = (

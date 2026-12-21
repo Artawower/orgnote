@@ -3,6 +3,7 @@ import { computed, reactive, ref, watch } from 'vue';
 import { debounce } from 'src/utils/debounce';
 import {
   isOrgFile,
+  withSyncPathLock,
   i18n,
   parseBufferUri,
   type BufferStore,
@@ -14,6 +15,7 @@ import {
 } from 'orgnote-api';
 import { uint8ArrayToBase64, uint8ArrayToText, textToUint8Array, to } from 'orgnote-api/utils';
 import { api } from 'src/boot/api';
+import { isBufferDirty, matchesBufferOriginal } from 'src/infrastructure/sync/sync-buffer';
 import { reporter } from 'src/boot/report';
 import { useFileGuardStore } from './file-guard';
 import { DEFAULT_SAVE_DELAY_MS, DEFAULT_VALIDATION_DELAY_MS } from 'src/constants/config';
@@ -51,14 +53,6 @@ const isRecentlySaved = (buffer: OrgBuffer): boolean => {
 const shouldIgnoreExternalChange = (buffer: OrgBuffer): boolean =>
   buffer.isSaving || isRecentlySaved(buffer);
 
-const areUint8ArraysEqual = (a: Uint8Array, b: Uint8Array): boolean => {
-  if (a.length !== b.length) return false;
-  for (let i = 0; i < a.length; i++) {
-    if (a[i] !== b[i]) return false;
-  }
-  return true;
-};
-
 export const useBufferStore = defineStore<string, BufferStore>('buffers', (): BufferStore => {
   const buffers = ref<Map<string, OrgBuffer>>(new Map());
   const autoSaveDisposers = new Map<string, () => void>();
@@ -77,45 +71,27 @@ export const useBufferStore = defineStore<string, BufferStore>('buffers', (): Bu
 
   const getProvider = (scheme: BufferScheme): BufferProvider | undefined => providerStore.get(scheme);
 
-  const isBufferDirty = (buffer: OrgBuffer): boolean => {
-    const original = buffer.metadata.originalRawContent as Uint8Array | undefined;
-    const current = buffer.rawContent;
-
-    if (original === undefined) {
-      return current.length > 0;
-    }
-
-    return !areUint8ArraysEqual(current, original);
-  };
-
   const saveBuffer = async (buffer: OrgBuffer): Promise<void> => {
     const provider = getProvider(buffer.scheme);
-    if (!isBufferDirty(buffer) || !provider?.write) {
-      return;
-    }
+    const write = provider?.write?.bind(provider);
+    if (!provider || !write || !isBufferDirty(buffer)) return;
 
     buffer.isSaving = true;
-
-    const contentToWrite = new Uint8Array(buffer.rawContent);
-    const result = await to(provider.write.bind(provider), `Failed to save: ${buffer.uri}`)(
-      buffer.path,
-      contentToWrite,
-    );
-
-    if (result.isErr()) {
-      reporter.reportError(result.error);
-      buffer.isSaving = false;
-      return;
-    }
-
-    buffer.metadata.originalRawContent = new Uint8Array(contentToWrite);
-    buffer.metadata.lastSavedAt = Date.now();
-
-    if (buffer.scheme === 'file') {
-      syncAfterBufferSave();
-    }
-
+    const isFile = buffer.scheme === 'file';
+    const key = isFile ? buffer.path : buffer.uri;
+    const result = await to(withSyncPathLock, 'Failed to save file')(key, async () => {
+      if (!isBufferDirty(buffer)) return;
+      const content = new Uint8Array(buffer.rawContent);
+      if (isFile && !matchesBufferOriginal(buffer, await provider.read(buffer.path))) {
+        throw new Error('File changed on disk. Local edits remain unsaved.');
+      }
+      await write(buffer.path, content);
+      buffer.metadata.originalRawContent = new Uint8Array(content);
+      buffer.metadata.lastSavedAt = Date.now();
+      if (isFile) syncAfterBufferSave();
+    });
     buffer.isSaving = false;
+    if (result.isErr()) reporter.reportError(result.error);
   };
 
   const latestLoadIds = new Map<string, number>();
@@ -450,6 +426,7 @@ export const useBufferStore = defineStore<string, BufferStore>('buffers', (): Bu
       return false;
     }
     await saveBufferByUri(raw);
+    if (buffer.scheme === 'file' && isBufferDirty(buffer)) return false;
     if (requireUnused && buffer.referenceCount > 0) return false;
     buffers.value.delete(raw);
     stopAutoSave(raw);

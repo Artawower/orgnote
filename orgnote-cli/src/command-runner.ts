@@ -1,12 +1,10 @@
 import { getLogger } from './logger.js';
 import { OrgNotePublishedConfig, getConfig } from './config.js';
 import { CliCommand, handleCommand } from './commands/command-handlers.js';
-import { initStore } from './store/store.js';
 import { appendFileSync, existsSync, mkdirSync, writeFileSync } from 'fs';
 import { dirname } from 'path';
 import { resolveHome } from './tools/with-home-dir.js';
 import { prettifyHttpError } from './tools/prettify-http-error.js';
-import { AxiosError } from 'axios';
 import type { CliArguments } from './cli.js';
 import { to } from 'orgnote-api/utils';
 
@@ -45,10 +43,17 @@ async function runConfiguredCommand(
   config: OrgNotePublishedConfig,
   options: CliArguments
 ): Promise<void> {
-  prepareRun(config, options);
+  if (options.force) {
+    getLogger().error(
+      'Unsafe cache reset disabled. Run sync without --force to preserve unresolved work.'
+    );
+    process.exitCode = EXIT_CODE_FAILURE;
+    return;
+  }
+  createLogFile(config);
 
   const result = await to(() =>
-    handleCommand(command as CliCommand, config, config.rootFolder)
+    handleCommand(command as CliCommand, config, config.rootFolder, options.reviewDeletions)
   )();
 
   if (result.isErr()) {
@@ -62,43 +67,16 @@ async function runConfiguredCommand(
   }
 }
 
-function prepareRun(
-  config: OrgNotePublishedConfig,
-  options: CliArguments
-): void {
-  const logger = getLogger(config);
-  const { clear } = initStore(config.name);
-  if (options.force) {
-    logger.warn('Force sync enabled. All cache will be cleared.');
-    clear();
-  }
-
-  logger.debug('Current configuration: \n%o', getPrettyConfig(config));
-  createLogFile(config);
-}
-
 function reportCommandError(
   error: unknown,
   config: OrgNotePublishedConfig
 ): void {
   const logger = getLogger(config);
-  if (error instanceof AxiosError) {
-    logger.error(`Command execution failed: ${prettifyHttpError(error)}`);
-  } else {
-    logger.error('Command execution failed: %o', error);
-  }
+  const message = `Command execution failed: ${prettifyHttpError(error)}`;
+  logger.error(message);
   if (config.logPath) {
-    appendFileSync(resolveHome(config.logPath), `${String(error)}\n`);
+    appendFileSync(resolveHome(config.logPath), `${message}\n`);
   }
-}
-
-function getPrettyConfig(
-  config: OrgNotePublishedConfig
-): Partial<OrgNotePublishedConfig> {
-  return {
-    ...config,
-    token: config.token ? '********' : 'NO TOKEN PROVIDED',
-  };
 }
 
 function createLogFile(config: OrgNotePublishedConfig): void {

@@ -1,10 +1,11 @@
+import { withDeletionHolds } from 'orgnote-api';
 import type { Ref } from 'vue';
 import type { SyncState, SyncStateData, SyncedFile } from 'orgnote-api';
 
 const setFilesSyncedAt = (
   files: SyncStateData['files'],
   paths: readonly string[],
-  syncedAt: string
+  syncedAt: string,
 ): SyncStateData['files'] => {
   const updatedFiles = { ...files };
   paths.forEach((path) => {
@@ -23,6 +24,14 @@ export const createSyncState = (stateData: Ref<SyncStateData | null>): SyncState
     stateData.value = {
       ...stateData.value,
       files: { ...stateData.value?.files, [path]: file },
+    };
+  },
+
+  holdDeletions: async (paths) => {
+    if (!stateData.value) return;
+    stateData.value = {
+      ...stateData.value,
+      files: withDeletionHolds(stateData.value.files, paths),
     };
   },
 

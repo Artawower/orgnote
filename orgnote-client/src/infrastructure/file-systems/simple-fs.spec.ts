@@ -253,3 +253,52 @@ test('simple-fs watch emits rename with previous path', async () => {
     type: 'rename',
   });
 });
+
+test('simple-fs rename replaces only the exact file and preserves sibling prefixes', async () => {
+  const fs = createFileSystem();
+  await ensureInitialized(fs);
+  await fs.writeFile('/note.org.tmp', 'new');
+  await fs.writeFile('/note.org', 'old');
+  await fs.writeFile('/note.org.tmp.backup', 'backup');
+  await fs.writeFile('/note.org.other', 'other');
+
+  await fs.rename('note.org.tmp', 'note.org');
+
+  expect(await fs.readFile('/note.org')).toBe('new');
+  expect(await fs.fileInfo('/note.org')).toMatchObject({ name: 'note.org', size: 3 });
+  expect(await fs.fileInfo('/note.org.tmp')).toBeUndefined();
+  expect(await fs.readFile('/note.org.tmp.backup')).toBe('backup');
+  expect(await fs.readFile('/note.org.other')).toBe('other');
+});
+
+test('simple-fs rename rolls back a failed replacement without notifying watchers', async () => {
+  const fs = createFileSystem();
+  await ensureInitialized(fs);
+  await fs.writeFile('/stage', 'new');
+  await fs.writeFile('/note', 'old');
+  const watcher = vi.fn();
+  await safeWatch(fs, watcher);
+  vi.spyOn(IDBObjectStore.prototype, 'delete').mockImplementationOnce(() => {
+    throw new Error('Delete failed');
+  });
+
+  await expect(fs.rename('/stage', '/note')).rejects.toThrow('Delete failed');
+
+  expect(await fs.readFile('/note')).toBe('old');
+  expect(await fs.readFile('/stage')).toBe('new');
+  expect(watcher).not.toHaveBeenCalled();
+});
+
+test('simple-fs rename moves only directory descendants and never replaces a directory', async () => {
+  const fs = createFileSystem();
+  await ensureInitialized(fs);
+  await fs.writeFile('/notes/a.org', 'a');
+  await fs.writeFile('/notes-old/b.org', 'b');
+
+  await expect(fs.rename('/notes/a.org', '/notes-old')).rejects.toThrow();
+  await fs.rename('/notes', '/archive');
+
+  expect(await fs.readFile('/archive/a.org')).toBe('a');
+  expect(await fs.readFile('/notes-old/b.org')).toBe('b');
+  expect(await fs.fileInfo('/notes/a.org')).toBeUndefined();
+});

@@ -54,6 +54,7 @@ type VersionConflictResponse struct {
 	Error         string `json:"error" binding:"required" example:"version mismatch"`
 	Path          string `json:"path" binding:"required" example:"notes/todo.org"`
 	ServerVersion int    `json:"serverVersion" binding:"required" example:"5"`
+	Deleted       bool   `json:"deleted,omitempty"`
 } // @name VersionConflictResponse
 
 type SyncCursor struct {

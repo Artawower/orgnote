@@ -39,7 +39,7 @@ type FilePathQuery struct {
 
 type DeleteFileRequest struct {
 	FilePathQuery
-	Version int `query:"version"`
+	Version int `query:"version" validate:"gt=0"`
 }
 
 func (h *SyncHandler) parseGetChangesRequest(c *fiber.Ctx) (*GetChangesRequest, error) {
@@ -73,9 +73,10 @@ func (h *SyncHandler) parseUploadFileRequest(c *fiber.Ctx) (*UploadFileRequest, 
 	var expectedVersion *int
 	if versionStr := c.FormValue("expectedVersion"); versionStr != "" {
 		v, err := strconv.Atoi(versionStr)
-		if err == nil && v > 0 {
-			expectedVersion = &v
+		if err != nil || v <= 0 {
+			return nil, fmt.Errorf("expectedVersion must be a positive integer")
 		}
+		expectedVersion = &v
 	}
 
 	req := &UploadFileRequest{
@@ -140,11 +141,13 @@ func (h *SyncHandler) serverError(c *fiber.Ctx, err error, context string) error
 }
 
 func (h *SyncHandler) handleError(c *fiber.Ctx, err error, context string) error {
-	if versionErr, ok := err.(*services.VersionMismatchError); ok {
+	var versionErr *services.VersionMismatchError
+	if errors.As(err, &versionErr) {
 		return c.Status(http.StatusConflict).JSON(models.VersionConflictResponse{
 			Error:         "version mismatch",
 			Path:          versionErr.Path,
 			ServerVersion: versionErr.ServerVersion,
+			Deleted:       versionErr.Deleted,
 		})
 	}
 
@@ -159,8 +162,6 @@ func (h *SyncHandler) handleError(c *fiber.Ctx, err error, context string) error
 		return h.badRequest(c, "hash mismatch")
 	case errors.Is(err, services.ErrVersionMismatch):
 		return c.Status(http.StatusConflict).JSON(NewHttpError[any]("version mismatch: file was modified", nil))
-	case errors.Is(err, services.ErrFileDeleted):
-		return h.notFound(c, "file deleted")
 	default:
 		return h.serverError(c, err, context)
 	}
@@ -264,6 +265,7 @@ func (h *SyncHandler) UploadFile(c *fiber.Ctx) error {
 // @Param        path query string true "File path"
 // @Success      200  {file}  binary
 // @Header       200  {string} X-Content-Hash "SHA-256 hash of file content"
+// @Header       200  {integer} X-File-Version "File version"
 // @Failure      400  {object}  HttpError[any]
 // @Failure      401  {object}  HttpError[any]
 // @Failure      404  {object}  HttpError[any]
@@ -278,6 +280,11 @@ func (h *SyncHandler) DownloadFile(c *fiber.Ctx) error {
 	}
 
 	content, metadata, err := h.syncService.DownloadFile(user.ID, query.Path)
+	if errors.Is(err, services.ErrFileDeleted) {
+		return c.Status(http.StatusNotFound).JSON(NewHttpError("file deleted", fiber.Map{
+			"deleted": true, "version": metadata.Version,
+		}))
+	}
 	if err != nil {
 		return h.handleError(c, err, "sync handler: download")
 	}
@@ -288,6 +295,7 @@ func (h *SyncHandler) DownloadFile(c *fiber.Ctx) error {
 
 	c.Set("Content-Type", "application/octet-stream")
 	c.Set("X-Content-Hash", metadata.ContentHash)
+	c.Set("X-File-Version", strconv.Itoa(metadata.Version))
 	c.Set("X-File-Path", metadata.Path)
 	c.Set("Content-Length", strconv.FormatInt(metadata.Size, 10))
 
@@ -301,7 +309,7 @@ func (h *SyncHandler) DownloadFile(c *fiber.Ctx) error {
 // @Accept       json
 // @Produce      json
 // @Param        path query string true "File path"
-// @Param        version query int false "Expected version for optimistic locking"
+// @Param        version query int true "Expected version for optimistic locking" minimum(1)
 // @Success      200  {object}  HttpResponse[models.FileMetadata, any]
 // @Failure      400  {object}  HttpError[any]
 // @Failure      401  {object}  HttpError[any]
@@ -317,13 +325,8 @@ func (h *SyncHandler) DeleteFile(c *fiber.Ctx) error {
 		return h.badRequest(c, err.Error())
 	}
 
-	var expectedVersion *int
-	if req.Version > 0 {
-		expectedVersion = &req.Version
-	}
-
 	clientSocketID := c.Get(SocketIDHeader)
-	metadata, err := h.syncService.DeleteFile(user.ID, req.Path, expectedVersion, clientSocketID)
+	metadata, err := h.syncService.DeleteFile(user.ID, req.Path, &req.Version, clientSocketID)
 	if err != nil {
 		return h.handleError(c, err, "sync handler: delete")
 	}

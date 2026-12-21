@@ -1,68 +1,82 @@
-import type { FileSystem } from '../models/file-system';
-import type { CreateSyncPlanParams, LocalFile, SyncPlan } from './types';
-import { createSyncPathIgnore, scanLocalFiles, findDeletedLocally } from './scan';
+import { runWithConcurrency } from '../utils/run-with-concurrency';
+import type { CreateSyncPlanParams, SyncPlan, SyncStateData } from './types';
+import { createSyncPathIgnore, scanSyncTree, findDeletedLocally } from './scan';
 import { fetchRemoteChanges } from './fetch';
 import { createPlan } from './plan';
 import { getOldestSyncedAt } from './utils/oldest-synced-at';
 import { hashContent } from './utils/content-hash';
 
-const enrichLocalFilesWithHash = async (
-  fs: FileSystem,
-  localFiles: LocalFile[]
-): Promise<LocalFile[]> => {
-  const hashResults = await Promise.allSettled(
-    localFiles.map(async (file) => {
-      const content = await fs.readFile(file.path, 'binary');
+const HASH_CONCURRENCY = 4;
+const BULK_DELETE_COUNT = 10;
 
-      return {
-        ...file,
-        contentHash: await hashContent(content),
-      };
-    })
+const scan = async ({ fs, rootPath, ignorePatterns }: CreateSyncPlanParams) => {
+  const { files, blocked, directories } = await scanSyncTree(
+    fs,
+    rootPath,
+    ignorePatterns
   );
+  const localFiles = await runWithConcurrency(
+    files,
+    HASH_CONCURRENCY,
+    async (file) => {
+      const content = await fs.readFile(file.path, 'binary');
+      if (!(content instanceof Uint8Array))
+        throw new Error('Invalid binary sync read');
+      return { ...file, contentHash: await hashContent(content) };
+    }
+  );
+  return { localFiles, blocked, directories };
+};
 
-  return hashResults.map((result, index) =>
-    result.status === 'fulfilled' ? result.value : localFiles[index]
+const guardDeletions = (
+  plan: SyncPlan,
+  empty: boolean,
+  state: SyncStateData
+): void => {
+  const destructive = [
+    ...plan.toDeleteRemote,
+    ...plan.toDeleteLocal.filter((file) => file.localHash),
+  ];
+  const holdAll = empty || destructive.length >= BULK_DELETE_COUNT;
+  const held = destructive.filter(
+    ({ path }) => holdAll || state.files[path]?.deletionHeld
+  );
+  if (!held.length) return;
+  plan.heldDeletions = held;
+  const blocked = new Set(held.map((file) => file.path));
+  plan.blocked = [...(plan.blocked ?? []), ...blocked];
+  plan.toDeleteRemote = plan.toDeleteRemote.filter(
+    (file) => !blocked.has(file.path)
+  );
+  plan.toDeleteLocal = plan.toDeleteLocal.filter(
+    (file) => !blocked.has(file.path)
   );
 };
 
 export async function createSyncPlan(
   params: CreateSyncPlanParams
 ): Promise<SyncPlan> {
-  const { fs, api, state, rootPath, ignorePatterns, enableContentHashCheck } =
-    params;
-
+  const { api, state, ignorePatterns } = params;
   const stateData = await state.get();
-  const shouldIgnorePath = createSyncPathIgnore(ignorePatterns);
-
-  const localFiles = await scanLocalFiles(fs, rootPath, ignorePatterns);
-  const localFilesWithHashes = enableContentHashCheck
-    ? await enrichLocalFilesWithHash(fs, localFiles)
-    : localFiles;
-  const deletedLocally = findDeletedLocally(
-    localFilesWithHashes,
-    stateData,
-    shouldIgnorePath
+  const ignore = createSyncPathIgnore(ignorePatterns);
+  const { localFiles, blocked, directories } = await scan(params);
+  const deletedLocally = findDeletedLocally(localFiles, stateData, ignore);
+  const interrupted = Object.entries(stateData.files).some(
+    ([path, file]) =>
+      file.attemptedHash && file.status !== 'conflict' && !ignore(path)
   );
-
-  const since = getOldestSyncedAt(stateData, shouldIgnorePath);
-
-  const { files: fetchedRemoteFiles, serverTime } = await fetchRemoteChanges(
-    api,
-    since
-  );
-  const remoteFiles = fetchedRemoteFiles.filter(
-    (file) => !shouldIgnorePath(file.path)
-  );
-
+  const since = interrupted ? undefined : getOldestSyncedAt(stateData, ignore);
+  const { files, serverTime } = await fetchRemoteChanges(api, since);
+  const remoteFiles = files.filter((file) => !ignore(file.path));
   const plan = createPlan({
-    localFiles: localFilesWithHashes,
+    localFiles,
     deletedLocally,
     remoteFiles,
     stateData,
     serverTime,
+    blocked,
+    directories,
   });
-
-  await state.setSyncedAt(plan.unchangedPaths, serverTime);
+  guardDeletions(plan, !localFiles.length, stateData);
   return plan;
 }

@@ -1,8 +1,18 @@
 import type { Ref } from 'vue';
 import type { StoreDefinition } from './store';
-import type { SyncPlan, SyncStateData } from '../sync/types';
+import type { SyncPlan, SyncState, SyncStateData } from '../sync/types';
+import type { FileSystem } from './file-system';
+
+export interface SyncBinding {
+  planId: string;
+  epoch: string;
+  fs: FileSystem;
+  state: SyncState;
+  isCurrent: () => boolean;
+}
 
 export interface SyncStore {
+  getBinding: (planId: string) => SyncBinding | undefined;
   currentPlan: Ref<SyncPlan | null>;
   stateData: Ref<SyncStateData | null>;
 

@@ -2,11 +2,10 @@ import { boot } from 'quasar/wrappers';
 import { useQueueStore } from 'src/stores/queue';
 import { createQueueTaskProcessor, createSyncExecutor } from 'src/infrastructure/sync';
 import type { SyncContextProvider } from 'src/infrastructure/sync';
-import { createSyncState } from 'src/utils/sync-state';
-import { useFileSystemManagerStore } from 'src/stores/file-system-manager';
+import { bindBaseStore } from 'src/infrastructure/sync/sync-binding';
+import { isDirtySyncFile } from 'src/infrastructure/sync/sync-buffer';
 import { useSyncStore } from 'src/stores/sync';
-import { storeToRefs } from 'pinia';
-import { type FileSystem, type ProcessFn, buildBufferUri } from 'orgnote-api';
+import type { ProcessFn } from 'orgnote-api';
 import { useFileSearchStore } from 'src/stores/file-search';
 import { INDEX_QUEUE_ID, SYNC_QUEUE_ID } from 'src/constants/queue-ids';
 import { getBaseContentStore } from 'src/infrastructure/stores/base-content-store';
@@ -30,26 +29,20 @@ class InvalidIndexTaskError extends Error {
 }
 
 const createSyncContextProvider = (): SyncContextProvider => ({
-  getContext: (serverTime: string) => {
-    const fsManager = useFileSystemManagerStore();
-    const lowLevelFs = fsManager.currentFs as FileSystem;
-    if (!lowLevelFs) return null;
-
+  getContext: (serverTime, planId) => {
     const syncStore = useSyncStore();
-    const { stateData } = storeToRefs(syncStore);
-    const state = createSyncState(stateData);
-    const bufferStore = useBufferStore();
-
+    const binding = syncStore.getBinding(planId);
+    if (!binding) return null;
+    const { fs, state, epoch } = binding;
+    const buffers = useBufferStore();
     return {
-      executor: createSyncExecutor(lowLevelFs),
+      executor: createSyncExecutor(),
       state,
-      fs: lowLevelFs,
+      fs,
       serverTime,
-      baseStore: getBaseContentStore() ?? undefined,
-      isDirtyFile: (path: string) => {
-        const uri = buildBufferUri('file', path);
-        return bufferStore.getBufferByUri(uri)?.isSaving ?? false;
-      },
+      isCurrent: () => Boolean(syncStore.getBinding(planId)),
+      baseStore: bindBaseStore(getBaseContentStore(), epoch),
+      isDirtyFile: (path) => isDirtySyncFile(buffers, path),
     };
   },
 });
@@ -85,8 +78,7 @@ export default boot(() => {
 
   queueStore.register(SYNC_QUEUE_ID, {
     concurrent: 1,
-    maxRetries: 2,
-    retryDelay: 1000,
+    maxRetries: 0,
     failTaskOnProcessException: true,
     deduplicationStrategy: 'replace',
     process: createQueueTaskProcessor(provider),

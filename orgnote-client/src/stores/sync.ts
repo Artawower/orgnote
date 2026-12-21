@@ -1,14 +1,22 @@
-import { ref, computed } from 'vue';
-import type { SyncPlan, SyncStateData, FileSystem, SyncStore } from 'orgnote-api';
+import { ref, shallowRef, toRaw, watch } from 'vue';
+import type { SyncPlan, SyncStore } from 'orgnote-api';
 import {
   createSyncPlan,
+  hasConflict,
   I18N,
   InvalidSyncResponseError,
   recoverState,
 } from 'orgnote-api';
 import { reporter } from 'src/boot/report';
 import { sdk } from 'src/boot/axios';
-import { createSyncState } from 'src/utils/sync-state';
+import { getApiBaseUrl } from 'src/utils/server-endpoints';
+import {
+  bindSyncPlan,
+  resetSyncData,
+  rotateSyncEpoch,
+  type BoundSyncData,
+  type SyncProfile,
+} from 'src/infrastructure/sync/sync-binding';
 import { to } from 'orgnote-api/utils';
 import { enqueuePlanOperations, isPlanEmpty } from 'src/infrastructure/sync';
 import { useFileSystemManagerStore } from './file-system-manager';
@@ -26,26 +34,62 @@ const rootPath = '/';
 const contentHashCheckEnabled = true;
 const invalidSyncResponseNotificationId = 'sync-invalid-api-response';
 
+type Binding = ReturnType<typeof bindSyncPlan>;
+const isSyncError = (error: Error, name: string): boolean =>
+  error.name === name || (error.cause instanceof Error && error.cause.name === name);
+
+const notifyPaths = (id: string, message: string, paths: string[]): void => {
+  if (!paths.length) return;
+  api.core.useNotifications().notify({
+    id,
+    message,
+    description: paths.join('\n'),
+    level: 'warning',
+    stored: true,
+  });
+};
+
 export const useSyncStore = defineStorageBoundStore<'sync', SyncStore>(
   'sync',
   () => {
     const currentPlan = ref<SyncPlan | null>(null);
-    const stateData = ref<SyncStateData | null>({ files: {} });
+    const stateData = ref<BoundSyncData | null>({ files: {} });
     const isVersionIncompatible = ref(false);
 
-    const state = createSyncState(stateData);
-    const fs = computed(() => useFileSystemManagerStore().currentFs as FileSystem);
+    let binding: Binding | undefined;
+    let authGeneration = 0;
+    // Storage resets can instantiate this store before the API is bootstrapped.
+    const auth = shallowRef<ReturnType<typeof api.core.useAuth>>();
+    watch(
+      [() => auth.value?.user?.id, () => auth.value?.token],
+      () => {
+        authGeneration++;
+        binding = undefined;
+        currentPlan.value = null;
+      },
+      { flush: 'sync' },
+    );
 
-    const isSyncProhibited = (): boolean => {
-      const authStore = api.core.useAuth();
-      const configStore = api.core.useConfig();
-      const serverEnvironment = useServerEnvironmentStore();
-      return (
-        isVersionIncompatible.value ||
-        !canUseRemoteAccountFeatures(authStore.user, serverEnvironment.isSelfHosted) ||
-        configStore.config.synchronization.type === 'none'
-      );
+    const currentProfile = (): SyncProfile | undefined => {
+      const user = auth.value?.user;
+      const { config } = api.core.useConfig();
+      const { currentSession: session } = useFileSystemManagerStore();
+      if (!session || !user?.id || isVersionIncompatible.value) return;
+      if (!canUseRemoteAccountFeatures(user, useServerEnvironmentStore().isSelfHosted)) return;
+      if (config.synchronization.type === 'none') return;
+      const server = getApiBaseUrl(config.network.apiUrl);
+      const identity = JSON.stringify([
+        server,
+        user.id,
+        session.fsName,
+        session.root,
+        session.storageKey,
+      ]);
+      return { session, identity, authGeneration };
     };
+
+    const getBinding = (planId: string): Binding | undefined =>
+      binding && binding.planId === planId && binding.isCurrent() ? binding : undefined;
 
     const isVersionError = (error: Error): boolean => {
       return axios.isAxiosError(error) && error.response?.status === httpUpgradeRequired;
@@ -75,11 +119,18 @@ export const useSyncStore = defineStorageBoundStore<'sync', SyncStore>(
     };
 
     const createPlanAction = async (): Promise<SyncPlan | null> => {
+      auth.value ??= api.core.useAuth();
+      const profile = currentProfile();
+      if (!profile) return null;
+      const bound = to(bindSyncPlan)(stateData, profile, currentProfile);
+      if (bound.isErr()) return handleSyncError(bound.error);
+      const { state, fs, isCurrent } = bound.value;
       const recoverResult = await to(recoverState)(state);
       if (recoverResult.isErr()) return handleSyncError(recoverResult.error);
 
+      if (!isCurrent()) return null;
       const planResult = await to(createSyncPlan)({
-        fs: fs.value,
+        fs,
         api: sdk.sync,
         state,
         rootPath: rootPath,
@@ -87,15 +138,44 @@ export const useSyncStore = defineStorageBoundStore<'sync', SyncStore>(
       });
       if (planResult.isErr()) return handleSyncError(planResult.error);
 
+      if (!isCurrent()) return null;
+      binding = bound.value;
       recordConfigPlanEvent(planResult.value);
       currentPlan.value = planResult.value;
       return planResult.value;
     };
 
+    const notifyUnresolvedPaths = (plan: SyncPlan): void => {
+      const conflicts = Object.entries(stateData.value?.files ?? {})
+        .filter(([, file]) => hasConflict(file))
+        .map(([path, file]) => (file.conflictPath ? `${path} → ${file.conflictPath}` : path));
+      if (conflicts.length)
+        notifyPaths('sync-conflicts', i18n.global.t(I18N.SYNC_CONFLICT_REVIEW), conflicts);
+      notifyPaths('sync-blocked', i18n.global.t(I18N.SYNC_BLOCKED_PATHS), plan.blocked ?? []);
+    };
+
     const executePlan = async (plan: SyncPlan): Promise<void> => {
-      const result = await to(enqueuePlanOperations)(plan);
-      currentPlan.value = null;
-      if (result.isErr()) throw result.error;
+      if (!binding?.isCurrent() || toRaw(currentPlan.value) !== toRaw(plan)) {
+        throw new Error('Sync plan is no longer current');
+      }
+      const active = binding;
+      try {
+        const held = plan.heldDeletions?.map(file => file.path);
+        if (held?.length) await active.state.holdDeletions(held);
+        notifyUnresolvedPaths(plan);
+        if (!isPlanEmpty(plan)) await enqueuePlanOperations(plan, active.planId);
+        if (binding !== active || !active.isCurrent()) {
+          throw new Error('Sync plan is no longer current');
+        }
+        if (plan.unchangedPaths.length) {
+          await active.state.setSyncedAt(plan.unchangedPaths, plan.serverTime);
+        }
+      } finally {
+        if (binding === active) {
+          binding = undefined;
+          currentPlan.value = null;
+        }
+      }
     };
 
     const getInvalidatedPaths = (): Set<string> =>
@@ -108,10 +188,14 @@ export const useSyncStore = defineStorageBoundStore<'sync', SyncStore>(
     const runSyncIteration = async (): Promise<boolean> => {
       const invalidatedBefore = getInvalidatedPaths();
       const plan = await createPlanAction();
-      if (!plan || isPlanEmpty(plan)) return false;
+      if (!plan) return false;
 
+      const active = binding;
       const result = await to(executePlan)(plan);
+      if (!active?.isCurrent()) return false;
       if (result.isErr()) {
+        if (isSyncError(result.error, 'SyncReplanError')) return true;
+        if (isSyncError(result.error, 'SyncConflictError')) return false;
         handleSyncError(result.error);
         return false;
       }
@@ -119,18 +203,20 @@ export const useSyncStore = defineStorageBoundStore<'sync', SyncStore>(
     };
 
     const runSyncCycle = async (): Promise<void> => {
-      if (isSyncProhibited()) return;
       if (await runSyncIteration()) await runSyncIteration();
     };
 
     const sync = withCoalescing(runSyncCycle);
 
     const reset = async (): Promise<void> => {
-      await state.clear();
+      const epoch = rotateSyncEpoch();
+      binding = undefined;
+      stateData.value = resetSyncData(stateData.value, epoch);
       currentPlan.value = null;
     };
 
     return {
+      getBinding,
       currentPlan,
       stateData,
       createPlan: createPlanAction,

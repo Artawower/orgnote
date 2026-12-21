@@ -2,7 +2,10 @@ import { test, expect, vi, beforeEach, afterEach } from 'vitest';
 import { setActivePinia, createPinia } from 'pinia';
 import { nextTick } from 'vue';
 import { useBufferStore } from './buffer';
-import type { FileMeta } from 'orgnote-api';
+import { withSyncPathLock, type FileMeta } from 'orgnote-api';
+import { reporter } from 'src/boot/report';
+import { createFileSystemBufferProvider } from 'src/infrastructure/buffer-providers/file-system-buffer-provider';
+import { useFileContent } from 'src/composables/use-file-content';
 
 const mockFiles: Map<string, FileMeta> = new Map();
 const mockFileContents: Map<string, Uint8Array> = new Map();
@@ -12,6 +15,12 @@ const mockSync = vi.fn(async () => {});
 vi.mock('src/boot/api', () => ({
   api: {
     core: {
+      useFileContent: () => useFileContent(),
+      useFileSystem: () => ({
+        writeFile: async (path: string, content: Uint8Array) => {
+          mockFileContents.set(path, content);
+        },
+      }),
       useFileSystemManager: vi.fn(() => ({
         currentFs: {
           readFile: vi.fn(async (path: string) => mockFileContents.get(path)),
@@ -22,7 +31,10 @@ vi.mock('src/boot/api', () => ({
       })),
       useEncryption: vi.fn(() => ({
         encrypt: vi.fn(async (text: string) => `encrypted:${text}`),
-        decrypt: vi.fn(async (text: string) => text.replace('encrypted:', '')),
+        decrypt: vi.fn(async (input: string | Uint8Array) => {
+          const text = typeof input === 'string' ? input : textDecoder.decode(input);
+          return text.replace('encrypted:', '');
+        }),
       })),
       useConfig: vi.fn(() => ({
         config: {
@@ -484,12 +496,71 @@ test('auto-save triggers sync for file scheme buffers', async () => {
   expect(mockSync).toHaveBeenCalledTimes(1);
 });
 
-test('auto-save does not trigger sync for non-file scheme buffers', async () => {
+test('saveAllBuffers preserves edits queued behind a download and refuses a stale close', async () => {
   const store = useBufferStore();
+  const path = '/notes/download.org';
+  mockProviders.set('file', createFileSystemBufferProvider());
+  mockFileContents.set(path, textEncoder.encode('Before'));
+  const buffer = await store.getOrCreateBuffer(path);
+  let save: Promise<void> | undefined;
+  await withSyncPathLock(path, async () => {
+    buffer.setText('Before!');
+    save = store.saveAllBuffers();
+    await nextTick();
+    mockFileContents.set(path, textEncoder.encode('Remote'));
+  });
+  await save;
+  await vi.runAllTimersAsync();
+
+  expect(reporter.reportError).toHaveBeenCalled();
+  expect(buffer.isSaving).toBe(false);
+  expect(buffer.metadata.originalRawContent).toEqual(textEncoder.encode('Before'));
+  expect(await store.closeBuffer(path, true)).toBe(false);
+  expect(store.getBufferByUri(path)?.text).toBe('Before!');
+  expect(textDecoder.decode(mockFileContents.get(path))).toBe('Remote');
+  expect(mockSync).not.toHaveBeenCalled();
+});
+
+test('saveAllBuffers compares decrypted provider content before writing an encrypted file', async () => {
+  const store = useBufferStore();
+  const path = '/notes/example.org.gpg';
+  mockEncryptionType = 'enabled';
+  mockProviders.set('file', createFileSystemBufferProvider());
+  mockFileContents.set(path, textEncoder.encode('encrypted:Before'));
+  const buffer = await store.getOrCreateBuffer(path);
+  expect(buffer.text).toBe('Before');
+
+  buffer.setText('Edited');
+  await store.saveAllBuffers();
+
+  expect(textDecoder.decode(mockFileContents.get(path))).toBe('encrypted:Edited');
+  expect(buffer.metadata.originalRawContent).toEqual(textEncoder.encode('Edited'));
+});
+
+test('saveAllBuffers keeps edits when the provider cannot verify the file', async () => {
+  const store = useBufferStore();
+  const path = '/notes/unreadable.org';
+  mockFileContents.set(path, textEncoder.encode('Before'));
+  const buffer = await store.getOrCreateBuffer(path);
+  const provider = createFileProvider();
+  provider.read = vi.fn().mockRejectedValue(new Error('Read failed'));
+  mockProviders.set('file', provider);
+  buffer.setText('Edited');
+  await store.saveAllBuffers();
+
+  expect(reporter.reportError).toHaveBeenCalled();
+  expect(buffer.text).toBe('Edited');
+  expect(textDecoder.decode(mockFileContents.get(path))).toBe('Before');
+});
+
+test('auto-save writes non-file buffers without rereading or syncing', async () => {
+  const store = useBufferStore();
+  const read = vi.fn(async () => textEncoder.encode('Original'));
+  const write = vi.fn(async () => {});
   mockProviders.set('custom', {
     scheme: 'custom',
-    read: async () => textEncoder.encode('Original'),
-    write: async () => {},
+    read,
+    write,
   });
 
   const buffer = await store.getOrCreateBuffer('custom://doc.org');
@@ -498,6 +569,8 @@ test('auto-save does not trigger sync for non-file scheme buffers', async () => 
   vi.advanceTimersByTime(250);
   await vi.runAllTimersAsync();
 
+  expect(read).toHaveBeenCalledTimes(1);
+  expect(write).toHaveBeenCalledTimes(1);
   expect(mockSync).not.toHaveBeenCalled();
 });
 
@@ -750,6 +823,7 @@ test('external file change keeps edits made while the reload was reading', async
   expect(pendingReads).toHaveLength(1);
   expect(buffer.isLoading).toBe(true);
   buffer.setText('Original typed during read');
+  mockProviders.set('file', createFileProvider());
   resolveRead(pendingReads, 0, 'Original');
   await vi.runAllTimersAsync();
 
@@ -785,6 +859,8 @@ test('getOrCreateBuffer keeps the file when the placeholder is edited during the
   const bufferPromise = store.getOrCreateBuffer(path);
   expect(pendingReads).toHaveLength(1);
   store.getBufferByUri(path)?.setText('early');
+  mockFileContents.set(path, textEncoder.encode('existing file'));
+  mockProviders.set('file', createFileProvider());
   resolveRead(pendingReads, 0, 'existing file');
   const buffer = await bufferPromise;
 

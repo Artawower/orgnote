@@ -1,5 +1,5 @@
 import { defineStore } from 'pinia';
-import { ref } from 'vue';
+import { nextTick, ref } from 'vue';
 import {
   RouteNames,
   RoutePaths,
@@ -11,6 +11,7 @@ import { api } from 'src/boot/api';
 import { encodeAuthState, isAuthEnvironment, type AuthState } from 'orgnote-api';
 import { sdk } from 'src/boot/axios';
 import { to } from 'orgnote-api/utils';
+import { hasWindow } from 'src/utils/platform-specific';
 import { platformSpecificValue } from 'src/utils/platform-specific-value';
 import { platformMatch } from 'src/utils/platform-detection';
 import { reporter } from 'src/boot/report';
@@ -28,16 +29,27 @@ class AuthRedirectUrlMissingError extends Error {
   }
 }
 
-export const useAuthStore = defineStore<'auth', AuthStore>(
-  'auth',
+const authStoreId = 'auth';
+
+export const useAuthStore = defineStore<typeof authStoreId, AuthStore>(
+  authStoreId,
   (): AuthStore => {
     const token = ref<string>('');
     const user = ref<PersonalInfo | null>(null);
     const provider = ref<OAuthProvider>('github');
 
+    let sessionGeneration = 0;
+
     const resetAuthInfo = () => {
+      // Pinia normally persists ref changes on the next tick, too late for a crash.
+      const cleared = to(() => {
+        if (hasWindow()) window.localStorage.removeItem(authStoreId);
+      }, 'Failed to remove saved credentials')();
+      sessionGeneration++;
       user.value = null;
       token.value = '';
+      if (process.env.CLIENT) api.core.useSettings().$patch({ tokens: [] });
+      if (cleared.isErr()) reporter.reportError(cleared.error);
     };
 
     const getEnvironment = (): AuthState['environment'] =>
@@ -125,47 +137,36 @@ export const useAuthStore = defineStore<'auth', AuthStore>(
       return status === 400 || status === 401;
     };
 
-    const handleVerifyError = (error: unknown): void => {
-      if (isAuthError(error)) {
-        resetAuthInfo();
-      }
-    };
-
-    const updateUserFromResponse = (userData: PersonalInfo | undefined): void => {
-      if (!userData) {
-        return;
-      }
-      user.value = userData;
-    };
-
-    const shouldSkipVerification = (): boolean => {
-      return !process.env.CLIENT || !token.value;
-    };
-
     const verifyUser = async (): Promise<void> => {
-      if (shouldSkipVerification()) {
-        resetAuthInfo();
-        return;
-      }
+      if (!process.env.CLIENT || !token.value) return resetAuthInfo();
 
+      const generation = sessionGeneration;
+      const verifiedToken = token.value;
       const result = await to(() => sdk.auth.authVerifyGet())();
+      if (generation !== sessionGeneration || token.value !== verifiedToken) return;
 
       if (result.isErr()) {
-        handleVerifyError(result.error);
+        if (isAuthError(result.error)) resetAuthInfo();
         return;
       }
 
-      updateUserFromResponse(result.value.data.data);
+      if (result.value.data.data) user.value = result.value.data.data;
     };
 
     const authUser = async (u: PersonalInfo, t: string): Promise<void> => {
+      sessionGeneration++;
       user.value = u;
       token.value = t;
     };
 
     const logout = async (): Promise<void> => {
-      await to(() => sdk.auth.authLogoutGet())();
       resetAuthInfo();
+      const generation = sessionGeneration;
+      await nextTick();
+      if (generation !== sessionGeneration) return;
+      const result = await to(() => sdk.auth.authLogoutGet(), 'Failed to sign out on server')();
+      if (result.isErr()) reporter.reportWarning(result.error);
+      if (generation !== sessionGeneration) return;
       await api.vue.router.push({ name: RouteNames.Home });
     };
 
@@ -180,10 +181,11 @@ export const useAuthStore = defineStore<'auth', AuthStore>(
     };
 
     const removeUserAccount = async (): Promise<void> => {
-      if (user.value) {
-        await sdk.auth.authAccountDelete();
-      }
-      localStorage.clear();
+      if (!user.value) return;
+      const generation = sessionGeneration;
+      await sdk.auth.authAccountDelete();
+      if (generation !== sessionGeneration) return;
+      resetAuthInfo();
       await api.vue.router.push({ name: RouteNames.Home });
       window.location.reload();
     };

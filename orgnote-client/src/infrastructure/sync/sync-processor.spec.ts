@@ -32,13 +32,14 @@ vi.mock('src/boot/report', () => ({
   },
 }));
 
-const context = {} as SyncContext;
+const context = { isCurrent: () => true } as SyncContext;
 const upload: LocalFile = {
   path: '/note.org',
   mtime: 1,
   size: 1,
 };
 const task: SyncQueueTask = {
+  planId: 'plan',
   type: SyncOperationType.Upload,
   data: upload,
   serverTime: '2026-01-01T00:00:00.000Z',
@@ -84,4 +85,31 @@ test('createQueueTaskProcessor fails synchronously when no sync context is avail
   expect(callback).toHaveBeenCalledOnce();
   expect(callback.mock.calls[0]?.[0]).toBeInstanceOf(Error);
   expect(mocks.processUpload).not.toHaveBeenCalled();
+});
+
+test('createQueueTaskProcessor rejects legacy and revoked tasks without an upload', () => {
+  const callback = vi.fn<ProcessCallback>();
+  const processor = createQueueTaskProcessor({
+    getContext: () => ({ ...context, isCurrent: () => false }),
+  });
+  processor({ payload: { ...task, planId: undefined } }, callback);
+  processor(rawTask, callback);
+  expect(callback).toHaveBeenCalledTimes(2);
+  expect(callback).toHaveBeenCalledWith(expect.any(Error));
+  expect(mocks.processUpload).not.toHaveBeenCalled();
+});
+
+test('createQueueTaskProcessor reports a conflict without treating it as success', async () => {
+  const failure = Object.assign(new Error('Review conflict'), { name: 'SyncConflictError' });
+  mocks.processUpload.mockRejectedValueOnce(failure);
+  const callback = vi.fn<ProcessCallback>();
+  createQueueTaskProcessor({ getContext: () => context })(rawTask, callback);
+  await vi.waitFor(() => expect(callback).toHaveBeenCalledWith(failure));
+  expect(mocks.reportWarning).toHaveBeenCalledWith(
+    failure.message,
+    expect.objectContaining({
+      stored: true,
+      description: upload.path,
+    }),
+  );
 });

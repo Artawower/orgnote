@@ -2,12 +2,13 @@ package repositories
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"maps"
 	"orgnote/app/models"
 	"strings"
 	"time"
 
-	"github.com/rs/zerolog/log"
 	"go.mongodb.org/mongo-driver/bson"
 	"go.mongodb.org/mongo-driver/bson/primitive"
 	"go.mongodb.org/mongo-driver/mongo"
@@ -26,16 +27,18 @@ type GetChangesResult struct {
 	NextCursor *string
 }
 
-func NewFileMetadataRepository(db *mongo.Database) *FileMetadataRepository {
+func NewFileMetadataRepository(db *mongo.Database) (*FileMetadataRepository, error) {
 	repo := &FileMetadataRepository{
 		db:         db,
 		collection: db.Collection("file_metadata"),
 	}
-	repo.ensureIndexes()
-	return repo
+	if err := repo.ensureIndexes(); err != nil {
+		return nil, fmt.Errorf("file metadata repository: create indexes: %w", err)
+	}
+	return repo, nil
 }
 
-func (r *FileMetadataRepository) ensureIndexes() {
+func (r *FileMetadataRepository) ensureIndexes() error {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 
@@ -55,14 +58,14 @@ func (r *FileMetadataRepository) ensureIndexes() {
 		},
 	}
 
-	if _, err := r.collection.Indexes().CreateMany(ctx, indexes); err != nil {
-		log.Error().Msgf("file metadata repository: create indexes: %s", err)
-	}
+	_, err := r.collection.Indexes().CreateMany(ctx, indexes)
+	return err
 }
 
 type VersionMismatchError struct {
 	Path          string
 	ServerVersion int
+	Deleted       bool
 }
 
 func (e *VersionMismatchError) Error() string {
@@ -101,40 +104,25 @@ func (r *FileMetadataRepository) Upsert(userID primitive.ObjectID, filePath stri
 	normalizedPath := normalizePath(filePath)
 	pathLower := strings.ToLower(normalizedPath)
 
-	existing, err := r.findExistingMetadata(ctx, userID, pathLower)
-	if err != nil {
-		return nil, fmt.Errorf("file metadata repository: upsert: find: %v", err)
-	}
-
-	if existing == nil {
+	if expectedVersion == nil {
 		return r.createMetadata(ctx, userID, normalizedPath, pathLower, contentHash, size)
 	}
-	if expectedVersion == nil {
-		return nil, &VersionMismatchError{
-			Path:          existing.Path,
-			ServerVersion: existing.Version,
-		}
+	if *expectedVersion <= 0 {
+		return nil, ErrVersionMismatch
 	}
-
-	return r.updateMetadata(ctx, userID, pathLower, normalizedPath, contentHash, size, expectedVersion)
+	return r.updateMetadata(ctx, userID, pathLower, normalizedPath, contentHash, size, *expectedVersion)
 }
 
-func (r *FileMetadataRepository) findExistingMetadata(ctx context.Context, userID primitive.ObjectID, pathLower string) (*models.FileMetadata, error) {
-	filter := bson.M{
-		"userId":        userID,
-		"filePathLower": pathLower,
-	}
-
-	existing := &models.FileMetadata{}
-	err := r.collection.FindOne(ctx, filter).Decode(existing)
-
-	if err == mongo.ErrNoDocuments {
-		return nil, nil
+func (r *FileMetadataRepository) versionConflict(ctx context.Context, filter bson.M) error {
+	var current models.FileMetadata
+	err := r.collection.FindOne(ctx, filter).Decode(&current)
+	if errors.Is(err, mongo.ErrNoDocuments) {
+		return ErrVersionMismatch
 	}
 	if err != nil {
-		return nil, err
+		return fmt.Errorf("file metadata repository: check conflict: %w", err)
 	}
-	return existing, nil
+	return &VersionMismatchError{Path: current.Path, ServerVersion: current.Version, Deleted: current.DeletedAt != nil}
 }
 
 func (r *FileMetadataRepository) createMetadata(
@@ -172,6 +160,9 @@ func (r *FileMetadataRepository) createMetadata(
 	}
 
 	_, err := r.collection.InsertOne(ctx, doc)
+	if mongo.IsDuplicateKeyError(err) {
+		return nil, r.versionConflict(ctx, bson.M{"userId": userID, "filePathLower": pathLower})
+	}
 	if err != nil {
 		return nil, fmt.Errorf("file metadata repository: create: %v", err)
 	}
@@ -185,16 +176,9 @@ func (r *FileMetadataRepository) updateMetadata(
 	normalizedPath string,
 	contentHash string,
 	size int64,
-	expectedVersion *int,
+	expectedVersion int,
 ) (*models.FileMetadata, error) {
-	filter := bson.M{
-		"userId":        userID,
-		"filePathLower": pathLower,
-	}
-
-	if expectedVersion != nil {
-		filter["version"] = *expectedVersion
-	}
+	filter := bson.M{"userId": userID, "filePathLower": pathLower, "version": expectedVersion}
 
 	update := bson.M{
 		"$set": bson.M{
@@ -210,15 +194,8 @@ func (r *FileMetadataRepository) updateMetadata(
 	opts := options.FindOneAndUpdate().SetReturnDocument(options.After)
 	result := &models.FileMetadata{}
 	err := r.collection.FindOneAndUpdate(ctx, filter, update, opts).Decode(result)
-	if err == mongo.ErrNoDocuments && expectedVersion != nil {
-		current, findErr := r.findExistingMetadata(ctx, userID, pathLower)
-		if findErr != nil || current == nil {
-			return nil, ErrVersionMismatch
-		}
-		return nil, &VersionMismatchError{
-			Path:          current.Path,
-			ServerVersion: current.Version,
-		}
+	if errors.Is(err, mongo.ErrNoDocuments) {
+		return nil, r.versionConflict(ctx, bson.M{"userId": userID, "filePathLower": pathLower})
 	}
 	if err != nil {
 		return nil, fmt.Errorf("file metadata repository: update: %v", err)
@@ -238,7 +215,7 @@ func (r *FileMetadataRepository) GetByID(userID primitive.ObjectID, fileID primi
 
 	result := &models.FileMetadata{}
 	err := r.collection.FindOne(ctx, filter).Decode(result)
-	if err == mongo.ErrNoDocuments {
+	if errors.Is(err, mongo.ErrNoDocuments) {
 		return nil, nil
 	}
 	if err != nil {
@@ -261,7 +238,7 @@ func (r *FileMetadataRepository) GetByPath(userID primitive.ObjectID, filePath s
 
 	result := &models.FileMetadata{}
 	err := r.collection.FindOne(ctx, filter).Decode(result)
-	if err == mongo.ErrNoDocuments {
+	if errors.Is(err, mongo.ErrNoDocuments) {
 		return nil, nil
 	}
 	if err != nil {
@@ -271,87 +248,42 @@ func (r *FileMetadataRepository) GetByPath(userID primitive.ObjectID, filePath s
 }
 
 func (r *FileMetadataRepository) SoftDelete(userID primitive.ObjectID, fileID primitive.ObjectID, expectedVersion *int) (*models.FileMetadata, error) {
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer cancel()
-
-	now := time.Now()
-	filter := bson.M{
-		"_id":       fileID,
-		"userId":    userID,
-		"deletedAt": nil,
-	}
-
-	if expectedVersion != nil {
-		filter["version"] = *expectedVersion
-	}
-
-	update := bson.M{
-		"$set": bson.M{
-			"deletedAt": now,
-			"updatedAt": now,
-		},
-		"$inc": bson.M{"version": 1},
-	}
-
-	opts := options.FindOneAndUpdate().SetReturnDocument(options.After)
-	result := &models.FileMetadata{}
-	err := r.collection.FindOneAndUpdate(ctx, filter, update, opts).Decode(result)
-	if err == mongo.ErrNoDocuments {
-		return nil, nil
-	}
-	if err != nil {
-		return nil, fmt.Errorf("file metadata repository: soft delete: %v", err)
-	}
-
-	return result, nil
+	return r.softDelete(bson.M{"userId": userID, "_id": fileID}, expectedVersion)
 }
 
 func (r *FileMetadataRepository) SoftDeleteByPath(userID primitive.ObjectID, filePath string, expectedVersion *int) (*models.FileMetadata, error) {
+	pathLower := strings.ToLower(normalizePath(filePath))
+	return r.softDelete(bson.M{"userId": userID, "filePathLower": pathLower}, expectedVersion)
+}
+
+func (r *FileMetadataRepository) softDelete(identity bson.M, expectedVersion *int) (*models.FileMetadata, error) {
+	if expectedVersion == nil || *expectedVersion <= 0 {
+		return nil, ErrVersionMismatch
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 
-	normalizedPath := normalizePath(filePath)
-	pathLower := strings.ToLower(normalizedPath)
-
+	filter := maps.Clone(identity)
+	filter["deletedAt"] = nil
+	filter["version"] = *expectedVersion
 	now := time.Now()
-	filter := bson.M{
-		"userId":        userID,
-		"filePathLower": pathLower,
-		"deletedAt":     nil,
-	}
-
-	if expectedVersion != nil {
-		filter["version"] = *expectedVersion
-	}
-
 	update := bson.M{
-		"$set": bson.M{
-			"deletedAt": now,
-			"updatedAt": now,
-		},
+		"$set": bson.M{"deletedAt": now, "updatedAt": now},
 		"$inc": bson.M{"version": 1},
 	}
-
 	opts := options.FindOneAndUpdate().SetReturnDocument(options.After)
 	result := &models.FileMetadata{}
 	err := r.collection.FindOneAndUpdate(ctx, filter, update, opts).Decode(result)
-	if err == mongo.ErrNoDocuments && expectedVersion != nil {
-		current, findErr := r.findExistingMetadata(ctx, userID, pathLower)
-		if findErr != nil || current == nil {
+	if errors.Is(err, mongo.ErrNoDocuments) {
+		err = r.versionConflict(ctx, identity)
+		if errors.Is(err, ErrVersionMismatch) {
 			return nil, nil
 		}
-		return nil, &VersionMismatchError{
-			Path:          current.Path,
-			ServerVersion: current.Version,
-		}
-	}
-	if err == mongo.ErrNoDocuments {
-		return nil, nil
+		return nil, err
 	}
 	if err != nil {
-		return nil, fmt.Errorf("file metadata repository: soft delete by path: %v", err)
+		return nil, fmt.Errorf("file metadata repository: soft delete: %w", err)
 	}
-
 	return result, nil
 }
 

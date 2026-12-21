@@ -16,13 +16,12 @@
       <menu-group>
         <command-menu-item
           :command="DefaultCommands.SYNC_FILES"
-          type="danger"
           :disabled="!canUseRemoteFeatures"
         >
-          <div class="capitalize text-medium">{{ t(I18N.FORCE_SYNC) }}</div>
+          <div class="capitalize text-medium">{{ t(I18N.SYNC_FILES) }}</div>
         </command-menu-item>
       </menu-group>
-      <app-description>{{ t(I18N.FORCE_SYNC_DESCRIPTION) }}</app-description>
+      <app-description>{{ t(I18N.SYNC_FILES_DESCRIPTION) }}</app-description>
     </template>
   </app-flex>
 </template>

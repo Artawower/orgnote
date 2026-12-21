@@ -1,80 +1,111 @@
-import { expect, test, vi } from 'vitest';
-import type { BaseContentStore, SyncExecutor, SyncedFile } from '../../types';
+import { expect, test } from 'vitest';
+import { SyncReplanError } from '../../guard';
+import { processDeleteLocal } from '../delete-local';
 import { processDeleteRemote } from '../delete-remote';
-import { createContext } from './fixtures';
+import { conflict, createContext, notFound, path } from './fixtures';
 
-const path = '/notes/deleted.org';
+const deletion = { path, version: 1 };
 
-const syncedFile: SyncedFile = {
-  mtime: 100,
-  size: 10,
-  contentHash: 'hash-8',
-  version: 8,
-  status: 'synced',
-  syncedAt: '2026-07-25T10:00:00Z',
-};
-
-const createBaseStore = () =>
-  ({
-    remove: vi.fn(async () => undefined),
-  }) as unknown as BaseContentStore;
-
-test('processDeleteRemote removes sync state after successful deletion', async () => {
-  const deleteRemote = vi.fn(async () => ({ status: 'ok' as const }));
-  const baseStore = createBaseStore();
-  const ctx = {
-    ...createContext({ fs: {} as never, executor: { deleteRemote } as unknown as SyncExecutor }),
-    baseStore,
-  };
-  await ctx.state.setFile(path, syncedFile);
-
-  await processDeleteRemote(path, ctx);
-
-  expect(deleteRemote).toHaveBeenCalledWith(path, 8);
-  expect(await ctx.state.getFile(path)).toBeNull();
-  expect(baseStore.remove).toHaveBeenCalledWith(path);
+test('processDeleteRemote sends the planned version and remembers an acknowledged tombstone', async () => {
+  const ctx = createContext();
+  await ctx.track();
+  ctx.executor.deleteRemote.mockResolvedValue({ status: 'ok', version: 2 });
+  await processDeleteRemote(deletion, ctx);
+  expect(ctx.executor.deleteRemote).toHaveBeenCalledWith(path, 1);
+  expect(await ctx.state.getFile(path)).toMatchObject({
+    version: 2,
+    deleted: true,
+  });
+  expect(await ctx.baseStore.get(path)).toBeNull();
+  await expect(processDeleteRemote(deletion, ctx)).rejects.toThrow(
+    SyncReplanError
+  );
+  expect(ctx.executor.deleteRemote).toHaveBeenCalledTimes(1);
 });
 
-test('processDeleteRemote creates invalidated state when conflict has no local metadata', async () => {
-  const deleteRemote = vi.fn(async () => ({
-    status: 'conflict' as const,
-    serverVersion: 9,
-  }));
-  const ctx = createContext({
-    fs: {} as never,
-    executor: { deleteRemote } as unknown as SyncExecutor,
-  });
+test('processDeleteRemote refuses unknown, stale and recreated files', async () => {
+  const ctx = createContext();
+  await expect(processDeleteRemote(deletion, ctx)).rejects.toThrow(
+    SyncReplanError
+  );
+  await ctx.track();
+  for (const version of [0, 2]) {
+    await expect(processDeleteRemote({ path, version }, ctx)).rejects.toThrow(
+      SyncReplanError
+    );
+  }
+  await ctx.save('recreated');
+  await expect(processDeleteRemote(deletion, ctx)).rejects.toThrow(
+    SyncReplanError
+  );
+  expect(ctx.executor.deleteRemote).not.toHaveBeenCalled();
+});
 
-  await processDeleteRemote(path, ctx);
+test('processDeleteRemote preserves the base on 409, 404 and invalid acknowledgements', async () => {
+  const ctx = createContext();
+  const previous = await ctx.track();
+  const error = notFound();
+  ctx.executor.deleteRemote
+    .mockResolvedValueOnce(conflict)
+    .mockRejectedValueOnce(error)
+    .mockResolvedValueOnce({ status: 'ok', version: 1 });
+  await expect(processDeleteRemote(deletion, ctx)).rejects.toThrow(
+    SyncReplanError
+  );
+  await expect(processDeleteRemote(deletion, ctx)).rejects.toBe(error);
+  await expect(processDeleteRemote(deletion, ctx)).rejects.toThrow(
+    'Invalid deletion acknowledgement'
+  );
+  expect(await ctx.state.getFile(path)).toEqual(previous);
+  expect(await ctx.baseStore.get(path)).not.toBeNull();
+});
 
-  expect(await ctx.state.getFile(path)).toEqual({
-    mtime: 0,
-    size: 0,
-    version: 0,
-    status: 'pending',
+test('processDeleteLocal archives only unchanged bytes and preserves newer local edits', async () => {
+  const ctx = createContext();
+  const { contentHash } = await ctx.track();
+  const file = { path, version: 2, localHash: contentHash };
+  await ctx.save('new');
+  await expect(processDeleteLocal(file, ctx)).rejects.toThrow(SyncReplanError);
+  expect(await ctx.fs.readFile(path)).toBe('new');
+  await ctx.save('A');
+  await processDeleteLocal(file, ctx);
+  expect(ctx.fs.rename).toHaveBeenCalledWith(
+    path,
+    expect.stringContaining('.sync-prior-')
+  );
+  expect(await ctx.fs.fileInfo(path)).toBeUndefined();
+  expect(await ctx.state.getFile(path)).toMatchObject({
+    version: 2,
+    deleted: true,
   });
 });
 
-test('processDeleteRemote invalidates stale state after version conflict', async () => {
-  const deleteRemote = vi.fn(async () => ({
-    status: 'conflict' as const,
-    serverVersion: 9,
-  }));
-  const baseStore = createBaseStore();
-  const ctx = {
-    ...createContext({ fs: {} as never, executor: { deleteRemote } as unknown as SyncExecutor }),
-    baseStore,
-  };
-  await ctx.state.setFile(path, syncedFile);
+test('processDeleteRemote and processDeleteLocal refuse previously queued deletions after a hold', async () => {
+  const ctx = createContext();
+  const { contentHash } = await ctx.track();
+  await ctx.state.holdDeletions([path]);
+  await expect(processDeleteRemote(deletion, ctx)).rejects.toThrow(
+    SyncReplanError
+  );
+  await ctx.save('A');
+  await expect(
+    processDeleteLocal({ path, version: 2, localHash: contentHash }, ctx)
+  ).rejects.toThrow(SyncReplanError);
+  expect(ctx.executor.deleteRemote).not.toHaveBeenCalled();
+  expect(ctx.fs.rename).not.toHaveBeenCalled();
+});
 
-  await processDeleteRemote(path, ctx);
-
-  expect(await ctx.state.getFile(path)).toEqual({
-    mtime: 100,
-    size: 10,
-    contentHash: 'hash-8',
-    version: 8,
-    status: 'pending',
-  });
-  expect(baseStore.remove).not.toHaveBeenCalled();
+test('processDeleteRemote checks for recreation even after explicit review', async () => {
+  const ctx = createContext();
+  await ctx.track();
+  await ctx.state.holdDeletions([path]);
+  const reviewed = { ...deletion, reviewed: true };
+  await ctx.save('new');
+  await expect(processDeleteRemote(reviewed, ctx)).rejects.toThrow(SyncReplanError);
+  expect(ctx.executor.deleteRemote).not.toHaveBeenCalled();
+  await ctx.fs.deleteFile(path);
+  ctx.executor.deleteRemote.mockResolvedValue({ status: 'ok', version: 2 });
+  await processDeleteRemote(reviewed, ctx);
+  expect(await ctx.state.getFile(path)).toMatchObject({ version: 2, deleted: true });
+  expect(await ctx.state.getFile(path)).not.toHaveProperty('deletionHeld');
 });

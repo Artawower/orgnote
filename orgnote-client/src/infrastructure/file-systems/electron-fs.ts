@@ -1,3 +1,4 @@
+import { ErrorFileNotFound } from 'orgnote-api';
 import type { DiskFile, FileSystem, FileSystemChange, FileSystemParams } from 'orgnote-api';
 
 export const ELECTRON_FS_NAME = 'Electron file system';
@@ -39,6 +40,7 @@ export const useElectronFs = (): FileSystem => {
     encoding?: T,
   ): Promise<R> => {
     const content = await getElectronFsApi().readFile(path, encoding);
+    if (content === undefined) throw Object.assign(new ErrorFileNotFound(path), { code: 'ENOENT' });
     return content as R;
   };
 

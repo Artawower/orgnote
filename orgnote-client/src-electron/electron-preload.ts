@@ -37,7 +37,7 @@ contextBridge.exposeInMainWorld('electron', {
   fs: {
     selectDirectory: (): Promise<string | undefined> => ipcRenderer.invoke(ELECTRON_FS_CHANNELS.selectDirectory),
     mountRoot: (root: string): Promise<boolean> => ipcRenderer.invoke(ELECTRON_FS_CHANNELS.mountRoot, root),
-    readFile: (path: string, encoding?: 'utf8' | 'binary'): Promise<string | Uint8Array> =>
+    readFile: (path: string, encoding?: 'utf8' | 'binary'): Promise<string | Uint8Array | undefined> =>
       ipcRenderer.invoke(ELECTRON_FS_CHANNELS.readFile, path, encoding),
     writeFile: (
       path: string,

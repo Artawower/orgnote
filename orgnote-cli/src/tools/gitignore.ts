@@ -1,5 +1,5 @@
 import { readFileSync, existsSync } from 'fs';
-import { join } from 'path';
+import { vaultPaths } from '../adapters/vault-path.js';
 import { getLogger } from '../logger.js';
 
 const GITIGNORE_FILENAME = '.gitignore';
@@ -11,7 +11,7 @@ const isNegationPattern = (line: string): boolean =>
   line.trimStart().startsWith('!');
 
 export const readGitignorePatterns = (rootFolder: string): string[] => {
-  const gitignorePath = join(rootFolder, GITIGNORE_FILENAME);
+  const gitignorePath = vaultPaths(rootFolder).resolve(GITIGNORE_FILENAME);
 
   if (!existsSync(gitignorePath)) return [];
 
@@ -23,7 +23,7 @@ export const readGitignorePatterns = (rootFolder: string): string[] => {
     .map((line) => line.trimEnd())
     .filter((line) => {
       if (isNegationPattern(line)) {
-        logger.warn('Ignoring unsupported negation pattern in .gitignore: %s', line);
+        logger.warn('Ignoring unsupported negation pattern in .gitignore');
         return false;
       }
       return !isCommentOrEmpty(line);

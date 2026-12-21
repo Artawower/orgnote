@@ -1,4 +1,10 @@
-import type { LocalFile, RemoteFile, ProcessCallback, SyncContext } from 'orgnote-api';
+import type {
+  LocalFile,
+  PlannedDeletion,
+  RemoteFile,
+  ProcessCallback,
+  SyncContext,
+} from 'orgnote-api';
 import {
   processUpload,
   processDownload,
@@ -11,25 +17,19 @@ import { to } from 'orgnote-api/utils';
 import type { SyncQueueTask } from 'src/models/sync-queue-task';
 import { recordConfigSyncOperationEvent } from 'src/infrastructure/config/config-lifecycle-record';
 
-const getTaskPath = (task: SyncQueueTask): string => {
-  if (typeof task.data === 'string') return task.data;
-  return task.data.path;
-};
-
-
 const processSyncTask = async (task: SyncQueueTask, ctx: SyncContext): Promise<void> => {
   const processors: Record<SyncOperationType, () => Promise<void>> = {
     [SyncOperationType.Upload]: () => processUpload(task.data as LocalFile, ctx),
     [SyncOperationType.Download]: () => processDownload(task.data as RemoteFile, ctx),
-    [SyncOperationType.DeleteLocal]: () => processDeleteLocal(task.data as string, ctx),
-    [SyncOperationType.DeleteRemote]: () => processDeleteRemote(task.data as string, ctx),
+    [SyncOperationType.DeleteLocal]: () => processDeleteLocal(task.data as PlannedDeletion, ctx),
+    [SyncOperationType.DeleteRemote]: () => processDeleteRemote(task.data as PlannedDeletion, ctx),
   };
 
-  await processors[task.type]?.();
+  await processors[task.type]();
 };
 
 export interface SyncContextProvider {
-  getContext: (serverTime: string) => SyncContext | null;
+  getContext: (serverTime: string, planId: string) => SyncContext | null;
 }
 
 const handleSyncTaskSuccess = (
@@ -50,7 +50,15 @@ const handleSyncTaskFailure = (
   recordConfigSyncOperationEvent('config-sync-operation-failed', path, type, {
     errorName: error instanceof Error ? error.name : 'unknown',
   });
-  reporter.reportWarning(`${type} failed: ${path} - ${error}`);
+  if (error instanceof Error && error.name === 'SyncConflictError') {
+    reporter.reportWarning(error.message, {
+      message: error.message,
+      description: path,
+      stored: true,
+    });
+  } else if (!(error instanceof Error && error.name === 'SyncReplanError')) {
+    reporter.reportWarning(`${type} failed`);
+  }
   cb(error);
 };
 
@@ -59,7 +67,7 @@ const executeSyncQueueTask = async (
   ctx: SyncContext,
   cb: ProcessCallback,
 ): Promise<void> => {
-  const path = getTaskPath(payload);
+  const { path } = payload.data;
   recordConfigSyncOperationEvent('config-sync-operation-started', path, payload.type);
   const result = await to(processSyncTask)(payload, ctx);
   if (result.isErr()) {
@@ -71,10 +79,13 @@ const executeSyncQueueTask = async (
 
 export const createQueueTaskProcessor = (provider: SyncContextProvider) => {
   return (rawTask: unknown, cb: ProcessCallback): void => {
-    const { payload } = rawTask as { payload: SyncQueueTask };
-    const ctx = provider.getContext(payload.serverTime);
-
-    if (!ctx) {
+    const payload = (rawTask as { payload?: SyncQueueTask })?.payload;
+    if (!payload?.planId || !payload.data?.path || !payload.serverTime) {
+      cb(new Error('Unbound sync task'));
+      return;
+    }
+    const ctx = provider.getContext(payload.serverTime, payload.planId);
+    if (!ctx?.isCurrent?.()) {
       cb(new Error('Sync context not available'));
       return;
     }

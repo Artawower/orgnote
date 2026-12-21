@@ -80,6 +80,9 @@ func (m *mockFileMetadataRepo) Upsert(userID primitive.ObjectID, filePath string
 		Version:     1,
 	}
 	previous := m.files[filePath]
+	if previous != nil {
+		metadata.Version = previous.Version + 1
+	}
 	m.files[filePath] = metadata
 	m.totalSize += fileSize - activeMetadataSize(previous)
 	return metadata, nil
@@ -94,8 +97,12 @@ func (m *mockFileMetadataRepo) SoftDeleteByPath(userID primitive.ObjectID, fileP
 	if metadata == nil {
 		return nil, nil
 	}
+	if metadata.DeletedAt != nil || expectedVersion == nil || metadata.Version != *expectedVersion {
+		return nil, &repositories.VersionMismatchError{Path: filePath, ServerVersion: metadata.Version, Deleted: metadata.DeletedAt != nil}
+	}
 	now := time.Now()
 	metadata.DeletedAt = &now
+	metadata.Version++
 	return metadata, nil
 }
 
@@ -302,13 +309,21 @@ func TestDeleteFile_ReleasesStorage(t *testing.T) {
 		t.Fatalf("failed to seed metadata: %v", err)
 	}
 
-	_, err = service.DeleteFile(userID, "test.txt", nil, "")
+	version := 1
+	_, err = service.DeleteFile(userID, "test.txt", &version, "")
 
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
 	if usage.usedSpace != 0 {
 		t.Fatalf("expected used space 0, got %d", usage.usedSpace)
+	}
+	for _, version := range []int{1, 2} {
+		_, err = service.DeleteFile(userID, "test.txt", &version, "")
+		var conflict *VersionMismatchError
+		if !errors.As(err, &conflict) || !conflict.Deleted || conflict.ServerVersion != 2 || usage.usedSpace != 0 {
+			t.Fatalf("repeat delete: conflict=%+v, usage=%d", conflict, usage.usedSpace)
+		}
 	}
 }
 
@@ -385,5 +400,60 @@ func TestMapToChange_ActiveFile(t *testing.T) {
 
 	if change.ContentHash == nil || *change.ContentHash != "abc123" {
 		t.Error("expected ContentHash to be set")
+	}
+}
+
+func TestDeleteFile_RequiresPositiveVersionBeforeAccessingStore(t *testing.T) {
+	service := &SyncService{}
+	zero, negative := 0, -1
+	for _, version := range []*int{nil, &zero, &negative} {
+		_, err := service.DeleteFile(primitive.NewObjectID(), "test.txt", version, "")
+		if !errors.Is(err, ErrVersionMismatch) {
+			t.Fatalf("expected version error, got %v", err)
+		}
+	}
+}
+
+func TestUploadFile_RejectsStaleVersionBeforeStoringBlob(t *testing.T) {
+	repo := newMockFileMetadataRepo()
+	usage := &mockStorageUsageRepo{}
+	blobs := newMockBlobStorage()
+	service := newTestSyncService(repo, usage, blobs)
+	userID := primitive.NewObjectID()
+	version := 1
+	_, err := service.UploadFile(userID, "test.txt", []byte("new"), "", 10, &version, "")
+	if !errors.Is(err, ErrVersionMismatch) || len(repo.files) != 0 {
+		t.Fatalf("versioned upload created a missing path: %v", err)
+	}
+	now := time.Now()
+	for _, deleted := range []*time.Time{nil, &now} {
+		repo.files["/test.txt"] = &models.FileMetadata{Path: "/test.txt", Version: 2, DeletedAt: deleted}
+		_, err = service.UploadFile(userID, "test.txt", []byte("new"), "", 10, &version, "")
+		var conflict *VersionMismatchError
+		if !errors.As(err, &conflict) || conflict.ServerVersion != 2 || conflict.Deleted != (deleted != nil) {
+			t.Fatalf("expected current metadata, got %+v", conflict)
+		}
+	}
+	if len(blobs.blobs) != 0 || usage.usedSpace != 0 {
+		t.Fatal("stale writes must not store blobs or consume space")
+	}
+}
+
+func TestUploadFile_RecreatesOnlyAgainstKnownTombstone(t *testing.T) {
+	repo := newMockFileMetadataRepo()
+	usage := &mockStorageUsageRepo{}
+	service := newTestSyncService(repo, usage, newMockBlobStorage())
+	now := time.Now()
+	repo.files["/test.txt"] = &models.FileMetadata{Path: "/test.txt", Version: 2, Size: 5, DeletedAt: &now}
+	userID := primitive.NewObjectID()
+	_, err := service.UploadFile(userID, "test.txt", []byte("new"), "", 10, nil, "")
+	var conflict *VersionMismatchError
+	if !errors.As(err, &conflict) || !conflict.Deleted {
+		t.Fatalf("expected tombstone conflict, got %v", err)
+	}
+	version := 2
+	result, err := service.UploadFile(userID, "test.txt", []byte("new"), "", 10, &version, "")
+	if err != nil || result.Metadata.Version != 3 || result.Metadata.DeletedAt != nil || usage.usedSpace != 3 {
+		t.Fatalf("unexpected recreation: result=%+v, err=%v, usage=%d", result, err, usage.usedSpace)
 	}
 }

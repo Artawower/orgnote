@@ -1,15 +1,7 @@
-import { AxiosError } from 'axios';
+import { isAxiosError } from 'axios';
 
-export function prettifyHttpError(e: unknown): string | any {
-  if (e instanceof AxiosError) {
-    const data = e.response?.data ?? (e as any).body;
-
-    return `
-    | status: ${e.status ?? ''}
-    | data: ${data ? JSON.stringify(data) : ''}
-    | message: ${e.message ?? ''}
-`;
-  }
-
-  return e;
+export function prettifyHttpError(error: unknown): string {
+  if (!isAxiosError(error)) return 'check configuration and filesystem access';
+  const status = error.response?.status;
+  return typeof status === 'number' ? `HTTP ${status}` : 'network error';
 }

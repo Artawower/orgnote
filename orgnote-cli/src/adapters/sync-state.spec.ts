@@ -28,9 +28,21 @@ test('setSyncedAt updates selected files in one state write', async () => {
     '2024-01-02T00:00:00Z'
   );
 
-  expect(storedFiles['/selected.org']?.syncedAt).toBe(
-    '2024-01-02T00:00:00Z'
-  );
+  expect(storedFiles['/selected.org']?.syncedAt).toBe('2024-01-02T00:00:00Z');
   expect(storedFiles['/untouched.org']?.syncedAt).toBeUndefined();
   expect(storedFiles['/missing.org']).toBeUndefined();
+});
+
+test('holdDeletions preserves the tracked revision but never invents missing files', async () => {
+  const state = createSyncState('test');
+  await state.holdDeletions(['/selected.org', '/absent.org']);
+  const restarted = createSyncState('test');
+  expect(await restarted.getFile('/selected.org')).toMatchObject({
+    deletionHeld: true,
+    status: 'synced',
+  });
+  expect(await restarted.getFile('/absent.org')).toBeNull();
+  expect(await restarted.getFile('/untouched.org')).not.toHaveProperty(
+    'deletionHeld'
+  );
 });

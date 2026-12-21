@@ -1,210 +1,109 @@
-import type { LocalFile, SyncContext, UploadResult } from '../types';
+import type {
+  LocalFile,
+  RemoteFile,
+  SyncContext,
+  UploadResult,
+  UploadSnapshot,
+} from '../types';
+import { SyncReplanError, withSyncPathLock } from '../guard';
 import {
-  handleConflict,
-  handleRemoteAuthoritativeConflict,
-  tryMergeConflict,
-} from './conflict';
-import { createSyncedFile } from './synced-file';
-import { resolveContentHash } from './content-hash';
-import { readBinaryContent } from './read-binary-content';
-import { hashContent } from '../utils/content-hash';
-import { to } from '../../utils/to-error';
-import { isOrgNoteConfigPath } from '../config-path';
+  assertCurrent,
+  assertWritable,
+  checkLocal,
+  readLocal,
+  replaceLocal,
+} from './local';
+import { preserveConflict, tryMergeConflict } from './conflict';
+import { confirm, snapshot } from './snapshot';
 
-const persistErrorState = async (
+const prepareUpload = async (
   file: LocalFile,
-  expectedVersion: number | undefined,
-  previousSyncedAt: string | undefined,
-  error: unknown,
   ctx: SyncContext
-): Promise<void> => {
-  await ctx.state.setFile(
-    file.path,
-    createSyncedFile(file, {
-      version: expectedVersion,
-      status: 'error',
-      syncedAt: previousSyncedAt,
-      errorMessage: String(error),
-    })
-  );
+): Promise<UploadSnapshot> => {
+  const { path, expectedVersion = 0 } = file;
+  const bytes = await readLocal(path, ctx);
+  if (!bytes) throw new SyncReplanError();
+  const sent = await snapshot(path, new Uint8Array(bytes), file.mtime);
+  if (!file.contentHash || sent.contentHash !== file.contentHash)
+    throw new SyncReplanError();
+  const stored = await ctx.state.getFile(path);
+  if (
+    (stored?.version ?? 0) !== expectedVersion ||
+    stored?.status === 'conflict'
+  )
+    throw new SyncReplanError();
+  await assertWritable(path, ctx);
+  await ctx.state.setFile(path, {
+    mtime: 0,
+    size: 0,
+    status: 'pending',
+    ...stored,
+    attemptedHash: sent.contentHash,
+  });
+  assertCurrent(ctx);
+  return sent;
 };
 
 export const processUpload = async (
   file: LocalFile,
   ctx: SyncContext
 ): Promise<void> => {
-  const stored = await ctx.state.getFile(file.path);
-  const expectedVersion = stored?.version;
-
-  await ctx.state.setFile(
-    file.path,
-    createSyncedFile(file, {
-      version: expectedVersion,
-      status: 'uploading',
-      syncedAt: stored?.syncedAt,
-    })
-  );
-
-  const execute = ctx.baseStore
-    ? to(
-        (): Promise<void> =>
-          executeUploadWithMergeRetry(file, expectedVersion, ctx)
-      )
-    : to((): Promise<void> => executeUpload(file, expectedVersion, ctx));
-
-  const result = await execute();
-
-  if (result.isOk()) return;
-
-  await persistErrorState(
-    file,
-    expectedVersion,
-    stored?.syncedAt,
-    result.error,
-    ctx
-  );
-  throw result.error;
+  const { path, expectedVersion = 0 } = file;
+  const sent = await prepareUpload(file, ctx);
+  const result = await ctx.executor.upload(sent, expectedVersion);
+  if (result.status === 'conflict') {
+    if (!Number.isSafeInteger(result.serverVersion) || result.serverVersion <= expectedVersion) {
+      return withSyncPathLock(path, () => preserveConflict({
+        path, localHash: sent.contentHash, intent: 'unknown-lineage',
+        deleted: false, version: 0, updatedAt: '',
+      }, undefined, ctx));
+    }
+    return reconcile(sent, result, ctx);
+  }
+  checkAcknowledgement(result.version, expectedVersion);
+  await confirm(sent, result.version, ctx);
+  await checkLocal(path, sent.contentHash, ctx);
 };
 
-const shouldPreferRemoteConfig = (
-  file: LocalFile,
-  expectedVersion: number | undefined,
-  hasBase: boolean
-): boolean =>
-  isOrgNoteConfigPath(file.path) && expectedVersion === undefined && !hasBase;
+const checkAcknowledgement = (version: number, expected: number) => {
+  if (!Number.isSafeInteger(version) || version !== expected + 1)
+    throw new Error('Invalid sync acknowledgement');
+};
 
-const executeUpload = async (
-  file: LocalFile,
-  expectedVersion: number | undefined,
+const reconcile = async (
+  sent: UploadSnapshot,
+  conflict: Extract<UploadResult, { status: 'conflict' }>,
   ctx: SyncContext
 ): Promise<void> => {
-  const result = await ctx.executor.upload(file, expectedVersion);
-
-  if (result.status === 'ok') {
-    await persistSyncedSnapshot(file.path, result.version, ctx);
+  const { serverVersion: version, deleted = false } = conflict;
+  const { path, contentHash: localHash } = sent;
+  const file = { path, version, deleted, updatedAt: '', localHash };
+  if (deleted) {
+    return withSyncPathLock(path, () =>
+      preserveConflict({ ...file, intent: 'edit-delete' }, undefined, ctx)
+    );
+  }
+  await checkLocal(path, localHash, ctx);
+  const remote = await ctx.executor.fetchContent(file);
+  const current = await snapshot(path, remote, sent.mtime);
+  if (current.contentHash === localHash) {
+    await confirm(sent, version, ctx);
+    await checkLocal(path, localHash, ctx);
     return;
   }
-
-  if (shouldPreferRemoteConfig(file, expectedVersion, false)) {
-    await handleRemoteAuthoritativeConflict(file.path, result, ctx);
-    return;
-  }
-
-  await handleConflict(file.path, result, ctx);
+  const merged = await tryMergeConflict(sent, remote, ctx);
+  if (!merged)
+    return withSyncPathLock(path, () => preserveConflict(file, remote, ctx));
+  await retryMerge(file, merged, ctx);
 };
 
-type ConflictUploadResult = Extract<UploadResult, { status: 'conflict' }>;
-
-const createCurrentLocalFile = async (
-  file: LocalFile,
-  ctx: SyncContext
-): Promise<LocalFile> => {
-  const content = await readBinaryContent(ctx.fs, file.path);
-  const fileInfo = await ctx.fs.fileInfo(file.path);
-  return {
-    ...file,
-    mtime: fileInfo?.mtime ?? file.mtime,
-    size: fileInfo?.size ?? content.length,
-    contentHash: await hashContent(content),
-  };
-};
-
-const retryLocalConfigUpload = async (
-  file: LocalFile,
-  conflictResult: ConflictUploadResult,
-  ctx: SyncContext
-): Promise<void> => {
-  await handleConflict(file.path, conflictResult, ctx);
-  const currentFile = await createCurrentLocalFile(file, ctx);
-  const retryResult = await ctx.executor.upload(
-    currentFile,
-    conflictResult.serverVersion
-  );
-  if (retryResult.status !== 'ok') {
-    await handleConflict(file.path, retryResult, ctx);
-    return;
-  }
-  await persistSyncedSnapshot(file.path, retryResult.version, ctx);
-};
-
-const executeUploadWithMergeRetry = async (
-  file: LocalFile,
-  expectedVersion: number | undefined,
-  ctx: SyncContext
-): Promise<void> => {
-  const result = await ctx.executor.upload(file, expectedVersion);
-
-  if (result.status === 'ok') {
-    await persistSyncedSnapshot(file.path, result.version, ctx);
-    return;
-  }
-
-  const baseEntry = ctx.baseStore ? await ctx.baseStore.get(file.path) : null;
-  if (shouldPreferRemoteConfig(file, expectedVersion, Boolean(baseEntry))) {
-    await handleRemoteAuthoritativeConflict(file.path, result, ctx);
-    return;
-  }
-
-  const mergedContent = await tryMergeConflict(
-    file.path,
-    result,
-    baseEntry?.content ?? null,
-    ctx
-  );
-
-  if (!mergedContent && isOrgNoteConfigPath(file.path)) {
-    await retryLocalConfigUpload(file, result, ctx);
-    return;
-  }
-
-  if (!mergedContent) {
-    await handleConflict(file.path, result, ctx);
-    return;
-  }
-
-  const contentHash = await hashContent(mergedContent);
-  const mergedFile: LocalFile = { ...file, contentHash };
-  const retryResult = await ctx.executor.upload(
-    mergedFile,
-    result.serverVersion
-  );
-
-  if (retryResult.status !== 'ok') {
-    await handleConflict(file.path, retryResult, ctx);
-    return;
-  }
-
-  await persistSyncedSnapshot(file.path, retryResult.version, ctx);
-};
-
-const persistSyncedSnapshot = async (
-  path: string,
-  version: number,
-  ctx: SyncContext
-): Promise<void> => {
-  const fileInfo = await ctx.fs.fileInfo(path);
-  const contentHash = fileInfo ? await resolveContentHash(ctx.fs, path) : '';
-
-  await ctx.state.setFile(
-    path,
-    createSyncedFile(
-      {
-        mtime: fileInfo?.mtime ?? 0,
-        size: fileInfo?.size ?? 0,
-        contentHash,
-      },
-      { version, status: 'synced', syncedAt: ctx.serverTime }
-    )
-  );
-
-  if (!ctx.baseStore) return;
-
-  const content = await readBinaryContent(ctx.fs, path);
-  await ctx.baseStore.set(path, {
-    path,
-    version,
-    contentHash,
-    content,
-    updatedAt: ctx.serverTime,
-  });
+const retryMerge = async (file: RemoteFile, merged: Uint8Array, ctx: SyncContext) => {
+  const { path, version, localHash } = file;
+  const retry = await snapshot(path, merged);
+  await checkLocal(path, localHash, ctx);
+  const result = await ctx.executor.upload(retry, version);
+  if (result.status === 'conflict') throw new SyncReplanError();
+  checkAcknowledgement(result.version, version);
+  await withSyncPathLock(path, () => replaceLocal(file, merged, ctx));
+  await confirm(retry, result.version, ctx);
 };

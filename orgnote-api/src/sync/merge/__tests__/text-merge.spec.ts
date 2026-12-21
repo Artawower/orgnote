@@ -89,17 +89,73 @@ test('diff-match-patch returns ambiguous for overlapping changes on same region'
   expect(result.mergedContent).toBeUndefined();
 });
 
-test('merges insertion at different positions', () => {
-  const base = enc('* A\n');
-  const local = enc('* A\n* B\n');
-  const remote = enc('* A\n* C\n');
+const expectAmbiguousInBothOrders = (
+  original: string,
+  a: string,
+  b: string
+) => {
+  const base = enc(original);
+  const local = enc(a);
+  const remote = enc(b);
+  const ambiguous = { outcome: MergeOutcome.Ambiguous };
 
-  const result = mergeText({ base, local, remote });
+  expect(mergeText({ base, local, remote })).toEqual(ambiguous);
+  expect(mergeText({ base, local: remote, remote: local })).toEqual(ambiguous);
+};
 
-  expect(result.outcome).toBe(MergeOutcome.Merged);
-  const merged = new TextDecoder().decode(result.mergedContent!);
-  expect(merged).toContain('* B');
-  expect(merged).toContain('* C');
+test('mergeText rejects competing appends', () => {
+  expectAmbiguousInBothOrders('* A\n', '* A\n* B\n', '* A\n* C\n');
+});
+
+test('mergeText rejects an insertion at the start of a replacement', () => {
+  expectAmbiguousInBothOrders('X', 'a', 'bX');
+});
+
+test('mergeText rejects an insertion at the end of a replacement', () => {
+  expectAmbiguousInBothOrders('X', 'a', 'Xb');
+});
+
+test('mergeText rejects an insertion at a deletion boundary', () => {
+  expectAmbiguousInBothOrders('XY', 'Y', 'XbY');
+});
+
+test('mergeText keeps identical insertions once', () => {
+  const result = mergeText({
+    base: enc('X'),
+    local: enc('Xb'),
+    remote: enc('Xb'),
+  });
+
+  expect(result).toEqual({
+    outcome: MergeOutcome.Merged,
+    mergedContent: enc('Xb'),
+  });
+});
+
+test('mergeText merges insertions at different positions', () => {
+  const result = mergeText({
+    base: enc('X'),
+    local: enc('aX'),
+    remote: enc('Xb'),
+  });
+
+  expect(result).toEqual({
+    outcome: MergeOutcome.Merged,
+    mergedContent: enc('aXb'),
+  });
+});
+
+test('mergeText merges adjacent replacements', () => {
+  const result = mergeText({
+    base: enc('XY'),
+    local: enc('aY'),
+    remote: enc('Xb'),
+  });
+
+  expect(result).toEqual({
+    outcome: MergeOutcome.Merged,
+    mergedContent: enc('ab'),
+  });
 });
 
 test('handles empty string content', () => {
