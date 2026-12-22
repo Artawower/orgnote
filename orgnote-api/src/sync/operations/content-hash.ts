@@ -1,3 +1,4 @@
+import { to } from '../../utils/to-error';
 import { ErrorFileNotFound, type FileSystem } from '../../models/file-system';
 import { hashContent } from '../utils/content-hash';
 
@@ -10,14 +11,8 @@ export const resolveContentHash = async (
     return preferredHash;
   }
 
-  try {
-    const content = await fs.readFile(path, 'binary');
-    return hashContent(content);
-  } catch (error) {
-    if (error instanceof ErrorFileNotFound) {
-      return undefined;
-    }
-
-    throw error;
-  }
+  const result = await to(() => fs.readFile(path, 'binary'))();
+  if (result.isOk()) return hashContent(result.value);
+  if (result.error instanceof ErrorFileNotFound) return undefined;
+  throw result.error;
 };

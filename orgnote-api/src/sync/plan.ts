@@ -25,7 +25,12 @@ interface Observation {
 }
 
 const emptyPlan = (serverTime: string): SyncPlan => ({
-  toUpload: [], toDownload: [], toDeleteLocal: [], toDeleteRemote: [], unchangedPaths: [], serverTime,
+  toUpload: [],
+  toDownload: [],
+  toDeleteLocal: [],
+  toDeleteRemote: [],
+  unchangedPaths: [],
+  serverTime,
 });
 
 export const createPlan = (input: CreatePlanParams): SyncPlan => {
@@ -45,14 +50,19 @@ export const createPlan = (input: CreatePlanParams): SyncPlan => {
     );
   });
   quarantinePaths(active, input.directories ?? [], blocked);
-  for (const path of paths) {
-    if (blocked.has(path)) continue;
+  paths.forEach((path) => {
+    if (blocked.has(path)) return;
     const stored = input.stateData.files[path];
-    if (stored && !local.has(path) && !deleted.has(path)) continue;
-    const observation = { path, local: local.get(path), remote: remote.get(path), stored };
+    if (stored && !local.has(path) && !deleted.has(path)) return;
+    const observation = {
+      path,
+      local: local.get(path),
+      remote: remote.get(path),
+      stored,
+    };
     if (!validStoredVersion(stored)) blocked.add(path);
     else decide(observation, plan);
-  }
+  });
   if (blocked.size) plan.blocked = [...blocked];
   return plan;
 };
@@ -80,8 +90,7 @@ const latestRevisions = (
   input: CreatePlanParams,
   blocked: Set<string>
 ): Map<string, RemoteFile> => {
-  const remote = new Map<string, RemoteFile>();
-  for (const file of input.remoteFiles) {
+  return input.remoteFiles.reduce((remote, file) => {
     const previous = remote.get(file.path);
     const stored = input.stateData.files[file.path];
     const consistent =
@@ -91,8 +100,8 @@ const latestRevisions = (
     if (!consistent || !validRevision(file, previous)) blocked.add(file.path);
     if (!previous || previous.version < file.version)
       remote.set(file.path, file);
-  }
-  return remote;
+    return remote;
+  }, new Map<string, RemoteFile>());
 };
 
 const changed = (local: LocalFile, stored?: SyncedFile): boolean => {

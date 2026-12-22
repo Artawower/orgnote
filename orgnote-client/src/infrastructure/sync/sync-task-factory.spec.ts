@@ -282,3 +282,15 @@ test('enqueuePlanOperations fails closed when queue completion is unavailable', 
   await expect(enqueuePlanOperations(plan, 'plan')).rejects.toThrow('not registered');
   expect(mockAdd).not.toHaveBeenCalled();
 });
+
+test('enqueuePlanOperations removes listeners when insertion fails', async () => {
+  const queue = new EventEmitter();
+  mockGetQueue.mockReturnValue(queue);
+  mockAdd.mockRejectedValueOnce(new Error('insertion failed'));
+  const plan = createEmptyPlan();
+  plan.toUpload = [createLocalFile('/file.org')];
+
+  await expect(enqueuePlanOperations(plan, 'plan')).rejects.toThrow('Failed to insert sync queue tasks');
+  expect(queue.listenerCount('task_finish')).toBe(0);
+  expect(queue.listenerCount('task_failed')).toBe(0);
+});

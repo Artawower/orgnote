@@ -1,3 +1,4 @@
+import { to } from 'orgnote-api/utils';
 import {
   linkSync,
   lstatSync,
@@ -69,7 +70,7 @@ export const vaultMutations = ({ resolve, root }: Paths) => {
     mkdirSync(dirname(target), { recursive: true });
     const staging = privateDir('stage-');
     const stage = join(staging, basename(target));
-    try {
+    const result = to(() => {
       writeFileSync(stage, bytes, {
         flag: 'wx',
         mode: before?.mode ?? 0o600,
@@ -78,9 +79,9 @@ export const vaultMutations = ({ resolve, root }: Paths) => {
       if (!readFileSync(stage).equals(bytes))
         throw new Error('Staged content mismatch');
       replace(path, stage, before);
-    } finally {
-      rmSync(staging, { recursive: true, force: true });
-    }
+    })();
+    rmSync(staging, { recursive: true, force: true });
+    if (result.isErr()) throw result.error;
   };
 
   const deleteFile = async (path: string) => {

@@ -1,6 +1,5 @@
 import { hasConflict } from 'orgnote-api';
 import type { BaseContentStore, FileSystemSession, SyncStateData } from 'orgnote-api';
-import { computed, type Ref } from 'vue';
 import { hasWindow } from 'src/utils/platform-specific';
 import { createSyncState } from 'src/utils/sync-state';
 
@@ -21,11 +20,15 @@ const readEpoch = (): string | undefined =>
   hasWindow() ? (window.localStorage.getItem(epochKey) ?? undefined) : undefined;
 
 export const resetSyncData = (data: BoundSyncData | null, epoch: string): BoundSyncData => {
-  const files: SyncStateData['files'] = {};
-  for (const [path, file] of Object.entries(data?.files ?? {})) {
-    if (!hasConflict(file)) continue;
-    files[path] = { ...file, status: 'conflict', version: undefined, syncedAt: undefined };
-  }
+  const files = Object.entries(data?.files ?? {}).reduce<SyncStateData['files']>(
+    (kept, [path, file]) => {
+      if (hasConflict(file)) {
+        kept[path] = { ...file, status: 'conflict', version: undefined, syncedAt: undefined };
+      }
+      return kept;
+    },
+    {},
+  );
   return { epoch, files };
 };
 
@@ -36,7 +39,7 @@ export interface SyncProfile {
 }
 
 export const bindSyncPlan = (
-  data: Ref<BoundSyncData | null>,
+  data: { value: BoundSyncData | null },
   profile: SyncProfile,
   currentProfile: () => SyncProfile | undefined,
 ) => {
@@ -60,15 +63,7 @@ export const bindSyncPlan = (
       readEpoch() === epoch
     );
   };
-  const state = createSyncState(
-    computed({
-      get: () => data.value,
-      set: (value) => {
-        if (!isCurrent()) throw new Error('Sync profile is no longer current');
-        data.value = value;
-      },
-    }),
-  );
+  const state = createSyncState(data, isCurrent);
   return { planId: crypto.randomUUID(), epoch, fs: session.fs, state, isCurrent };
 };
 

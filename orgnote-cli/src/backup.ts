@@ -1,3 +1,4 @@
+import { to } from 'orgnote-api/utils';
 import { createHash, randomUUID } from 'node:crypto';
 import {
   mkdirSync,
@@ -43,12 +44,12 @@ export async function backupDirectory(
 
 async function publishBackup(root: string, target: string): Promise<void> {
   const staging = `${target}.partial`;
-  try {
+  const result = await to(async () => {
     await zip(root, staging);
     renameSync(staging, target);
-  } finally {
-    rmSync(staging, { force: true });
-  }
+  })();
+  rmSync(staging, { force: true });
+  if (result.isErr()) throw result.error;
 }
 
 function pruneBackups(

@@ -1,6 +1,5 @@
 import { withDeletionHolds } from 'orgnote-api';
-import type { Ref } from 'vue';
-import type { SyncState, SyncStateData, SyncedFile } from 'orgnote-api';
+import type { SyncState, SyncStateData } from 'orgnote-api';
 
 const setFilesSyncedAt = (
   files: SyncStateData['files'],
@@ -15,42 +14,31 @@ const setFilesSyncedAt = (
   return updatedFiles;
 };
 
-export const createSyncState = (stateData: Ref<SyncStateData | null>): SyncState => ({
-  get: async () => stateData.value ?? { files: {} },
-
-  getFile: async (path: string) => stateData.value?.files[path] ?? null,
-
-  setFile: async (path: string, file: SyncedFile) => {
-    stateData.value = {
-      ...stateData.value,
-      files: { ...stateData.value?.files, [path]: file },
-    };
-  },
-
-  holdDeletions: async (paths) => {
-    if (!stateData.value) return;
-    stateData.value = {
-      ...stateData.value,
-      files: withDeletionHolds(stateData.value.files, paths),
-    };
-  },
-
-  setSyncedAt: async (paths: readonly string[], syncedAt: string) => {
-    if (!stateData.value) return;
-    stateData.value = {
-      ...stateData.value,
-      files: setFilesSyncedAt(stateData.value.files, paths, syncedAt),
-    };
-  },
-
-  removeFile: async (path: string) => {
-    if (!stateData.value) return;
-    const { [path]: removed, ...rest } = stateData.value.files;
-    void removed;
-    stateData.value = { ...stateData.value, files: rest };
-  },
-
-  clear: async () => {
-    stateData.value = { files: {} };
-  },
-});
+export const createSyncState = (
+  data: { value: SyncStateData | null },
+  isCurrent: () => boolean = () => true,
+): SyncState => {
+  const save = (next: SyncStateData) => {
+    if (!isCurrent()) throw new Error('Sync profile is no longer current');
+    data.value = next;
+  };
+  const update = (files: SyncStateData['files']) => save({ ...data.value, files });
+  return {
+    get: async () => data.value ?? { files: {} },
+    getFile: async (path) => data.value?.files[path] ?? null,
+    setFile: async (path, file) => update({ ...data.value?.files, [path]: file }),
+    holdDeletions: async (paths) => {
+      if (data.value) update(withDeletionHolds(data.value.files, paths));
+    },
+    setSyncedAt: async (paths, syncedAt) => {
+      if (data.value) update(setFilesSyncedAt(data.value.files, paths, syncedAt));
+    },
+    removeFile: async (path) => {
+      if (!data.value) return;
+      const files = { ...data.value.files };
+      delete files[path];
+      update(files);
+    },
+    clear: async () => save({ files: {} }),
+  };
+};

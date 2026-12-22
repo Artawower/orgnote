@@ -51,15 +51,8 @@ export const processUpload = async (
   const { path, expectedVersion = 0 } = file;
   const sent = await prepareUpload(file, ctx);
   const result = await ctx.executor.upload(sent, expectedVersion);
-  if (result.status === 'conflict') {
-    if (!Number.isSafeInteger(result.serverVersion) || result.serverVersion <= expectedVersion) {
-      return withSyncPathLock(path, () => preserveConflict({
-        path, localHash: sent.contentHash, intent: 'unknown-lineage',
-        deleted: false, version: 0, updatedAt: '',
-      }, undefined, ctx));
-    }
-    return reconcile(sent, result, ctx);
-  }
+  if (result.status === 'conflict')
+    return reconcile({ ...sent, expectedVersion }, result, ctx);
   checkAcknowledgement(result.version, expectedVersion);
   await confirm(sent, result.version, ctx);
   await checkLocal(path, sent.contentHash, ctx);
@@ -78,11 +71,29 @@ const reconcile = async (
   const { serverVersion: version, deleted = false } = conflict;
   const { path, contentHash: localHash } = sent;
   const file = { path, version, deleted, updatedAt: '', localHash };
-  if (deleted) {
-    return withSyncPathLock(path, () =>
-      preserveConflict({ ...file, intent: 'edit-delete' }, undefined, ctx)
+  if (
+    !Number.isSafeInteger(version) ||
+    version <= (sent.expectedVersion ?? 0)
+  ) {
+    return preserveLocalEdit(
+      { ...file, version: 0, intent: 'unknown-lineage' },
+      ctx
     );
   }
+  if (deleted)
+    return preserveLocalEdit({ ...file, intent: 'edit-delete' }, ctx);
+  return reconcileLiveFile(sent, file, ctx);
+};
+
+const preserveLocalEdit = (file: RemoteFile, ctx: SyncContext) =>
+  withSyncPathLock(file.path, () => preserveConflict(file, undefined, ctx));
+
+const reconcileLiveFile = async (
+  sent: UploadSnapshot,
+  file: RemoteFile,
+  ctx: SyncContext
+) => {
+  const { path, version, localHash } = file;
   await checkLocal(path, localHash, ctx);
   const remote = await ctx.executor.fetchContent(file);
   const current = await snapshot(path, remote, sent.mtime);
@@ -97,7 +108,11 @@ const reconcile = async (
   await retryMerge(file, merged, ctx);
 };
 
-const retryMerge = async (file: RemoteFile, merged: Uint8Array, ctx: SyncContext) => {
+const retryMerge = async (
+  file: RemoteFile,
+  merged: Uint8Array,
+  ctx: SyncContext
+) => {
   const { path, version, localHash } = file;
   const retry = await snapshot(path, merged);
   await checkLocal(path, localHash, ctx);

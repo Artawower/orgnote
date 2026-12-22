@@ -1,3 +1,5 @@
+import { to } from '../utils/to-error';
+
 export class SyncReplanError extends Error {
   constructor() {
     super('Sync observations changed. Recheck before continuing.');
@@ -26,10 +28,9 @@ export const withSyncPathLock = async <T>(
   });
   writers.set(key, done);
   await previous;
-  try {
-    return await write();
-  } finally {
-    release();
-    if (writers.get(key) === done) writers.delete(key);
-  }
+  const result = await to(write)();
+  release();
+  if (writers.get(key) === done) writers.delete(key);
+  if (result.isErr()) throw result.error;
+  return result.value;
 };

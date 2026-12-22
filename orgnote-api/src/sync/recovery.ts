@@ -1,15 +1,20 @@
-import type { PlannedDeletion, SyncPlan, SyncState, SyncStateData } from './types';
+import type {
+  PlannedDeletion,
+  SyncPlan,
+  SyncState,
+  SyncStateData,
+} from './types';
 
 export const withDeletionHolds = (
   files: SyncStateData['files'],
   paths: readonly string[]
 ) => {
   const updated = { ...files };
-  for (const path of paths) {
+  paths.forEach((path) => {
     const file = files[path];
     if (file?.status === 'synced' && !file.deleted)
       updated[path] = { ...file, deletionHeld: true };
-  }
+  });
   return updated;
 };
 
@@ -18,16 +23,17 @@ export const reviewHeldDeletions = async (
   confirm: (held: readonly PlannedDeletion[]) => Promise<boolean>
 ): Promise<boolean> => {
   const held = plan.heldDeletions;
-  if (!held?.length || held.some(file => file.reviewed)) return false;
-  const preview = held.map(file => Object.freeze({ ...file }));
-  if (!await confirm(Object.freeze(preview)) || held !== plan.heldDeletions) return false;
-  const reviewed = new Set(preview.map(file => file.path));
-  plan.blocked = plan.blocked?.filter(path => !reviewed.has(path));
-  plan.heldDeletions = preview.map(file => ({ ...file, reviewed: true }));
-  for (const file of plan.heldDeletions) {
+  if (!held?.length || held.some((file) => file.reviewed)) return false;
+  const preview = held.map((file) => Object.freeze({ ...file }));
+  if (!(await confirm(Object.freeze(preview))) || held !== plan.heldDeletions)
+    return false;
+  const reviewed = new Set(preview.map((file) => file.path));
+  plan.blocked = plan.blocked?.filter((path) => !reviewed.has(path));
+  plan.heldDeletions = preview.map((file) => ({ ...file, reviewed: true }));
+  plan.heldDeletions.forEach((file) => {
     const deletions = file.localHash ? plan.toDeleteLocal : plan.toDeleteRemote;
     deletions.push(file);
-  }
+  });
   return true;
 };
 

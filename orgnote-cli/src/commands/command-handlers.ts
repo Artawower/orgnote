@@ -26,41 +26,55 @@ const registerCommand = (command: CliCommand, handler: CommandHandlerFn) => {
   commands[command] = handler;
 };
 
-async function confirmDeletions(held: readonly PlannedDeletion[]): Promise<boolean> {
+const DELETE_CONFIRMATION = 'DELETE';
+const DELETE_PROMPT = `Type ${DELETE_CONFIRMATION} to confirm these deletions [cancel]: `;
+
+async function confirmDeletions(
+  held: readonly PlannedDeletion[]
+): Promise<boolean> {
   const { stdin, stdout } = process;
   if (!stdin.isTTY || !stdout.isTTY) return false;
-  for (const file of held) {
-    const target = file.localHash ? 'local' : 'remote (server and other devices)';
-    stdout.write(`Delete ${target}: ${JSON.stringify(file.path)} (version ${file.version})\n`);
-  }
+  held.forEach((file) => {
+    const target = file.localHash
+      ? 'local'
+      : 'remote (server and other devices)';
+    stdout.write(
+      `Delete ${target}: ${JSON.stringify(file.path)} (version ${file.version})\n`
+    );
+  });
   const prompt = createInterface({ input: stdin, output: stdout });
   return new Promise<boolean>((resolve) => {
     prompt.once('close', () => resolve(false));
-    prompt.question('Type DELETE to confirm these deletions [cancel]: ', (answer) => {
-      resolve(answer === 'DELETE');
+    prompt.question(DELETE_PROMPT, (answer) => {
+      resolve(answer === DELETE_CONFIRMATION);
       prompt.close();
     });
   });
 }
 
-registerCommand(CliCommand.Sync, async (config, reviewDeletions): Promise<CommandResult> => {
-  if (!config) {
-    throw new Error('Config is required for sync');
-  }
-  const stats = await syncFiles(config, reviewDeletions ? confirmDeletions : undefined);
-  if (stats.unresolved && process.stdout.isTTY) {
-    for (const path of stats.unresolved) process.stdout.write(`Review: ${JSON.stringify(path)}\n`);
-  }
-  return { success: stats.errors === 0 };
-});
-
 registerCommand(
-  CliCommand.ValidateConfig,
-  async (): Promise<CommandResult> => {
-    await validateConfig();
-    return { success: true };
+  CliCommand.Sync,
+  async (config, reviewDeletions): Promise<CommandResult> => {
+    if (!config) {
+      throw new Error('Config is required for sync');
+    }
+    const stats = await syncFiles(
+      config,
+      reviewDeletions ? confirmDeletions : undefined
+    );
+    if (stats.unresolved && process.stdout.isTTY) {
+      stats.unresolved.forEach((path) =>
+        process.stdout.write(`Review: ${JSON.stringify(path)}\n`)
+      );
+    }
+    return { success: stats.errors === 0 };
   }
 );
+
+registerCommand(CliCommand.ValidateConfig, async (): Promise<CommandResult> => {
+  await validateConfig();
+  return { success: true };
+});
 
 export async function handleCommand(
   command: CliCommand,
@@ -84,7 +98,11 @@ export async function handleCommand(
   }
 
   return withSyncLock(config.rootFolder, async () => {
-    await backupDirectory(config.rootFolder, config.backupDir, config.backupCount);
+    await backupDirectory(
+      config.rootFolder,
+      config.backupDir,
+      config.backupCount
+    );
     return commandExecutor(config, reviewDeletions);
   });
 }
