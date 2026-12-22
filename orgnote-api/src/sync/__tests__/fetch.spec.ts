@@ -1,4 +1,4 @@
-import { expect, test } from 'vitest';
+import { expect, test, vi } from 'vitest';
 import {
   fetchRemoteChanges,
   InvalidSyncChangesResponseError,
@@ -123,4 +123,36 @@ test.each([
     },
     'invalid_change'
   );
+});
+
+const page = (serverTime: string, cursor?: string) =>
+  createSyncResponse({
+    changes: [validChange],
+    hasMore: Boolean(cursor),
+    cursor,
+    serverTime,
+  });
+
+test('fetchRemoteChanges pins the first checkpoint across pages', async () => {
+  const start = validChange.updatedAt;
+  const get = vi
+    .fn()
+    .mockResolvedValueOnce(page(start, 'next'))
+    .mockResolvedValueOnce(page('2024-01-01T00:01:00Z'));
+  const result = await fetchRemoteChanges({ syncChangesGet: get }, start);
+  expect(result.serverTime).toBe(start);
+  expect(result.files).toHaveLength(2);
+  expect(get).toHaveBeenLastCalledWith(Date.parse(start), 100, 'next');
+});
+
+test('fetchRemoteChanges rejects a cursor cycle instead of acknowledging partial results', async () => {
+  const get = vi
+    .fn()
+    .mockResolvedValueOnce(page(validChange.updatedAt, 'A'))
+    .mockResolvedValueOnce(page(validChange.updatedAt, 'B'))
+    .mockResolvedValueOnce(page(validChange.updatedAt, 'A'));
+  await expect(fetchRemoteChanges({ syncChangesGet: get })).rejects.toThrow(
+    'cursor repeated'
+  );
+  expect(get).toHaveBeenCalledTimes(3);
 });

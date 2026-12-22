@@ -6,6 +6,7 @@ import (
 )
 
 var (
+	ErrInvalidSyncCursor    = repositories.ErrInvalidSyncCursor
 	ErrNoStorageQuota       = errors.New("no storage quota: subscription required")
 	ErrStorageQuotaExceeded = errors.New("storage limit exceeded")
 	ErrFileNotFound         = errors.New("file not found")

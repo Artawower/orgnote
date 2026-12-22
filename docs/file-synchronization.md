@@ -369,7 +369,7 @@ These endpoints are registered by the sync handler and wired from `main.go`.
 - `_id`
 - pagination cursor
 
-This allows deterministic incremental polling.
+The legacy feed orders by timestamp and ID. The backend takes `serverTime` before reading. Consumers keep the first page’s checkpoint and reject repeated cursors. The next poll includes the boundary millisecond; the planner reconciles duplicate revisions. This is not commit ordering: a delayed write with an older timestamp can still be missed. A durable change cursor is not yet available.
 
 #### Upload behavior
 

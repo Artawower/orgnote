@@ -72,6 +72,8 @@ func (e *VersionMismatchError) Error() string {
 	return "version mismatch"
 }
 
+var ErrInvalidSyncCursor = errors.New("invalid sync cursor")
+
 var ErrVersionMismatch = fmt.Errorf("version mismatch")
 
 func parseCursor(cursor string) (time.Time, primitive.ObjectID, error) {
@@ -293,17 +295,17 @@ func (r *FileMetadataRepository) GetChanges(userID primitive.ObjectID, since tim
 
 	filter := bson.M{
 		"userId":    userID,
-		"updatedAt": bson.M{"$gt": since},
+		"updatedAt": bson.M{"$gte": since},
 	}
 
 	if cursor != nil {
 		cursorTime, cursorID, err := parseCursor(*cursor)
-		if err == nil {
-			filter["$or"] = []bson.M{
-				{"updatedAt": bson.M{"$gt": cursorTime}},
-				{"updatedAt": cursorTime, "_id": bson.M{"$gt": cursorID}},
-			}
-			delete(filter, "updatedAt")
+		if err != nil {
+			return nil, ErrInvalidSyncCursor
+		}
+		filter["$or"] = []bson.M{
+			{"updatedAt": bson.M{"$gt": cursorTime}},
+			{"updatedAt": cursorTime, "_id": bson.M{"$gt": cursorID}},
 		}
 	}
 
@@ -339,11 +341,9 @@ func (r *FileMetadataRepository) GetChanges(userID primitive.ObjectID, since tim
 	if hasMore && len(files) > 0 {
 		builtCursor := buildCursor(files[len(files)-1])
 		if cursor != nil && builtCursor == *cursor {
-			hasMore = false
+			return nil, errors.New("change feed cursor did not advance")
 		}
-		if hasMore {
-			nextCursor = &builtCursor
-		}
+		nextCursor = &builtCursor
 	}
 
 	return &GetChangesResult{

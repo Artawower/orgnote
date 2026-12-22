@@ -43,24 +43,20 @@ export class InvalidSyncChangesResponseError extends InvalidSyncResponseError<In
 }
 
 export const fetchRemoteChanges = async (
-  api: SyncApi,
+  api: Pick<SyncApi, 'syncChangesGet'>,
   since?: string
-): Promise<FetchResult> => fetchAllPages(api, since);
-
-const fetchAllPages = async (
-  api: SyncApi,
-  since?: string,
-  cursor?: string,
-  accumulated: RemoteFile[] = []
 ): Promise<FetchResult> => {
-  const page = await fetchPage(api, since, cursor);
-  const files = [...accumulated, ...page.files];
-
-  if (!page.cursor) {
-    return { files, serverTime: page.serverTime };
+  const seen = new Set<string>();
+  let page = await fetchPage(api, since);
+  const { serverTime } = page;
+  const files = page.files;
+  while (page.cursor) {
+    if (seen.has(page.cursor)) throw new Error('Change feed cursor repeated');
+    seen.add(page.cursor);
+    page = await fetchPage(api, since, page.cursor);
+    files.push(...page.files);
   }
-
-  return fetchAllPages(api, since, page.cursor, files);
+  return { files, serverTime };
 };
 
 const toTimestamp = (isoString?: string): number | undefined => {
@@ -69,7 +65,7 @@ const toTimestamp = (isoString?: string): number | undefined => {
 };
 
 const fetchPage = async (
-  api: SyncApi,
+  api: Pick<SyncApi, 'syncChangesGet'>,
   since?: string,
   cursor?: string
 ): Promise<FetchResult> => {

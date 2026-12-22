@@ -56,8 +56,9 @@ func (m *mockEventSender) Emit(userID string, eventType string, payload any, exc
 }
 
 type mockFileMetadataRepo struct {
-	files     map[string]*models.FileMetadata
-	totalSize int64
+	queryStarted time.Time
+	files        map[string]*models.FileMetadata
+	totalSize    int64
 }
 
 func newMockFileMetadataRepo() *mockFileMetadataRepo {
@@ -65,6 +66,7 @@ func newMockFileMetadataRepo() *mockFileMetadataRepo {
 }
 
 func (m *mockFileMetadataRepo) GetChanges(userID primitive.ObjectID, since time.Time, limit int, cursor *string) (*repositories.GetChangesResult, error) {
+	m.queryStarted = time.Now()
 	return &repositories.GetChangesResult{}, nil
 }
 
@@ -455,5 +457,18 @@ func TestUploadFile_RecreatesOnlyAgainstKnownTombstone(t *testing.T) {
 	result, err := service.UploadFile(userID, "test.txt", []byte("new"), "", 10, &version, "")
 	if err != nil || result.Metadata.Version != 3 || result.Metadata.DeletedAt != nil || usage.usedSpace != 3 {
 		t.Fatalf("unexpected recreation: result=%+v, err=%v, usage=%d", result, err, usage.usedSpace)
+	}
+}
+
+func TestGetChangesCapturesCheckpointBeforeReading(t *testing.T) {
+	repo := newMockFileMetadataRepo()
+	service := newTestSyncService(repo, &mockStorageUsageRepo{}, newMockBlobStorage())
+	before := time.Now()
+	page, err := service.GetChanges(primitive.NewObjectID(), time.Time{}, 100, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if page.ServerTime.Before(before) || page.ServerTime.After(repo.queryStarted) {
+		t.Fatal("checkpoint must be taken before querying changes")
 	}
 }
