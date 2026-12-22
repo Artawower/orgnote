@@ -2,7 +2,7 @@ services:
   orgnote-backend-local:
     depends_on:
       orgnote-mongo-local:
-        condition: service_started
+        condition: service_healthy
       orgnote-minio-local:
         condition: service_healthy
     build:
@@ -26,6 +26,7 @@ services:
       - GOROOT=/usr/local/go
       - MONGO_URL=orgnote-mongo-local
       - MONGO_PORT=27017
+      - MONGO_REPLICA_SET=rs0
       - S3_ENDPOINT=orgnote-minio-local:9000
     networks:
       - orgnote-local-network

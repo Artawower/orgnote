@@ -4,7 +4,6 @@ import (
 	"os"
 	"strconv"
 
-	"github.com/davecgh/go-spew/spew"
 	"github.com/rs/zerolog/log"
 )
 
@@ -66,15 +65,6 @@ func NewConfig() Config {
 	appAddress := "127.0.0.1:3000"
 	if envAddr := os.Getenv("APP_ADDRESS"); envAddr != "" {
 		appAddress = envAddr
-	}
-
-	mongoURI := "mongodb://127.0.0.1:27017"
-	// TODO: master check correct enviroment variable
-	if envMongoURL := os.Getenv("MONGO_URL"); envMongoURL != "" {
-		mongoUser := os.Getenv("MONGO_USERNAME")
-		mongoPassword := os.Getenv("MONGO_PASSWORD")
-		mongoPort := os.Getenv("MONGO_PORT")
-		mongoURI = "mongodb://" + mongoUser + ":" + mongoPassword + "@" + envMongoURL + ":" + mongoPort
 	}
 
 	envGithubID := os.Getenv("GITHUB_ID")
@@ -171,7 +161,7 @@ func NewConfig() Config {
 
 	config := Config{
 		AppAddress:               appAddress,
-		MongoURI:                 mongoURI,
+		MongoURI:                 mongoURI(),
 		Debug:                    debug,
 		MediaPath:                "./media",
 		GithubID:                 envGithubID,
@@ -200,7 +190,6 @@ func NewConfig() Config {
 		S3UploadTimeout:   s3UploadTimeout,
 		S3DownloadTimeout: s3DownloadTimeout,
 	}
-	log.Info().Msgf("Config: %+v", spew.Sdump(config))
 
 	return config
 }
