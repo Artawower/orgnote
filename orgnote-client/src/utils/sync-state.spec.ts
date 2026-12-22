@@ -147,3 +147,14 @@ test('clear resets state to empty files', async () => {
 
   expect(stateData.value).toEqual({ files: {} });
 });
+
+test('createSyncState rejects writes after the binding expires and keeps the new profile intact', async () => {
+  let current = true;
+  const state = createSyncState(stateData, () => current);
+  await state.setFile('/test.org', createMockFile());
+  current = false;
+  const before = stateData.value;
+  await expect(state.clear()).rejects.toThrow('Sync profile is no longer current');
+  await expect(state.removeFile('/test.org')).rejects.toThrow('Sync profile is no longer current');
+  expect(stateData.value).toBe(before);
+});

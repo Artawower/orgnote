@@ -1,3 +1,4 @@
+import { to } from 'orgnote-api/utils';
 import type Queue from 'better-queue';
 
 type TaskOutcome =
@@ -91,7 +92,7 @@ const createTaskListeners = (
   return listeners;
 };
 
-export const waitForAddedTasks = (
+export const waitForAddedTasks = async (
   queue: Queue,
   addTasks: () => Promise<string[]>
 ): Promise<void> => {
@@ -100,18 +101,12 @@ export const waitForAddedTasks = (
   queue.on('task_finish', listeners.onTaskFinish);
   queue.on('task_failed', listeners.onTaskFailed);
 
-  void addTasks()
-    .then((taskIds) => {
-      state.taskIds = new Set(taskIds);
-      settleCompletion(state, queue, listeners);
-    })
-    .catch((error: unknown) =>
-      rejectCompletion(
-        state,
-        queue,
-        listeners,
-        new SyncQueueInsertionError(error)
-      )
-    );
+  const added = await to(addTasks)();
+  if (added.isErr()) {
+    removeTaskListeners(queue, listeners);
+    throw new SyncQueueInsertionError(added.error);
+  }
+  state.taskIds = new Set(added.value);
+  settleCompletion(state, queue, listeners);
   return state.completion.promise;
 };

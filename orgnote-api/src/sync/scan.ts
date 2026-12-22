@@ -48,36 +48,55 @@ const invalidPart = (part: string): boolean =>
 const pathKey = (path: string): string =>
   toAbsolutePath(path).normalize().toLowerCase();
 
+interface PathGroup {
+  identity: string;
+  paths: string[];
+}
+
+const createPathIndex = (directories: string[], blocked: Set<string>) => {
+  const groups = new Map<string, PathGroup>();
+  const ambiguous = new Set([...blocked].map(pathKey));
+  directories.forEach((path) =>
+    groups.set(pathKey(path), { identity: `${path}/`, paths: [] })
+  );
+
+  return (prefix: string, identity: string, path: string): void => {
+    const key = pathKey(prefix);
+    if (ambiguous.has(key)) {
+      blocked.add(path);
+      return;
+    }
+    const group = groups.get(key) ?? { identity, paths: [] };
+    if (group.identity !== identity) {
+      ambiguous.add(key);
+      group.paths.forEach((previous) => blocked.add(previous));
+      blocked.add(path);
+      return;
+    }
+    group.paths.push(path);
+    groups.set(key, group);
+  };
+};
+
 export const quarantinePaths = (
   paths: string[],
   directories: string[],
   blocked: Set<string>
 ): void => {
-  const known = new Map(directories.map((path) => [pathKey(path), `${path}/`]));
-  const ambiguous = new Set([...blocked].map(pathKey));
-  const prefixes = new Map<string, string[]>();
-  for (const path of paths) {
+  const register = createPathIndex(directories, blocked);
+  paths.forEach((path) => {
     const parts = syncPathParts(path);
     if (parts.some(invalidPart)) {
       blocked.add(path);
-      continue;
+      return;
     }
     let prefix = '';
-    prefixes.set(
-      path,
-      parts.map((part, index) => {
-        prefix += `/${part}`;
-        const key = pathKey(prefix);
-        const identity = index === parts.length - 1 ? path : `${prefix}/`;
-        if (known.has(key) && known.get(key) !== identity) ambiguous.add(key);
-        known.set(key, identity);
-        return key;
-      })
-    );
-  }
-  for (const [path, keys] of prefixes) {
-    if (keys.some((key) => ambiguous.has(key))) blocked.add(path);
-  }
+    parts.forEach((part, index) => {
+      prefix += `/${part}`;
+      const identity = index === parts.length - 1 ? path : `${prefix}/`;
+      register(prefix, identity, path);
+    });
+  });
 };
 
 interface ScanContext {
@@ -94,7 +113,7 @@ const safeEntries = (
 ): DiskFile[] => {
   const known = new Map<string, string>();
   const parent = toRelativePath(dirPath).replace(/\/$/, '');
-  for (const entry of entries) {
+  entries.forEach((entry) => {
     const path = toAbsolutePath(entry.path);
     const parts = syncPathParts(path);
     if (parts.slice(0, -1).join('/') !== parent)
@@ -104,7 +123,7 @@ const safeEntries = (
     if (previous) blocked.add(previous);
     if (previous || parts.some(invalidPart)) blocked.add(path);
     known.set(key, path);
-  }
+  });
   return entries.filter((entry) => !blocked.has(toAbsolutePath(entry.path)));
 };
 

@@ -1,5 +1,9 @@
 import { getActivePinia } from 'pinia';
-import { retrySyncCycle, withSyncWriter, transientSyncFailure } from 'src/infrastructure/sync/sync-cycle';
+import {
+  retrySyncCycle,
+  withSyncWriter,
+  transientSyncFailure,
+} from 'src/infrastructure/sync/sync-cycle';
 import { ref, shallowRef, toRaw, watch } from 'vue';
 import type { SyncPlan, SyncStore } from 'orgnote-api';
 import {
@@ -121,17 +125,8 @@ export const useSyncStore = defineStorageBoundStore<'sync', SyncStore>(
       return null;
     };
 
-    const createPlanAction = async (retry = false): Promise<SyncPlan | null> => {
-      auth.value ??= api.core.useAuth();
-      const profile = currentProfile();
-      if (!profile) return null;
-      const bound = to(bindSyncPlan)(stateData, profile, currentProfile);
-      if (bound.isErr()) return handleSyncError(bound.error);
-      const { state, fs, isCurrent } = bound.value;
-      const recoverResult = await to(recoverState)(state);
-      if (recoverResult.isErr()) return handleSyncError(recoverResult.error);
-
-      if (!isCurrent()) return null;
+    const buildPlan = async (active: Binding, retry: boolean): Promise<SyncPlan | null> => {
+      const { state, fs } = active;
       const planResult = await to(createSyncPlan)({
         fs,
         api: sdk.sync,
@@ -144,11 +139,25 @@ export const useSyncStore = defineStorageBoundStore<'sync', SyncStore>(
         return handleSyncError(planResult.error);
       }
 
-      if (!isCurrent()) return null;
-      binding = bound.value;
+      if (!active.isCurrent()) return null;
+      binding = active;
       recordConfigPlanEvent(planResult.value);
       currentPlan.value = planResult.value;
       return planResult.value;
+    };
+
+    const createPlanAction = async (retry = false): Promise<SyncPlan | null> => {
+      auth.value ??= api.core.useAuth();
+      const profile = currentProfile();
+      if (!profile) return null;
+      const bound = to(bindSyncPlan)(stateData, profile, currentProfile);
+      if (bound.isErr()) return handleSyncError(bound.error);
+      const { state, isCurrent } = bound.value;
+      const recoverResult = await to(recoverState)(state);
+      if (recoverResult.isErr()) return handleSyncError(recoverResult.error);
+
+      if (!isCurrent()) return null;
+      return buildPlan(bound.value, retry);
     };
 
     const notifyUnresolvedPaths = (plan: SyncPlan): void => {
@@ -160,28 +169,36 @@ export const useSyncStore = defineStorageBoundStore<'sync', SyncStore>(
       notifyPaths('sync-blocked', i18n.global.t(I18N.SYNC_BLOCKED_PATHS), plan.blocked ?? []);
     };
 
-    const executePlan = async (plan: SyncPlan): Promise<void> => {
-      if (!binding?.isCurrent() || toRaw(currentPlan.value) !== toRaw(plan)) {
+    const requireBinding = (plan: SyncPlan, expected = binding): Binding => {
+      if (
+        binding !== expected ||
+        !binding?.isCurrent() ||
+        toRaw(currentPlan.value) !== toRaw(plan)
+      ) {
         throw new Error('Sync plan is no longer current');
       }
-      const active = binding;
-      try {
-        const held = plan.heldDeletions?.map(file => file.path);
-        if (held?.length) await active.state.holdDeletions(held);
-        notifyUnresolvedPaths(plan);
-        if (!isPlanEmpty(plan)) await enqueuePlanOperations(plan, active.planId);
-        if (binding !== active || !active.isCurrent()) {
-          throw new Error('Sync plan is no longer current');
-        }
-        if (plan.unchangedPaths.length) {
-          await active.state.setSyncedAt(plan.unchangedPaths, plan.serverTime);
-        }
-      } finally {
-        if (binding === active) {
-          binding = undefined;
-          currentPlan.value = null;
-        }
+      return binding;
+    };
+
+    const applyPlan = async (plan: SyncPlan, active: Binding): Promise<void> => {
+      const held = plan.heldDeletions?.map((file) => file.path);
+      if (held?.length) await active.state.holdDeletions(held);
+      notifyUnresolvedPaths(plan);
+      if (!isPlanEmpty(plan)) await enqueuePlanOperations(plan, active.planId);
+      requireBinding(plan, active);
+      if (plan.unchangedPaths.length) {
+        await active.state.setSyncedAt(plan.unchangedPaths, plan.serverTime);
       }
+    };
+
+    const executePlan = async (plan: SyncPlan): Promise<void> => {
+      const active = requireBinding(plan);
+      const result = await to(applyPlan)(plan, active);
+      if (binding === active) {
+        binding = undefined;
+        currentPlan.value = null;
+      }
+      if (result.isErr()) throw result.error;
     };
 
     const getInvalidatedPaths = (): Set<string> =>
