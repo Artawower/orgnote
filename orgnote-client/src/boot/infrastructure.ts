@@ -22,6 +22,7 @@ export default defineBoot(({ store }) => {
   const reinitWebSocket = () => {
     if (wsClient) {
       wsClient.off('sync', debouncedSync);
+      wsClient.off('open', debouncedSync);
     }
     const client = initWebSocketClient({
       apiUrl: configStore.config.network.apiUrl,
@@ -29,6 +30,7 @@ export default defineBoot(({ store }) => {
     });
 
     client.on('sync', debouncedSync);
+    client.on('open', debouncedSync);
     if (authStore.token) {
       client.connect(authStore.token);
     }
@@ -52,7 +54,7 @@ export default defineBoot(({ store }) => {
     wsClient.disconnect();
   };
 
-  watch(() => authStore.token, handleTokenChange, { immediate: true });
+  watch(() => authStore.token, handleTokenChange);
 
   const attachSocketIdToRequest = (
     config: InternalAxiosRequestConfig,

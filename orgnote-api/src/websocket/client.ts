@@ -81,6 +81,7 @@ export class WebSocketClient {
 
   private onOpen(): void {
     this.logger.info('WebSocket connected');
+    this.handlers.get('open')?.forEach((handler) => handler(undefined));
   }
 
   private onMessage(event: MessageEvent): void {

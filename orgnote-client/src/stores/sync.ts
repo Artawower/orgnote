@@ -1,3 +1,5 @@
+import { getActivePinia } from 'pinia';
+import { retrySyncCycle, withSyncWriter, transientSyncFailure } from 'src/infrastructure/sync/sync-cycle';
 import { ref, shallowRef, toRaw, watch } from 'vue';
 import type { SyncPlan, SyncStore } from 'orgnote-api';
 import {
@@ -56,6 +58,7 @@ export const useSyncStore = defineStorageBoundStore<'sync', SyncStore>(
     const stateData = ref<BoundSyncData | null>({ files: {} });
     const isVersionIncompatible = ref(false);
 
+    const pinia = getActivePinia();
     let binding: Binding | undefined;
     let authGeneration = 0;
     // Storage resets can instantiate this store before the API is bootstrapped.
@@ -118,7 +121,7 @@ export const useSyncStore = defineStorageBoundStore<'sync', SyncStore>(
       return null;
     };
 
-    const createPlanAction = async (): Promise<SyncPlan | null> => {
+    const createPlanAction = async (retry = false): Promise<SyncPlan | null> => {
       auth.value ??= api.core.useAuth();
       const profile = currentProfile();
       if (!profile) return null;
@@ -136,7 +139,10 @@ export const useSyncStore = defineStorageBoundStore<'sync', SyncStore>(
         rootPath: rootPath,
         enableContentHashCheck: contentHashCheckEnabled,
       });
-      if (planResult.isErr()) return handleSyncError(planResult.error);
+      if (planResult.isErr()) {
+        if (retry && transientSyncFailure(planResult.error)) throw planResult.error;
+        return handleSyncError(planResult.error);
+      }
 
       if (!isCurrent()) return null;
       binding = bound.value;
@@ -187,7 +193,7 @@ export const useSyncStore = defineStorageBoundStore<'sync', SyncStore>(
 
     const runSyncIteration = async (): Promise<boolean> => {
       const invalidatedBefore = getInvalidatedPaths();
-      const plan = await createPlanAction();
+      const plan = await createPlanAction(true);
       if (!plan) return false;
 
       const active = binding;
@@ -196,6 +202,7 @@ export const useSyncStore = defineStorageBoundStore<'sync', SyncStore>(
       if (result.isErr()) {
         if (isSyncError(result.error, 'SyncReplanError')) return true;
         if (isSyncError(result.error, 'SyncConflictError')) return false;
+        if (transientSyncFailure(result.error)) throw result.error;
         handleSyncError(result.error);
         return false;
       }
@@ -206,7 +213,17 @@ export const useSyncStore = defineStorageBoundStore<'sync', SyncStore>(
       if (await runSyncIteration()) await runSyncIteration();
     };
 
-    const sync = withCoalescing(runSyncCycle);
+    const runAsWriter = async <T>(run: () => Promise<T>): Promise<T> =>
+      withSyncWriter(async () => {
+        const store = useSyncStore(pinia);
+        store.$hydrate?.();
+        return run();
+      });
+
+    const sync = withCoalescing(async () => {
+      const result = await to(retrySyncCycle)(() => runAsWriter(runSyncCycle));
+      if (result.isErr()) handleSyncError(result.error);
+    });
 
     const reset = async (): Promise<void> => {
       const epoch = rotateSyncEpoch();
@@ -219,8 +236,8 @@ export const useSyncStore = defineStorageBoundStore<'sync', SyncStore>(
       getBinding,
       currentPlan,
       stateData,
-      createPlan: createPlanAction,
-      executePlan,
+      createPlan: () => runAsWriter(() => createPlanAction()),
+      executePlan: (plan) => runAsWriter(() => executePlan(plan)),
       sync,
       reset,
       $resetStorage: reset,

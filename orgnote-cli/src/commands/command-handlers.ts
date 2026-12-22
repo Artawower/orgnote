@@ -1,3 +1,4 @@
+import { withSyncLock } from '../sync-lock.js';
 import { createInterface } from 'node:readline';
 import type { PlannedDeletion } from 'orgnote-api';
 import { OrgNotePublishedConfig } from '../config.js';
@@ -82,6 +83,8 @@ export async function handleCommand(
     throw new Error('Config is required for this command');
   }
 
-  await backupDirectory(config.rootFolder, config.backupDir, config.backupCount);
-  return await commandExecutor(config, reviewDeletions);
+  return withSyncLock(config.rootFolder, async () => {
+    await backupDirectory(config.rootFolder, config.backupDir, config.backupCount);
+    return commandExecutor(config, reviewDeletions);
+  });
 }

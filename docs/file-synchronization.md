@@ -37,7 +37,7 @@ OrgNote synchronization is built around four cooperating layers:
    - `orgnote-api` compares local files, remote changes, and stored sync state.
    - It produces a sync plan with uploads, downloads, local deletes, and remote deletes.
 3. **Execution layer**
-   - The client enqueues operations into a persistent queue.
+   - The client enqueues operations into a tab-local queue.
    - The CLI executes the same operations directly.
 4. **Server layer**
    - The backend stores file metadata, versions, tombstones, and content-addressed blobs.
@@ -166,7 +166,7 @@ The client is responsible for:
 - deciding when sync should run
 - preventing sync when the environment is not valid
 - building a sync plan through `orgnote-api`
-- converting the plan into persistent queue tasks
+- converting the plan into tab-local queue tasks
 - executing queue items one at a time
 - preserving queue state across restarts
 - exposing sync controls in the UI
@@ -208,31 +208,15 @@ This means the system mixes:
 
 #### Queue-based execution
 
-The client does not execute the sync plan immediately inside the store. It converts the plan into queue tasks and persists them.
+The client does not execute the sync plan immediately inside the store. It converts the plan into tab-local queue tasks.
 
 The queue runs one task at a time with `deduplicationStrategy: 'replace'` and `maxRetries: 0`. The client waits for the upload/download batch to succeed before enqueueing deletes. A stale observation can trigger one fresh planning pass, not a retry of the old task.
 
 Tasks carry a plan ID, not file bodies. Execution requires a live binding to the same server, user, filesystem session, root, storage key and cache generation. Persisted tasks alone cannot authorize writes after restart or a vault switch. A profile mismatch requires review and a local cache reset. Reset rotates the generation and retains unresolved conflicts without reusing old versions as deletion evidence.
 
-#### Persistent queue storage
+#### Queue ownership
 
-Queue persistence is implemented with Dexie-backed storage and repository abstractions.
-
-The queue stores:
-
-- task identity
-- payload
-- status
-- retry count
-- locking state
-- timestamps
-
-This allows the app to:
-
-- survive restarts
-- inspect persisted work without replaying an expired plan
-- inspect failed tasks
-- serialize sync activity cleanly
+The sync queue uses Better Queue's in-memory store. A second tab cannot take another tab's tasks or consume completion events intended for its waiters. The durable recovery inputs are the files, confirmed versions and attempted hashes, not the work list. Startup creates a new comparison; old Dexie sync tasks are not resumed. Other queues retain their persistent store.
 
 #### Sync settings and exported profile
 
@@ -567,11 +551,19 @@ Remote files that are not in the local snapshot and are not tracked as deleted l
 
 ---
 
+## Writer coordination
+
+Emacs runs one CLI process per account. Saves and socket events during a run request one further comparison instead of killing the process. Its WebSocket ID reaches the CLI through `ORGNOTE_SOCKET_ID` and is sent as `X-Socket-ID`. Echo suppression reduces redundant work; it is not a lock.
+
+Before backup, the CLI takes an immediate SQLite transaction in the user configuration directory, keyed by the vault device and inode. Profiles targeting the same vault compete for the same lock. A competing process reports busy; exiting releases ownership. The lock does not cover other OS users, external editors or the app.
+
+Client triggers share completion through the pending comparison. Where Web Locks are available, tabs take the same origin-wide writer lock and refresh persisted state before planning. Without Web Locks, coordination is limited to one JS instance. Socket opens and app resume request catch-up. Selected network and transient HTTP failures restart comparison after 500 ms and 1500 ms, not a replay of the old write. Permanent failures such as insufficient storage require corrective action.
+
 ## Execution model
 
 ### Client execution model
 
-The client transforms the plan into queue tasks. That queue is durable and processed serially.
+The client transforms the plan into queue tasks. That queue runs serially in the owning tab.
 
 Benefits of the current approach:
 
@@ -583,7 +575,7 @@ Benefits of the current approach:
 Tradeoffs:
 
 - more moving parts than direct execution
-- queue persistence must remain healthy
+- a restart needs a new comparison
 - stale queued items can delay fresh work if not managed carefully
 
 ### CLI execution model
@@ -641,14 +633,14 @@ This is a good separation of concerns:
 
 ## Local persistence and recovery
 
-Both client and CLI persist sync state. The client additionally persists queue state.
+Both client and CLI persist sync state.
 
 ### Client persistence
 
 The client persists:
 
 - sync state in the sync store
-- queue state in Dexie-backed queue storage
+- attempted hashes for interrupted uploads
 
 ### CLI persistence
 
@@ -708,7 +700,7 @@ The current design has several strong properties:
 - optimistic version protection for concurrent writes
 - content-addressed blob storage
 - tombstone-based deletion propagation
-- durable queue execution in the client
+- tab-local queue execution in the client
 - websocket invalidation without overloading the transport
 - pre-sync backup protection in the CLI
 
@@ -745,7 +737,7 @@ When synchronization behaves incorrectly, inspect in this order:
 4. **Plan generation**
    - Did `createSyncPlan()` produce the expected uploads/downloads/deletes?
 5. **Queue state**
-   - For the client, were tasks enqueued and persisted correctly?
+   - For the client, were tasks enqueued in the owning tab?
 6. **Backend version conflicts**
    - Did the server reject a write with `409`?
 7. **Blob storage**

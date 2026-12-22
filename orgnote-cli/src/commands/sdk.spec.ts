@@ -18,6 +18,7 @@ test('getApi sends current credentials without logging headers, paths or errors'
     name: 'fake',
     remoteAddress: 'http://localhost',
   } as OrgNotePublishedConfig;
+  vi.stubEnv('ORGNOTE_SOCKET_ID', 'fake-socket');
   for (const token of ['fake-token', 'rotated']) {
     const api = getApi({ ...config, token });
     await expect(api.sync.deleteFile('/private.org', 0)).rejects.toThrow(
@@ -26,11 +27,13 @@ test('getApi sends current credentials without logging headers, paths or errors'
     await expect(api.sync.downloadFile('/private.org')).rejects.toThrow(
       'fake-private-error'
     );
+    expect(adapter.mock.lastCall?.[0].headers['X-Socket-ID']).toBe('fake-socket');
     expect(adapter.mock.lastCall?.[0].headers.Authorization).toBe(
       `Bearer ${token}`
     );
   }
   expect(adapter).toHaveBeenCalledTimes(2);
   expect(log).not.toHaveBeenCalled();
+  vi.unstubAllEnvs();
   spy.mockRestore();
 });

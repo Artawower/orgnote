@@ -27,6 +27,7 @@ export function getApi(c: OrgNotePublishedConfig): Api {
     baseURL: c.remoteAddress,
     timeout: +process.env.REQUEST_TIMEOUT || 15000,
     headers: {
+      'X-Socket-ID': process.env.ORGNOTE_SOCKET_ID || undefined,
       Authorization: `Bearer ${c.token}`,
     },
   });

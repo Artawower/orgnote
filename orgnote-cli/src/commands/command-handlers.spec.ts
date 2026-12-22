@@ -1,4 +1,8 @@
-import { beforeEach, expect, test, vi } from 'vitest';
+import { mkdtempSync, rmSync, symlinkSync } from 'node:fs';
+import { join } from 'node:path';
+import { tmpdir } from 'node:os';
+import { withSyncLock, SyncBusyError } from '../sync-lock.js';
+import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import type { OrgNotePublishedConfig } from '../config.js';
 import type { SyncStats } from './sync.js';
 import { backupDirectory } from '../backup.js';
@@ -25,7 +29,15 @@ const createStats = (errors: number): SyncStats => ({
 });
 
 beforeEach(() => {
+  config.rootFolder = mkdtempSync(join(tmpdir(), 'test-sync-'));
+  vi.stubEnv('HOME', config.rootFolder);
+  vi.clearAllMocks();
   syncFilesMock.mockReset();
+});
+
+afterEach(() => {
+  vi.unstubAllEnvs();
+  rmSync(config.rootFolder, { recursive: true, force: true });
 });
 
 test('handleCommand reports success when sync has no errors', async () => {
@@ -58,4 +70,18 @@ test('handleCommand rejects when config is missing', async () => {
     'Config is required for this command'
   );
   expect(syncFilesMock).not.toHaveBeenCalled();
+});
+
+
+test('handleCommand rejects an alias of a busy root before backup, then releases the lock', async () => {
+  const alias = join(config.rootFolder, 'alias');
+  symlinkSync(config.rootFolder, alias, 'junction');
+  const other = { ...config, name: 'other', rootFolder: alias };
+  await withSyncLock(config.rootFolder, async () => {
+    await expect(handleCommand(CliCommand.Sync, other, alias)).rejects.toThrow(SyncBusyError);
+    expect(backupDirectory).not.toHaveBeenCalled();
+    expect(syncFilesMock).not.toHaveBeenCalled();
+  });
+  syncFilesMock.mockResolvedValue(createStats(0));
+  expect(await handleCommand(CliCommand.Sync, other, alias)).toEqual({ success: true });
 });
