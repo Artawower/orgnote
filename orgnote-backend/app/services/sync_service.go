@@ -82,16 +82,18 @@ func NewSyncService(
 }
 
 func (s *SyncService) GetChanges(userID primitive.ObjectID, since time.Time, limit int, cursor *string) (*ChangesResult, error) {
+	// A write after the query starts must still be visible to the next poll.
+	checkpoint := time.Now()
 	result, err := s.fileMetadataRepo.GetChanges(userID, since, limit, cursor)
 	if err != nil {
-		return nil, fmt.Errorf("sync service: get changes: %v", err)
+		return nil, fmt.Errorf("sync service: get changes: %w", err)
 	}
 
 	return &ChangesResult{
 		Changes:    s.mapToChanges(result.Files),
 		Cursor:     result.NextCursor,
 		HasMore:    result.HasMore,
-		ServerTime: time.Now(),
+		ServerTime: checkpoint,
 	}, nil
 }
 

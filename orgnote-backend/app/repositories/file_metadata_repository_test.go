@@ -3,6 +3,7 @@ package repositories
 import (
 	"errors"
 	"testing"
+	"time"
 
 	"go.mongodb.org/mongo-driver/bson"
 	"go.mongodb.org/mongo-driver/bson/primitive"
@@ -66,4 +67,13 @@ func TestFileMetadataConcurrentDeleteChecksLiveVersion(t *testing.T) {
 			mt.Fatal("delete must match both version and live status")
 		}
 	})
+}
+
+func TestGetChangesRejectsInvalidCursorBeforeReading(t *testing.T) {
+	repo := FileMetadataRepository{}
+	cursor := "not-a-cursor"
+	_, err := repo.GetChanges(primitive.NewObjectID(), time.Time{}, 10, &cursor)
+	if !errors.Is(err, ErrInvalidSyncCursor) {
+		t.Fatalf("expected invalid cursor, got %v", err)
+	}
 }

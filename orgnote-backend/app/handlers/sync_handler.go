@@ -158,6 +158,8 @@ func (h *SyncHandler) handleError(c *fiber.Ctx, err error, context string) error
 		return c.Status(http.StatusRequestEntityTooLarge).JSON(NewHttpError[any]("storage limit exceeded", nil))
 	case errors.Is(err, services.ErrFileTooLarge):
 		return c.Status(http.StatusRequestEntityTooLarge).JSON(NewHttpError[any]("file too large", nil))
+	case errors.Is(err, services.ErrInvalidSyncCursor):
+		return h.badRequest(c, "invalid sync cursor")
 	case errors.Is(err, services.ErrHashMismatch):
 		return h.badRequest(c, "hash mismatch")
 	case errors.Is(err, services.ErrVersionMismatch):
