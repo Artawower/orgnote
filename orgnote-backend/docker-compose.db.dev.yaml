@@ -2,17 +2,26 @@ services:
   orgnote-mongo-dev:
     container_name: orgnote-mongo-dev
     image: mongo:5.0.9
+    stop_grace_period: 60s
     restart: always
     logging:
       driver: none
     environment:
+      ORGNOTE_MONGO_MEMBER: orgnote-mongo-dev
       MONGO_INITDB_ROOT_USERNAME: ${MONGO_USERNAME}
       MONGO_INITDB_ROOT_PASSWORD: ${MONGO_PASSWORD}
     volumes:
       - orgnote-mongo-dev-data:/data/db
+      - ./mongo:/opt/orgnote:ro
     networks:
       - orgnote-dev-network
-    command: [--auth]
+    entrypoint: ["sh", "/opt/orgnote/start.sh"]
+    healthcheck:
+      test: ["CMD", "mongo", "--quiet", "--norc", "--host", "127.0.0.1", "admin", "/opt/orgnote/primary.js"]
+      start_period: 30s
+      interval: 5s
+      timeout: 10s
+      retries: 24
 
   orgnote-minio-dev:
     image: cgr.dev/chainguard/minio:latest@sha256:3b6e40c30ecd5cea627e382ff0b82ca841f58c52294578787043ee80c8ef7c82

@@ -8,6 +8,7 @@ RUN go mod download && go mod verify
 
 COPY app app
 COPY migrations migrations
+COPY mongo/migrate.sh mongo/migrate.sh
 ARG SUBSCRIPTION_SCHEMA_URL=http://localhost:8000/api/schema/
 RUN go install github.com/deepmap/oapi-codegen/cmd/oapi-codegen@v1.16.3
 COPY generate-subscription-api.sh generate-subscription-api.sh

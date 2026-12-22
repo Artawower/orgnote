@@ -62,3 +62,5 @@ jobs:
           cache-dependency-path: orgnote-backend/go.sum
       - name: Test
         run: go test -race ./...
+      - name: Verify standalone conversion, transactions and restart
+        run: sh mongo/smoke.sh

@@ -4,7 +4,7 @@ services:
     restart: always
     depends_on:
       orgnote-mongo-prod:
-        condition: service_started
+        condition: service_healthy
       orgnote-minio-prod:
         condition: service_healthy
     build:
@@ -23,6 +23,7 @@ services:
     environment:
       - MONGO_URL=orgnote-mongo-prod
       - MONGO_PORT=27017
+      - MONGO_REPLICA_SET=rs0
       - APP_ADDRESS=0.0.0.0:3000
       - S3_ENDPOINT=orgnote-minio-prod:9000
     labels:

@@ -34,6 +34,12 @@ jobs:
     env:
       DEPLOY_NAME: ${{ inputs.environment == 'deploy' && 'prod' || 'dev' }}
     steps:
+      - name: Require production replica set rollout approval
+        if: inputs.environment == 'deploy' && vars.ORGNOTE_RS0_ROLLOUT_APPROVED != 'true'
+        run: |
+          echo '::error::Verify dev and restore a production backup before approving rs0. See orgnote-backend/mongo/README.md.'
+          exit 1
+
       - uses: actions/checkout@v4
 
       - name: Upload backend sources

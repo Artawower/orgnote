@@ -37,6 +37,8 @@ This project is part of [[https://github.com/Artawower/orgnote][Org Note project
 - [[https://github.com/swaggo/swag][GO swagger library]] 
 
 *  Install
+
+Before upgrading an existing deployment, read [[file:mongo/README.md][the replica set rollout and rollback instructions]].
 ** Environment variables
 | Variable                | Description                                       | Example                     |
 |-------------------------+---------------------------------------------------+-----------------------------|
@@ -47,6 +49,7 @@ This project is part of [[https://github.com/Artawower/orgnote][Org Note project
 | ~BACKEND_PORT~          | Backend port                                      | =3000=                      |
 | ~CLIENT_ADDRESS~        | Client address for OAuth redirect                 | =http://localhost:9000=     |
 | ~MONGO_URL~             | MongoDB host                                      | =localhost=                 |
+| ~MONGO_REPLICA_SET~     | Replica set name (Compose sets =rs0=)              | unset                       |
 | ~MONGO_PORT~            | MongoDB port                                      | =27017=                     |
 | ~MONGO_USERNAME~        | MongoDB username                                  | =orgnote=                   |
 | ~MONGO_PASSWORD~        | MongoDB password                                  | =orgnote_secret=            |

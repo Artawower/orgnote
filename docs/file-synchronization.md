@@ -361,6 +361,10 @@ The backend sync API currently exposes:
 
 These endpoints are registered by the sync handler and wired from `main.go`.
 
+#### Database deployment
+
+The Compose stacks run one authenticated MongoDB member (`rs0`). The backend waits for a primary before migrations. See the [upgrade and rollback procedure](../orgnote-backend/mongo/README.md) before the first deployment. Replica set support alone does not make the current metadata, blob and quota writes atomic; the existing feed still uses timestamps.
+
 #### Incremental remote changes
 
 `GET /sync/changes` returns remote file changes since a timestamp and cursor. The backend uses:
