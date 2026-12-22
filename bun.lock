@@ -133,6 +133,7 @@
         "@vueuse/core": "13.1.0",
         "axios": "1.22.0",
         "better-queue": "3.8.12",
+        "better-queue-memory": "1.0.4",
         "date-fns": "4.1.0",
         "dexie": "4.0.11",
         "diff-match-patch": "1.0.5",

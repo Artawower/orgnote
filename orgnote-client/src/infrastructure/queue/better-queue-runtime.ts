@@ -1,3 +1,5 @@
+import MemoryStore from 'better-queue-memory';
+import { SYNC_QUEUE_ID } from 'src/constants/queue-ids';
 import Queue from 'better-queue';
 import type { QueueOptions, Store } from 'better-queue';
 import type {
@@ -60,6 +62,13 @@ const createProcessFn = <TPayload, TResult>(
   options: QueueCreationOptions<TPayload, TResult>,
 ): ProcessFn<TPayload, TResult> => options.process ?? ((_task, callback) => callback());
 
+const createTaskStore = <T>(repository: QueueRepository, queueId: string): Store<QueueProcessTask<T>> => {
+  // Only the tab holding the plan binding can run its tasks or settle its waiters.
+  if (queueId === SYNC_QUEUE_ID) return new MemoryStore<QueueProcessTask<T>>();
+  // SAFETY: the repository stores opaque payloads; each queue ID has one payload type.
+  return new BetterQueuePersistenceStore(repository, queueId) as unknown as Store<QueueProcessTask<T>>;
+};
+
 const createQueue = <TPayload, TResult>(
   queueId: string,
   options: QueueCreationOptions<TPayload, TResult>,
@@ -67,9 +76,7 @@ const createQueue = <TPayload, TResult>(
 ): Queue<QueueProcessTask<TPayload>, TResult> => {
   const queueOptions: Partial<QueueOptions<QueueProcessTask<TPayload>, TResult>> = {
     ...options,
-    store: new BetterQueuePersistenceStore(repository, queueId) as unknown as Store<
-      QueueProcessTask<TPayload>
-    >,
+    store: createTaskStore<TPayload>(repository, queueId),
     id: 'id',
   };
   return new Queue(createProcessFn(options), queueOptions);
@@ -85,6 +92,7 @@ const createRuntimeState = <TPayload, TResult>(
     queueId,
     repository,
     queue,
+    // SAFETY: QueueHandle exposes the same runtime queue without Better Queue’s internal task envelope.
     handle: queue as unknown as QueueHandle<TPayload, TResult>,
     deduplicationStrategy:
       options.deduplicationStrategy ?? DEFAULT_DEDUPLICATION_STRATEGY,
@@ -146,6 +154,7 @@ const addTask = async <TPayload, TResult>(
   options?: QueueTaskOptions,
 ): Promise<string> => {
   const id = options?.id ?? crypto.randomUUID();
+  if (state.queueId === SYNC_QUEUE_ID) return enqueueTask(state.queue, { id, payload });
   const existingTaskId = await handleDeduplication(state, id);
   if (existingTaskId) return existingTaskId;
   return await enqueueTask(state.queue, { id, payload });
@@ -273,7 +282,7 @@ export const createQueueRuntime = <TPayload = unknown, TResult = unknown>(
   repository: QueueRepository,
 ): QueueRuntime<TPayload, TResult> => {
   const state = createRuntimeState(queueId, options, repository);
-  registerStatusEvents(state);
+  if (queueId !== SYNC_QUEUE_ID) registerStatusEvents(state);
   return {
     handle: state.handle,
     add: (payload, taskOptions) => addTask(state, payload, taskOptions),
