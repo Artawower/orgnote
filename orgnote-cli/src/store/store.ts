@@ -6,11 +6,12 @@ import {
   writeFileSync,
 } from 'fs';
 import { dirname } from 'path';
-import type { SyncedFile } from 'orgnote-api';
+import type { SyncedFile, SyncReplay } from 'orgnote-api';
 import { to } from 'orgnote-api/utils';
 import { getStorePath } from '../tools/paths.js';
 
 interface Store {
+  feed?: { scope?: string; generation: string; checkpoint?: string; replay?: SyncReplay };
   files?: Record<string, SyncedFile>;
 }
 
@@ -36,11 +37,10 @@ export const initStore = (
     }
   };
 
-  const preserveStore = (): void => {
+  const preserveStore = (next = store ?? getDefaultStore()): void => {
     ensureStoreDir();
-    store ??= getDefaultStore();
     const temporaryFile = `${storeFile}.tmp-${process.pid}-${Date.now()}`;
-    writeFileSync(temporaryFile, JSON.stringify(store, null, 2));
+    writeFileSync(temporaryFile, JSON.stringify(next, null, 2));
     renameSync(temporaryFile, storeFile);
   };
 
@@ -55,8 +55,9 @@ export const initStore = (
     if (!store) {
       readStore();
     }
-    store[key] = val;
-    preserveStore();
+    const next = { ...store, [key]: val };
+    preserveStore(next);
+    store = next;
   };
 
   const restoreCorruptedStore = (): void => {

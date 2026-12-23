@@ -156,3 +156,117 @@ test('fetchRemoteChanges rejects a cursor cycle instead of acknowledging partial
   );
   expect(get).toHaveBeenCalledTimes(3);
 });
+
+const position = { checkpoint: 'next-bound', generation: 'epoch-1' };
+const v2Page = (cursor?: string, fields: object = position) =>
+  createSyncResponse({
+    changes: [validChange],
+    serverTime: validChange.updatedAt,
+    hasMore: Boolean(cursor),
+    cursor,
+    ...fields,
+  });
+
+test('fetchRemoteChanges keeps the saved checkpoint separate from page cursors', async () => {
+  const get = vi
+    .fn()
+    .mockResolvedValueOnce(v2Page('page-2'))
+    .mockResolvedValueOnce(v2Page());
+  const result = await fetchRemoteChanges(
+    { syncChangesGet: get },
+    {
+      ...position,
+      checkpoint: 'prior',
+      legacySince: validChange.updatedAt,
+    }
+  );
+  const headers = { 'X-Sync-Protocol': '2', 'X-Sync-Checkpoint': 'prior' };
+  expect(get.mock.calls).toEqual([
+    [undefined, 100, undefined, { headers }],
+    [undefined, 100, 'page-2', { headers }],
+  ]);
+  expect(result).toMatchObject(position);
+  expect(result.files).toHaveLength(2);
+  expect(result).not.toHaveProperty('cursor');
+});
+
+test.each([
+  { generation: 'epoch' },
+  { checkpoint: 'bound' },
+  { ...position, checkpoint: '' },
+  { ...position, generation: ' ' },
+  { ...position, generation: 2 },
+  { ...position, checkpoint: 'bad\r\nheader' },
+  { ...position, checkpoint: null },
+])(
+  'fetchRemoteChanges rejects invalid checkpoint metadata %j',
+  async (fields) => {
+    await expectInvalidSyncResponse(
+      {
+        changes: [],
+        hasMore: false,
+        serverTime: validChange.updatedAt,
+        ...fields,
+      },
+      'invalid_checkpoint'
+    );
+  }
+);
+
+test.each([
+  {},
+  { ...position, generation: 'other' },
+  { ...position, checkpoint: 'other' },
+])('fetchRemoteChanges rejects changed page metadata %j', async (fields) => {
+  const get = vi
+    .fn()
+    .mockResolvedValueOnce(v2Page('next'))
+    .mockResolvedValueOnce(v2Page(undefined, fields));
+  await expect(fetchRemoteChanges({ syncChangesGet: get })).rejects.toThrow(
+    'Review required'
+  );
+});
+
+test('fetchRemoteChanges refuses a legacy downgrade even during a full scan', async () => {
+  const get = vi.fn().mockResolvedValue(page(validChange.updatedAt));
+  await expect(
+    fetchRemoteChanges({ syncChangesGet: get }, { ...position, full: true })
+  ).rejects.toThrow('Review required');
+  expect(get).toHaveBeenCalledTimes(1);
+});
+
+test('fetchRemoteChanges stops on a stale checkpoint without retry or rebind', async () => {
+  const get = vi.fn().mockRejectedValue({ response: { status: 409 } });
+  await expect(
+    fetchRemoteChanges({ syncChangesGet: get }, position)
+  ).rejects.toThrow('Review required');
+  expect(get).toHaveBeenCalledTimes(1);
+});
+
+test('fetchRemoteChanges refuses an unbound saved checkpoint before requesting changes', async () => {
+  const get = vi.fn();
+  await expect(
+    fetchRemoteChanges({ syncChangesGet: get }, { checkpoint: 'prior' })
+  ).rejects.toThrow('Review required');
+  expect(get).not.toHaveBeenCalled();
+});
+
+test('fetchRemoteChanges never follows the durable checkpoint as a page cursor', async () => {
+  const get = vi.fn().mockResolvedValue(v2Page(position.checkpoint));
+  await expect(
+    fetchRemoteChanges({ syncChangesGet: get })
+  ).rejects.toMatchObject({
+    details: { reason: 'missing_cursor' },
+  });
+  expect(get).toHaveBeenCalledTimes(1);
+});
+
+test('fetchRemoteChanges rejects a protocol switch after a legacy first page', async () => {
+  const get = vi
+    .fn()
+    .mockResolvedValueOnce(page(validChange.updatedAt, 'second'))
+    .mockResolvedValueOnce(v2Page());
+  await expect(fetchRemoteChanges({ syncChangesGet: get })).rejects.toThrow(
+    'Review required'
+  );
+});

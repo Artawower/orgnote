@@ -7,6 +7,7 @@ import {
 import { ref, shallowRef, toRaw, watch } from 'vue';
 import type { SyncPlan, SyncStore } from 'orgnote-api';
 import {
+  captureSyncReplay,
   createSyncPlan,
   hasConflict,
   I18N,
@@ -18,6 +19,7 @@ import { sdk } from 'src/boot/axios';
 import { getApiBaseUrl } from 'src/utils/server-endpoints';
 import {
   bindSyncPlan,
+  persistSyncPosition,
   resetSyncData,
   rotateSyncEpoch,
   type BoundSyncData,
@@ -150,6 +152,8 @@ export const useSyncStore = defineStorageBoundStore<'sync', SyncStore>(
       auth.value ??= api.core.useAuth();
       const profile = currentProfile();
       if (!profile) return null;
+      binding = undefined;
+      currentPlan.value = null;
       const bound = to(bindSyncPlan)(stateData, profile, currentProfile);
       if (bound.isErr()) return handleSyncError(bound.error);
       const { state, isCurrent } = bound.value;
@@ -180,20 +184,50 @@ export const useSyncStore = defineStorageBoundStore<'sync', SyncStore>(
       return binding;
     };
 
+    const pinGeneration = (plan: SyncPlan, active: Binding): void => {
+      const data = stateData.value;
+      if (!data || (data.replay?.checkpoint ?? data.checkpoint) !== active.checkpoint)
+        throw new Error('Sync checkpoint changed. Review required.');
+      if (data.generation && data.generation !== plan.generation)
+        throw new Error('Sync generation changed. Review required.');
+      if (plan.generation && !data.generation) {
+        const pinned = { ...data, generation: plan.generation };
+        persistSyncPosition(pinned);
+        stateData.value = pinned;
+      }
+    };
+
     const applyPlan = async (plan: SyncPlan, active: Binding): Promise<void> => {
+      pinGeneration(plan, active);
       const held = plan.heldDeletions?.map((file) => file.path);
       if (held?.length) await active.state.holdDeletions(held);
       notifyUnresolvedPaths(plan);
       if (!isPlanEmpty(plan)) await enqueuePlanOperations(plan, active.planId);
       requireBinding(plan, active);
+      if (plan.blocked?.length || Object.values(stateData.value?.files ?? {}).some(hasConflict))
+        return captureSyncReplay(plan, active.state);
       if (plan.unchangedPaths.length) {
         await active.state.setSyncedAt(plan.unchangedPaths, plan.serverTime);
+      }
+      if (plan.checkpoint && plan.generation) {
+        requireBinding(plan, active);
+        await active.state.setCheckpoint?.(plan.checkpoint, plan.generation);
       }
     };
 
     const executePlan = async (plan: SyncPlan): Promise<void> => {
       const active = requireBinding(plan);
       const result = await to(applyPlan)(plan, active);
+      if (
+        result.isErr() &&
+        binding === active &&
+        active.isCurrent() &&
+        stateData.value?.generation === plan.generation &&
+        (stateData.value?.replay?.checkpoint ?? stateData.value?.checkpoint) === active.checkpoint
+      ) {
+        const replay = await to(captureSyncReplay)(plan, active.state);
+        if (replay.isErr()) handleSyncError(replay.error);
+      }
       if (binding === active) {
         binding = undefined;
         currentPlan.value = null;

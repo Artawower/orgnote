@@ -2,6 +2,7 @@ import { runWithConcurrency } from '../utils/run-with-concurrency';
 import type { CreateSyncPlanParams, SyncPlan, SyncStateData } from './types';
 import { createSyncPathIgnore, scanSyncTree, findDeletedLocally } from './scan';
 import { fetchRemoteChanges } from './fetch';
+import { replayFiles } from './replay';
 import { createPlan } from './plan';
 import { getOldestSyncedAt } from './utils/oldest-synced-at';
 import { hashContent } from './utils/content-hash';
@@ -53,6 +54,27 @@ const guardDeletions = (
   );
 };
 
+const feedOptions = (
+  state: SyncStateData,
+  ignore: (path: string) => boolean
+) => {
+  const full =
+    !state.replay &&
+    Object.entries(state.files).some(
+      ([path, file]) =>
+        file.attemptedHash && file.status !== 'conflict' && !ignore(path)
+    );
+  const { checkpoint, generation } = state;
+  const legacySince =
+    full || generation ? undefined : getOldestSyncedAt(state, ignore);
+  return {
+    checkpoint: state.replay?.checkpoint ?? checkpoint,
+    generation,
+    full,
+    legacySince,
+  };
+};
+
 export async function createSyncPlan(
   params: CreateSyncPlanParams
 ): Promise<SyncPlan> {
@@ -61,13 +83,19 @@ export async function createSyncPlan(
   const ignore = createSyncPathIgnore(ignorePatterns);
   const { localFiles, blocked, directories } = await scan(params);
   const deletedLocally = findDeletedLocally(localFiles, stateData, ignore);
-  const interrupted = Object.entries(stateData.files).some(
-    ([path, file]) =>
-      file.attemptedHash && file.status !== 'conflict' && !ignore(path)
+  const { files, serverTime, checkpoint, generation, reviewRequired } =
+    await fetchRemoteChanges(api, feedOptions(stateData, ignore));
+  if (
+    reviewRequired &&
+    !stateData.generation &&
+    (localFiles.length || deletedLocally.length || blocked.size)
+  )
+    throw new Error(
+      'Remote reset detected. Review local files and reconnect with an empty vault.'
+    );
+  const remoteFiles = replayFiles(stateData, files).filter(
+    (file) => !ignore(file.path)
   );
-  const since = interrupted ? undefined : getOldestSyncedAt(stateData, ignore);
-  const { files, serverTime } = await fetchRemoteChanges(api, since);
-  const remoteFiles = files.filter((file) => !ignore(file.path));
   const plan = createPlan({
     localFiles,
     deletedLocally,
@@ -78,5 +106,7 @@ export async function createSyncPlan(
     directories,
   });
   guardDeletions(plan, !localFiles.length, stateData);
-  return plan;
+  return generation
+    ? { ...plan, checkpoint, generation, received: remoteFiles }
+    : plan;
 }

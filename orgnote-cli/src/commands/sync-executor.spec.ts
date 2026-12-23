@@ -44,7 +44,7 @@ test('createExecutor returns successful remote deletion result', async () => {
   const result = await executor.deleteRemote('/notes/deleted.org', 8);
 
   expect(result).toEqual({ status: 'ok', version: 9 });
-  expect(deleteFile).toHaveBeenCalledWith('/notes/deleted.org', 8);
+  expect(deleteFile).toHaveBeenCalledWith('/notes/deleted.org', 8, undefined);
 });
 
 test('createExecutor returns current server version after delete conflict', async () => {

@@ -11,6 +11,7 @@ import type {
 } from 'orgnote-api';
 import type { VersionConflictResponse } from 'orgnote-api/remote-api';
 import {
+  captureSyncReplay,
   createSyncPlan,
   processUpload,
   processDownload,
@@ -54,10 +55,14 @@ const isConflictError = (
 
 const extractConflictVersion = (
   error: AxiosError<VersionConflictResponse>
-): number => error.response?.data?.serverVersion ?? 0;
+): number => {
+  const version = error.response?.data?.serverVersion;
+  if (!version) throw new Error('Sync rejected. Review required.');
+  return version;
+};
 
 const uploadFile =
-  (api: Api) =>
+  (api: Api, generation?: string) =>
   async (
     file: UploadSnapshot,
     expectedVersion: number
@@ -69,7 +74,8 @@ const uploadFile =
         relativePath,
         formData,
         file.contentHash,
-        expectedVersion || undefined
+        expectedVersion || undefined,
+        generation
       )
     )();
 
@@ -95,9 +101,9 @@ const fetchFileContent =
   };
 
 const deleteRemoteFile =
-  (api: Api) =>
+  (api: Api, generation?: string) =>
   async (path: string, expectedVersion: number): Promise<DeleteResult> => {
-    const result = await to(() => api.sync.deleteFile(path, expectedVersion))();
+    const result = await to(() => api.sync.deleteFile(path, expectedVersion, generation))();
     if (result.isOk())
       return { status: 'ok', version: result.value.data.data?.version ?? 0 };
     if (isConflictError(result.error)) {
@@ -109,10 +115,10 @@ const deleteRemoteFile =
     throw result.error;
   };
 
-export const createExecutor = (api: Api): SyncExecutor => ({
-  upload: uploadFile(api),
+export const createExecutor = (api: Api, generation?: string): SyncExecutor => ({
+  upload: uploadFile(api, generation),
   fetchContent: fetchFileContent(api),
-  deleteRemote: deleteRemoteFile(api),
+  deleteRemote: deleteRemoteFile(api, generation),
 });
 
 const logPlanSummary = (plan: SyncPlan): void => {
@@ -231,7 +237,7 @@ const initDependencies = (
 ): SyncDependencies => ({
   api: getApi(config),
   fs: createNodeFileSystem(config.rootFolder),
-  state: createSyncState(getSyncBinding(config)),
+  state: createSyncState(getSyncBinding(config), config.ignorePatterns),
   baseStore: createFileBaseContentStore(getSyncBinding(config)),
   ignorePatterns: config.ignorePatterns,
 });
@@ -253,9 +259,9 @@ const buildSyncPlan = async (
 
 const createSyncContext = (
   deps: SyncDependencies,
-  serverTime: string
+  { serverTime, generation }: SyncPlan
 ): SyncContext => ({
-  executor: createExecutor(deps.api),
+  executor: createExecutor(deps.api, generation),
   state: deps.state,
   fs: deps.fs,
   serverTime,
@@ -263,19 +269,11 @@ const createSyncContext = (
   recoverableWrites: true,
 });
 
-const runPlan = async (
+const reportUnresolved = async (
   deps: SyncDependencies,
-  allowRetry: boolean
-): Promise<SyncStats> => {
-  const { plan, serverTime } = await buildSyncPlan(deps);
-  if (plan.heldDeletions?.length) {
-    await deps.state.holdDeletions(plan.heldDeletions.map((file) => file.path));
-    if (deps.confirmDeletions) await reviewHeldDeletions(plan, deps.confirmDeletions);
-  }
-  logPlanSummary(plan);
-  const ctx = createSyncContext(deps, serverTime);
-  const { stats, stale } = await executePlan(plan, ctx);
-  if (stale && allowRetry) return runPlan(deps, false);
+  plan: SyncPlan,
+  stats: SyncStats
+): Promise<void> => {
   const { files } = await deps.state.get();
   const conflicts = Object.keys(files).filter(
     (path) => files[path].status === 'conflict'
@@ -289,8 +287,28 @@ const runPlan = async (
     stats.unresolved = unresolved;
     stats.errors = Math.max(stats.errors, unresolved.length);
   }
+};
+
+const runPlan = async (
+  deps: SyncDependencies,
+  allowRetry: boolean
+): Promise<SyncStats> => {
+  const { plan, serverTime } = await buildSyncPlan(deps);
+  if (plan.heldDeletions?.length) {
+    await deps.state.holdDeletions(plan.heldDeletions.map((file) => file.path));
+    if (deps.confirmDeletions) await reviewHeldDeletions(plan, deps.confirmDeletions);
+  }
+  logPlanSummary(plan);
+  deps.state.pinGeneration(plan.generation);
+  const ctx = createSyncContext(deps, plan);
+  const { stats, stale } = await executePlan(plan, ctx);
+  if (stale && allowRetry) return runPlan(deps, false);
+  await reportUnresolved(deps, plan, stats);
+  if (stats.errors) await captureSyncReplay(plan, deps.state);
   if (!stats.errors && plan.unchangedPaths.length)
     await deps.state.setSyncedAt(plan.unchangedPaths, serverTime);
+  if (!stats.errors && plan.checkpoint && plan.generation)
+    await deps.state.setCheckpoint?.(plan.checkpoint, plan.generation);
   if (!stats.errors && isPlanEmpty(plan))
     logger.info('Everything is up to date.');
   logStats(stats);

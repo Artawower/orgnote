@@ -34,6 +34,16 @@ jobs:
     env:
       DEPLOY_NAME: ${{ inputs.environment == 'deploy' && 'prod' || 'dev' }}
     steps:
+      - name: Require a tested minimum version before enabling history
+        if: vars.SYNC_HISTORY_ENABLED == 'true'
+        env:
+          MIN_VERSION: ${{ vars.SYNC_MIN_CLIENT_VERSION }}
+        run: |
+          if [[ ! "$MIN_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo '::error::Set SYNC_MIN_CLIENT_VERSION to a released generation-aware client version before migration.'
+            exit 1
+          fi
+
       - name: Require production replica set rollout approval
         if: inputs.environment == 'deploy' && vars.ORGNOTE_RS0_ROLLOUT_APPROVED != 'true'
         run: |
@@ -74,6 +84,8 @@ jobs:
 
             cat <<EOT > .env.${{ env.DEPLOY_NAME }}
             DEBUG=${{ inputs.debug }}
+            SYNC_HISTORY_ENABLED=${{ vars.SYNC_HISTORY_ENABLED == 'true' }}
+            SYNC_RESET_ENABLED=${{ vars.SYNC_RESET_ENABLED == 'true' }}
             MONGO_USERNAME=${{ secrets.MONGO_USERNAME }}
             MONGO_PASSWORD=${{ secrets.MONGO_PASSWORD }}
             GITHUB_ID=${{ secrets.OAUTH_GITHUB_ID }}
@@ -88,7 +100,7 @@ jobs:
             S3_BUCKET=${{ vars.S3_BUCKET || (inputs.environment == 'deploy' && secrets.S3_BUCKET_PROD || secrets.S3_BUCKET_DEV) }}
             S3_USE_SSL=false
             MAX_FILE_SIZE=52428800
-            MIN_CLIENT_VERSION=0.41.64
+            MIN_CLIENT_VERSION=${{ vars.SYNC_HISTORY_ENABLED == 'true' && vars.SYNC_MIN_CLIENT_VERSION || '0.41.64' }}
             EOT
 
             echo "${{ secrets.DOCKERHUB_TOKEN }}" | docker login --username=${{ secrets.DOCKERHUB_USERNAME }} --password-stdin

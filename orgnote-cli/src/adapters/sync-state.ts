@@ -5,17 +5,31 @@ import { getLogger } from '../logger.js';
 
 const logger = getLogger();
 
-export const createSyncState = (accountName: string): SyncState => {
+type PersistentSyncState = SyncState & {
+  pinGeneration: (generation?: string) => void;
+};
+
+export const createSyncState = (
+  accountName: string,
+  ignorePatterns: readonly string[] = []
+): PersistentSyncState => {
+  const scope = JSON.stringify(ignorePatterns);
   const onRecovery = (): void => {
     logger.warn(
       'Corrupted sync state was quarantined; rebuilding state with a full sync'
     );
   };
-  const { get, set } = initStore(accountName, onRecovery);
+  const { get, set, clear } = initStore(accountName, onRecovery);
+
+  const position = () => {
+    const feed = get('feed');
+    if (!feed) return;
+    const { generation, checkpoint, replay } = feed;
+    return feed.scope === scope ? { generation, checkpoint, replay } : { generation };
+  };
 
   const getData = (): SyncStateData => {
-    const files = get('files') ?? {};
-    return { files };
+    return { ...position(), files: get('files') ?? {} };
   };
 
   const saveData = (data: SyncStateData): void => {
@@ -24,6 +38,25 @@ export const createSyncState = (accountName: string): SyncState => {
 
   return {
     get: async () => getData(),
+
+    pinGeneration: (generation) => {
+      const feed = get('feed');
+      if (feed && feed.generation !== generation)
+        throw new Error('Sync generation changed. Review required.');
+      if (!feed && generation) set('feed', { generation });
+    },
+
+    saveReplay: async (replay, generation) => {
+      const feed = get('feed');
+      if (feed?.generation !== generation) throw new Error('Sync generation changed. Review required.');
+      set('feed', { ...position(), generation, scope, replay });
+    },
+
+    setCheckpoint: async (checkpoint, generation) => {
+      if (get('feed')?.generation !== generation)
+        throw new Error('Sync generation changed. Review required.');
+      set('feed', { generation, scope, checkpoint });
+    },
 
     getFile: async (path: string) => {
       const data = getData();
@@ -55,8 +88,6 @@ export const createSyncState = (accountName: string): SyncState => {
       saveData(data);
     },
 
-    clear: async () => {
-      set('files', {});
-    },
+    clear: async () => clear(),
   };
 };

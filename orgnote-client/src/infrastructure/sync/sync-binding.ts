@@ -10,6 +10,11 @@ export interface BoundSyncData extends SyncStateData {
   epoch?: string;
 }
 
+// Pinia persistence suppresses storage errors. A failed generation pin must stop writes.
+export const persistSyncPosition = (stateData: BoundSyncData): void => {
+  if (hasWindow()) window.localStorage.setItem('sync', JSON.stringify({ stateData }));
+};
+
 export const rotateSyncEpoch = (): string => {
   const epoch = crypto.randomUUID();
   if (hasWindow()) window.localStorage.setItem(epochKey, epoch);
@@ -43,14 +48,16 @@ export const bindSyncPlan = (
   profile: SyncProfile,
   currentProfile: () => SyncProfile | undefined,
 ) => {
+  const { identity, session } = profile;
+  if (data.value?.identity && data.value.identity !== identity)
+    throw new Error('Sync profile changed. Review and reset the local sync cache.');
   const epoch =
     data.value?.epoch && data.value.epoch === readEpoch() ? data.value.epoch : rotateSyncEpoch();
-  const { identity, session } = profile;
   if (data.value?.epoch !== epoch || !data.value.identity) {
-    data.value = { ...resetSyncData(data.value, epoch), identity };
+    const generation = data.value?.identity ? data.value.generation : undefined;
+    data.value = { ...resetSyncData(data.value, epoch), identity, generation };
   }
-  if (data.value.identity !== identity)
-    throw new Error('Sync profile changed. Review and reset the local sync cache.');
+  const checkpoint = data.value.replay?.checkpoint ?? data.value.checkpoint;
 
   const isCurrent = (): boolean => {
     const current = currentProfile();
@@ -64,7 +71,7 @@ export const bindSyncPlan = (
     );
   };
   const state = createSyncState(data, isCurrent);
-  return { planId: crypto.randomUUID(), epoch, fs: session.fs, state, isCurrent };
+  return { planId: crypto.randomUUID(), epoch, fs: session.fs, state, isCurrent, checkpoint };
 };
 
 export const bindBaseStore = (

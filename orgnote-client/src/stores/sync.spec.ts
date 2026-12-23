@@ -481,7 +481,7 @@ test('sync checkpoints unchanged files only after successful execution, not prev
   expect(store.stateData?.files[stablePath]?.syncedAt).toBe(plan.serverTime);
 });
 
-test('sync checkpoints a no-op and notifies about existing conflicts and blocked paths without logging', async () => {
+test('sync withholds checkpoints and notifies about existing conflicts and blocked paths without logging', async () => {
   const { useSyncStore } = await import('./sync');
   const store = useSyncStore();
   const plan = { ...createEmptyPlan(), unchangedPaths: [stablePath], blocked: ['/blocked.org'] };
@@ -495,7 +495,7 @@ test('sync checkpoints a no-op and notifies about existing conflicts and blocked
     conflictPath: '/copy.org',
   };
   await store.sync();
-  expect(store.stateData?.files[stablePath]?.syncedAt).toBe(plan.serverTime);
+  expect(store.stateData?.files[stablePath]?.syncedAt).toBe(stableFile.syncedAt);
   expect(store.stateData?.files['/note.org']?.syncedAt).toBe(stableFile.syncedAt);
   expect(mockEnqueuePlanOperations).not.toHaveBeenCalled();
   expect(mockNotify).toHaveBeenCalledWith(
@@ -551,4 +551,43 @@ test('sync persists deletion holds and upload attempts before a transfer can sta
     held: true,
     attempt: 'B',
   });
+});
+
+
+test('sync pins generation before transfers and advances only after an unblocked success', async () => {
+  const { useSyncStore } = await import('./sync');
+  const store = useSyncStore();
+  const plan = { ...createNonEmptyPlan(), generation: 'gen', checkpoint: 'next' };
+  mockCreateSyncPlan.mockResolvedValue(plan);
+  mockIsPlanEmpty.mockReturnValue(false);
+  await store.createPlan();
+  expect(store.stateData?.checkpoint).toBeUndefined();
+  mockEnqueuePlanOperations.mockImplementationOnce(async () => {
+    expect(store.stateData?.generation).toBe('gen');
+    throw new Error('failed');
+  });
+  await store.sync();
+  expect(store.stateData?.generation).toBe('gen');
+  expect(store.stateData?.checkpoint).toBeUndefined();
+  await store.sync();
+  expect(store.stateData?.checkpoint).toBe('next');
+  mockCreateSyncPlan.mockResolvedValue({ ...plan, checkpoint: 'held', blocked: ['/file'] });
+  await store.sync();
+  expect(store.stateData?.checkpoint).toBe('next');
+});
+
+test('sync rejects generation changes and downgrade after reauthentication', async () => {
+  const { useSyncStore } = await import('./sync');
+  const store = useSyncStore();
+  mockCreateSyncPlan.mockResolvedValueOnce({ ...createEmptyPlan(), generation: 'gen', checkpoint: 'one' });
+  mockIsPlanEmpty.mockReturnValueOnce(true);
+  await store.sync();
+  mockUserExists.value = false;
+  mockUserExists.value = true;
+  mockCreateSyncPlan.mockResolvedValueOnce({ ...createNonEmptyPlan(), generation: 'other', checkpoint: 'two' });
+  mockCreateSyncPlan.mockResolvedValueOnce(createNonEmptyPlan());
+  await store.sync();
+  await store.sync();
+  expect(store.stateData).toMatchObject({ generation: 'gen', checkpoint: 'one' });
+  expect(mockEnqueuePlanOperations).not.toHaveBeenCalled();
 });

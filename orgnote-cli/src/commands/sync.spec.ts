@@ -83,7 +83,8 @@ test('syncFiles replans once with the latest bytes and checkpoints only the fres
     'edit.org',
     expect.anything(),
     await hashContent(Buffer.from('C')),
-    1
+    1,
+    undefined
   );
   expect(state.setSyncedAt).toHaveBeenCalledTimes(1);
   expect(state.setSyncedAt).toHaveBeenCalledWith(['/stable.org'], freshTime);
@@ -163,5 +164,32 @@ test('syncFiles deletes a held remote revision only after reviewing the exact pl
   expect(sync.deleteFile).not.toHaveBeenCalled();
   expect(await syncFiles(config, approve)).toMatchObject({ errors: 0 });
   expect(approve).toHaveBeenCalledWith([{ path: '/stable.org', version: 1 }]);
-  expect(sync.deleteFile).toHaveBeenCalledWith('/stable.org', 1);
+  expect(sync.deleteFile).toHaveBeenCalledWith('/stable.org', 1, undefined);
+});
+
+const feed = (checkpoint: string, generation = 'gen1') => ({
+  data: { data: { ...changes().data.data, generation, checkpoint } },
+});
+
+test('syncFiles retains the last successful checkpoint on upload failure', async () => {
+  sync.syncChangesGet.mockResolvedValueOnce(feed('one')).mockResolvedValue(feed('two'));
+  await syncFiles(config);
+  write('new.org', 'B');
+  sync.uploadFile.mockRejectedValue(new Error('offline'));
+  expect(await syncFiles(config)).toMatchObject({ errors: 1 });
+  expect(sync.uploadFile.mock.lastCall?.[4]).toBe('gen1');
+  expect(await state.get()).toMatchObject({ generation: 'gen1', checkpoint: 'one' });
+  expect(sync.syncChangesGet.mock.lastCall?.[3].headers['X-Sync-Checkpoint']).toBe('one');
+});
+
+test('syncFiles rejects a new generation after an interrupted first upload', async () => {
+  write('new.org', 'B');
+  sync.syncChangesGet.mockResolvedValueOnce(feed('one')).mockResolvedValue(feed('two', 'gen2'));
+  sync.uploadFile.mockRejectedValue(new Error('offline'));
+  await syncFiles(config);
+  expect((await state.get()).generation).toBe('gen1');
+  expect((await state.get()).checkpoint).toBeUndefined();
+  await expect(syncFiles(config)).rejects.toThrow(/review/i);
+  expect(sync.uploadFile).toHaveBeenCalledOnce();
+  expect(sync.deleteFile).not.toHaveBeenCalled();
 });

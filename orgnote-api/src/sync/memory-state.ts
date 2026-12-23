@@ -3,14 +3,15 @@ import type { SyncState, SyncStateData } from './types';
 
 export function createMemorySyncState(
   initial?: Partial<SyncStateData>
-): SyncState {
+): SyncState & { pinGeneration(generation?: string): void } {
   const data: SyncStateData = {
+    ...initial,
     files: { ...initial?.files },
   };
 
   return {
     async get() {
-      return { files: { ...data.files } };
+      return { ...data, files: { ...data.files } };
     },
 
     async getFile(path) {
@@ -23,6 +24,25 @@ export function createMemorySyncState(
 
     async holdDeletions(paths) {
       data.files = withDeletionHolds(data.files, paths);
+    },
+
+    pinGeneration(generation) {
+      if (data.generation && data.generation !== generation)
+        throw new Error('Sync generation changed. Review required.');
+      if (generation) data.generation = generation;
+    },
+
+    async saveReplay(replay, generation) {
+      if (data.generation !== generation)
+        throw new Error('Sync generation changed. Review required.');
+      data.replay = replay;
+    },
+
+    async setCheckpoint(checkpoint, generation) {
+      if (data.generation && generation !== data.generation)
+        throw new Error('Sync generation changed. Review required.');
+      delete data.replay;
+      Object.assign(data, { checkpoint, generation });
     },
 
     async setSyncedAt(paths, syncedAt) {
@@ -38,6 +58,9 @@ export function createMemorySyncState(
 
     async clear() {
       data.files = {};
+      delete data.replay;
+      delete data.checkpoint;
+      delete data.generation;
     },
   };
 }

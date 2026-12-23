@@ -39,6 +39,8 @@ type StorageUsageStore interface {
 }
 
 type SyncService struct {
+	resetEnabled        bool
+	history             *repositories.FileMetadataRepository
 	fileMetadataRepo    FileMetadataStore
 	storageUsageRepo    StorageUsageStore
 	notificationService *NotificationService
@@ -48,6 +50,7 @@ type SyncService struct {
 }
 
 type SyncServiceConfig struct {
+	EnableReset  bool
 	MaxFileSize  int64
 	TombstoneTTL time.Duration
 }
@@ -72,6 +75,7 @@ func NewSyncService(
 	config SyncServiceConfig,
 ) *SyncService {
 	return &SyncService{
+		resetEnabled:        config.EnableReset,
 		fileMetadataRepo:    fileMetadataRepo,
 		storageUsageRepo:    storageUsageRepo,
 		notificationService: notificationService,
@@ -82,6 +86,13 @@ func NewSyncService(
 }
 
 func (s *SyncService) GetChanges(userID primitive.ObjectID, since time.Time, limit int, cursor *string) (*ChangesResult, error) {
+	if s.HistoryEnabled() {
+		return s.legacyChanges(userID, since, limit, cursor)
+	}
+	return s.timestampChanges(userID, since, limit, cursor)
+}
+
+func (s *SyncService) timestampChanges(userID primitive.ObjectID, since time.Time, limit int, cursor *string) (*ChangesResult, error) {
 	// A write after the query starts must still be visible to the next poll.
 	checkpoint := time.Now()
 	result, err := s.fileMetadataRepo.GetChanges(userID, since, limit, cursor)
@@ -98,6 +109,10 @@ func (s *SyncService) GetChanges(userID primitive.ObjectID, since time.Time, lim
 }
 
 func (s *SyncService) UploadFile(userID primitive.ObjectID, filePath string, content []byte, clientHash string, spaceLimit int64, expectedVersion *int, clientSocketID string) (*UploadResult, error) {
+	return s.UploadWithGeneration("", userID, filePath, content, clientHash, spaceLimit, expectedVersion, clientSocketID)
+}
+
+func (s *SyncService) UploadWithGeneration(generation string, userID primitive.ObjectID, filePath string, content []byte, clientHash string, spaceLimit int64, expectedVersion *int, clientSocketID string) (*UploadResult, error) {
 	filePath = tools.NormalizeFilePath(filePath)
 
 	if int64(len(content)) > s.maxFileSize {
@@ -121,7 +136,19 @@ func (s *SyncService) UploadFile(userID primitive.ObjectID, filePath string, con
 		return nil, versionError
 	}
 
-	storageDelta := uploadStorageDelta(existingMetadata, int64(len(content)))
+	mutation := repositories.SyncMutation{
+		Owner: userID, Generation: generation, Path: filePath, Expected: expectedVersion,
+		Hash: computedHash, Size: int64(len(content)), Limit: spaceLimit,
+	}
+	delta := uploadStorageDelta(existingMetadata, mutation.Size)
+	if s.HistoryEnabled() {
+		return s.publishUpload(mutation, content, clientSocketID, delta)
+	}
+	return s.legacyUpload(mutation, content, clientSocketID, delta)
+}
+
+func (s *SyncService) legacyUpload(change repositories.SyncMutation, content []byte, clientSocketID string, storageDelta int64) (*UploadResult, error) {
+	userID, spaceLimit := change.Owner, change.Limit
 	if err := s.ensureStorageCounter(userID); err != nil {
 		return nil, err
 	}
@@ -134,12 +161,12 @@ func (s *SyncService) UploadFile(userID primitive.ObjectID, filePath string, con
 		defer s.releaseReservedStorage(userID, &reservedStorage)
 	}
 
-	uploaded, err := s.uploadBlobIfNeeded(userID.Hex(), computedHash, content)
+	uploaded, err := s.uploadBlobIfNeeded(userID.Hex(), change.Hash, content)
 	if err != nil {
 		return nil, fmt.Errorf("sync service: upload: %v", err)
 	}
 
-	metadata, err := s.fileMetadataRepo.Upsert(userID, filePath, computedHash, int64(len(content)), expectedVersion)
+	metadata, err := s.fileMetadataRepo.Upsert(userID, change.Path, change.Hash, change.Size, change.Expected)
 	if err != nil {
 		return nil, fmt.Errorf("sync service: upload: upsert metadata: %w", err)
 	}
@@ -292,10 +319,21 @@ func (s *SyncService) DownloadFile(userID primitive.ObjectID, filePath string) (
 }
 
 func (s *SyncService) DeleteFile(userID primitive.ObjectID, filePath string, expectedVersion *int, clientSocketID string) (*models.FileMetadata, error) {
+	return s.DeleteWithGeneration("", userID, filePath, expectedVersion, clientSocketID)
+}
+
+func (s *SyncService) DeleteWithGeneration(generation string, userID primitive.ObjectID, filePath string, expectedVersion *int, clientSocketID string) (*models.FileMetadata, error) {
 	if expectedVersion == nil || *expectedVersion <= 0 {
 		return nil, ErrVersionMismatch
 	}
 	filePath = tools.NormalizeFilePath(filePath)
+	if s.HistoryEnabled() {
+		if err := s.ensureStorageCounter(userID); err != nil {
+			return nil, err
+		}
+		mutation := repositories.SyncMutation{Owner: userID, Generation: generation, Path: filePath, Expected: expectedVersion, Delete: true}
+		return s.publish(mutation, clientSocketID)
+	}
 	metadata, err := s.fileMetadataRepo.SoftDeleteByPath(userID, filePath, expectedVersion)
 	if err != nil {
 		return nil, fmt.Errorf("sync service: delete: %w", err)
@@ -313,6 +351,9 @@ func (s *SyncService) DeleteFile(userID primitive.ObjectID, filePath string, exp
 }
 
 func (s *SyncService) RunGarbageCollection(userID primitive.ObjectID) error {
+	if s.HistoryEnabled() {
+		return s.previewOrphans(userID)
+	}
 	referencedHashes, err := s.fileMetadataRepo.GetReferencedHashes(userID)
 	if err != nil {
 		return fmt.Errorf("sync service: gc: get referenced hashes: %v", err)

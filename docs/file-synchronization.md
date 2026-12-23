@@ -363,21 +363,47 @@ These endpoints are registered by the sync handler and wired from `main.go`.
 
 #### Database deployment
 
-The Compose stacks run one authenticated MongoDB member (`rs0`). The backend waits for a primary before migrations. See the [upgrade and rollback procedure](../orgnote-backend/mongo/README.md) before the first deployment. Replica set support alone does not make the current metadata, blob and quota writes atomic; the existing feed still uses timestamps.
+The Compose stacks run one authenticated MongoDB member (`rs0`). The backend waits for a primary before migrations. See the [upgrade and rollback procedure](../orgnote-backend/mongo/README.md) before the first deployment. The legacy protocol is the default. Enabling the replica set alone does not enable history.
+
+#### Enabling revision history
+
+1. Verify `sh mongo/smoke.sh` in `orgnote-backend` on a Docker + Go host. It uses a temporary authenticated replica set, not the production database. Verify the backup, restore procedure and object-store capacity.
+2. Stop **all** other writers, including old backend binaries. Set `SYNC_HISTORY_ENABLED=true` for one backend in the environment file (or the GitHub deployment environment variable). Before writing the activation marker, the backend decodes all existing rows and rejects missing identities, nonpositive versions or live files without hashes. Repair these from verified backups; never invent missing hashes. The single-instance migration verifies transaction support, adds indexes, assigns sequence zero to pre-existing paths, seeds only the current version or tombstone, and recomputes active storage usage. A failed migration resumes on restart. Never mix old and new backends.
+3. After activation the database marker prevents this binary from restarting in legacy mode. Leave the flag on. Rollback requires a coordinated restore of the compatible database and object store, not a switch to an older writer. Validate dev before production.
+4. Leave `SYNC_RESET_ENABLED` **off**. There is no guided rebind yet; existing devices stop after a reset, and re-adding files can conflict with retained tombstones. The single transaction can also time out on large accounts. History does not require reset.
+5. Before production activation, require a released generation-aware client via `MIN_CLIENT_VERSION` (`SYNC_MIN_CLIENT_VERSION` in the GitHub deployment environment) and retire legacy CLI installations separately. Version middleware alone does not reject missing headers. Do not enable reset based on version numbers alone.
+
+A write stages the hash-verified blob before publication. The transaction locks the owner's `sync_heads` row, validates generation, version and quota, retains immutable `sync_revisions` records and updates `file_metadata`, `usedSpace` and the owner's sequence together. No notification or external upload runs in the retryable transaction. Quota counts live file bytes, not retained copies. The legacy hourly quota rewrite is disabled in this mode.
+
+Authenticated history endpoints under `/sync`:
+
+- `GET /history?path=...&before=...&limit=...` lists metadata newest first (`before` exclusive; default 100, maximum 500).
+- `GET /history/download?path=...&version=...` reads verified bytes for the authenticated owner only. A tombstone has no downloadable content.
+- `POST /history/restore?path=...&version=...&expectedVersion=...` requires `X-Sync-Generation`. It publishes a new version only when the current version matches, even when restoring over a tombstone.
+
+#### Remote reset
+
+When enabled, send `X-Sync-Generation` to `POST /sync/reset/preview`. Review the live-file count. After explicit approval send the returned token as the JSON `token` field to `POST /sync/reset/confirm` within five minutes. An intervening write, another preview, generation change or replay invalidates the token. A single transaction retains revisions, tombstones live paths, clears the active quota counter and rotates the generation. Large resets can exceed transaction limits and abort. This is not a permanent purge.
+
+After reset the server rejects legacy change requests and mutations without the current generation. Previously bound devices must stop on HTTP 409; do not retry using a new generation. Preserve the previous vault, review differences, clear the old sync binding and connect an empty vault. Copy back only reviewed changes. A nonempty vault without a generation cannot bind automatically after a reset.
 
 #### Incremental remote changes
 
-`GET /sync/changes` returns remote file changes since a timestamp and cursor. The backend uses:
+Clients request `GET /sync/changes` with `X-Sync-Protocol: 2`. With history enabled, `X-Sync-Checkpoint` resumes a completed range; `cursor` continues pages within one fixed upper sequence and generation. New clients bootstrap without a timestamp. Results are latest metadata per path, not an event log. A row updated past the current upper bound appears in the next round. Page and checkpoint tokens are owner-scoped; authorization still comes from the authenticated request. There is no time-based expiry while tombstones are retained.
+
+Preview never commits a checkpoint. Execution pins the generation before writes, sends it on PUT and DELETE, and commits the checkpoint on success. After an incomplete round, the state may instead store a replay position together with unresolved remote metadata. The next scan merges that metadata with the newer delta. Missing, mismatched or downgraded generations require review. A legacy server does not advertise a checkpoint; unbound clients fall back to the old timestamp request.
+
+The legacy backend uses:
 
 - `updatedAt`
 - `_id`
 - pagination cursor
 
-The legacy feed orders by timestamp and ID. The backend takes `serverTime` before reading. Consumers keep the first page’s checkpoint and reject repeated cursors. The next poll includes the boundary millisecond; the planner reconciles duplicate revisions. This is not commit ordering: a delayed write with an older timestamp can still be missed. A durable change cursor is not yet available.
+The legacy feed orders by timestamp and ID. The backend takes `serverTime` before reading. Consumers keep the first page’s checkpoint and reject repeated cursors. The next poll includes the boundary millisecond; the planner reconciles duplicate revisions. This is not commit ordering: a delayed write with an older timestamp can still be missed.
 
 #### Upload behavior
 
-Upload flow on the server:
+Legacy upload flow on the server:
 
 1. normalize file path
 2. enforce maximum file size
@@ -691,7 +717,7 @@ The backend rejects uploads when:
 
 ### Tombstone cleanup and blob garbage collection
 
-The backend eventually cleans old tombstones and garbage-collects unreferenced blobs that are old enough.
+The legacy collector can remove old tombstones and unreferenced blobs. With history enabled, collection is dry-run only. It counts orphan candidates older than 24 hours after checking both current files and retained revisions. No history, tombstones or candidate blobs are deleted. This preserves conflict alternatives but means physical storage can grow beyond live quota. Monitor storage and keep destructive cleanup disabled until a retention and concurrent-write policy is verified.
 
 ---
 

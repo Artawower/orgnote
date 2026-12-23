@@ -35,7 +35,18 @@ export interface SyncedFile {
   deletionHeld?: boolean;
 }
 
-export interface SyncStateData {
+export interface SyncPosition {
+  checkpoint?: string;
+  generation?: string;
+}
+
+export interface SyncReplay {
+  checkpoint: string;
+  files: RemoteFile[];
+}
+
+export interface SyncStateData extends SyncPosition {
+  replay?: SyncReplay;
   files: Record<string, SyncedFile>;
 }
 
@@ -44,6 +55,8 @@ export interface SyncState {
   getFile(path: string): Promise<SyncedFile | null>;
   setFile(path: string, file: SyncedFile): Promise<void>;
   holdDeletions(paths: readonly string[]): Promise<void>;
+  saveReplay?(replay: SyncReplay, generation: string): Promise<void>;
+  setCheckpoint?(checkpoint: string, generation: string): Promise<void>;
   setSyncedAt(paths: readonly string[], syncedAt: string): Promise<void>;
   removeFile(path: string): Promise<void>;
   clear(): Promise<void>;
@@ -95,7 +108,8 @@ export interface SyncExecutor {
   ) => Promise<DeleteResult>;
 }
 
-export interface SyncPlan {
+export interface SyncPlan extends SyncPosition {
+  received?: RemoteFile[];
   blocked?: string[];
   heldDeletions?: PlannedDeletion[];
   toUpload: LocalFile[];
