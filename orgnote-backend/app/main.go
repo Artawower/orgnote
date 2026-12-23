@@ -95,6 +95,11 @@ func main() {
 		log.Fatal().Err(err).Msg("failed to initialize file metadata indexes")
 		return
 	}
+	historyEnabled := os.Getenv("SYNC_HISTORY_ENABLED") == "true"
+	if err = fileMetadataRepository.PrepareHistory(historyEnabled); err != nil {
+		log.Fatal().Err(err).Msg("failed to prepare sync history")
+		return
+	}
 	storageUsageCron := cron.New()
 	defer storageUsageCron.Stop()
 	if _, err := storageUsageCron.AddFunc("@hourly", func() {
@@ -108,7 +113,9 @@ func main() {
 		log.Fatal().Err(err).Msg("failed to schedule storage usage reconciliation")
 		return
 	}
-	storageUsageCron.Start()
+	if !historyEnabled {
+		storageUsageCron.Start()
+	}
 
 	blobStorage, err := infrastructure.NewS3Storage(infrastructure.S3Config{
 		Endpoint:        config.S3Endpoint,
@@ -164,11 +171,15 @@ func main() {
 		notificationService,
 		blobStorage,
 		services.SyncServiceConfig{
+			EnableReset:  os.Getenv("SYNC_RESET_ENABLED") == "true",
 			MaxFileSize:  config.MaxFileSize,
 			TombstoneTTL: time.Duration(config.TombstoneTTL) * 24 * time.Hour,
 		},
 	)
 
+	if historyEnabled {
+		syncService.EnableHistory(fileMetadataRepository)
+	}
 	orgNoteMetaService := services.NewOrgNoteMetaService(services.OrgNoteMetaConfig{
 		ClientRepoName:  config.GithubClientRepoName,
 		ClientRepoOwner: config.GithubClientOwner,

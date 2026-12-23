@@ -25,6 +25,15 @@ export const createSyncState = (
   const update = (files: SyncStateData['files']) => save({ ...data.value, files });
   return {
     get: async () => data.value ?? { files: {} },
+    saveReplay: async (replay, generation) => {
+      if (data.value?.generation !== generation) throw new Error('Sync generation changed. Review required.');
+      save({ ...data.value, replay });
+    },
+    setCheckpoint: async (checkpoint, generation) => {
+      if (data.value?.generation !== generation)
+        throw new Error('Sync generation changed. Review required.');
+      save({ ...data.value, checkpoint, generation, replay: undefined });
+    },
     getFile: async (path) => data.value?.files[path] ?? null,
     setFile: async (path, file) => update({ ...data.value?.files, [path]: file }),
     holdDeletions: async (paths) => {

@@ -36,7 +36,7 @@ const createSyncContextProvider = (): SyncContextProvider => ({
     const { fs, state, epoch } = binding;
     const buffers = useBufferStore();
     return {
-      executor: createSyncExecutor(),
+      executor: createSyncExecutor(syncStore.currentPlan?.generation),
       state,
       fs,
       serverTime,

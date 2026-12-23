@@ -16,10 +16,20 @@ const fallbackFilename = 'file';
 const isConflictError = (error: unknown): error is AxiosError<VersionConflictResponse> =>
   axios.isAxiosError(error) && error.response?.status === 409;
 
-const extractConflictVersion = (error: AxiosError<VersionConflictResponse>): number =>
-  error.response?.data?.serverVersion ?? 0;
+const extractConflictVersion = (error: AxiosError<VersionConflictResponse>): number => {
+  const version = error.response?.data?.serverVersion;
+  if (!version) throw new Error('Sync rejected. Review required.');
+  return version;
+};
 
-const uploadFile = async (file: UploadSnapshot, expectedVersion: number): Promise<UploadResult> => {
+const generationOptions = (generation?: string) =>
+  generation ? { headers: { 'X-Sync-Generation': generation } } : undefined;
+
+const uploadFile = async (
+  file: UploadSnapshot,
+  expectedVersion: number,
+  generation?: string,
+): Promise<UploadResult> => {
   const { contentHash, content } = file;
   const blob = new File([new Uint8Array(content)], file.path.split('/').pop() ?? fallbackFilename);
   const result = await to(sdk.sync.syncFilesPut)(
@@ -27,6 +37,7 @@ const uploadFile = async (file: UploadSnapshot, expectedVersion: number): Promis
     blob,
     contentHash,
     expectedVersion || undefined,
+    generationOptions(generation),
   );
 
   if (result.isOk()) {
@@ -49,8 +60,16 @@ const fetchFileContent = async (file: RemoteFile): Promise<Uint8Array> => {
   return validateSyncFileResponse(response, file);
 };
 
-const deleteRemoteFile = async (path: string, expectedVersion: number): Promise<DeleteResult> => {
-  const result = await to(sdk.sync.syncFilesDelete)(path, expectedVersion);
+const deleteRemoteFile = async (
+  path: string,
+  expectedVersion: number,
+  generation?: string,
+): Promise<DeleteResult> => {
+  const result = await to(sdk.sync.syncFilesDelete)(
+    path,
+    expectedVersion,
+    generationOptions(generation),
+  );
   if (result.isOk()) return { status: 'ok', version: result.value.data.data?.version ?? 0 };
   if (isConflictError(result.error)) {
     return { status: 'conflict', serverVersion: extractConflictVersion(result.error) };
@@ -58,8 +77,8 @@ const deleteRemoteFile = async (path: string, expectedVersion: number): Promise<
   throw result.error;
 };
 
-export const createSyncExecutor = (): SyncExecutor => ({
-  upload: uploadFile,
+export const createSyncExecutor = (generation?: string): SyncExecutor => ({
+  upload: (file, version) => uploadFile(file, version, generation),
   fetchContent: fetchFileContent,
-  deleteRemote: deleteRemoteFile,
+  deleteRemote: (path, version) => deleteRemoteFile(path, version, generation),
 });

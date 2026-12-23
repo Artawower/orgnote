@@ -12,10 +12,11 @@ type SyncApi = ReturnType<typeof SyncApiFactory> & {
     filePath: string,
     formData: FormData,
     contentHash?: string,
-    expectedVersion?: number
+    expectedVersion?: number,
+    generation?: string
   ) => Promise<AxiosResponse<HandlersHttpResponseFileUploadResponseAny>>;
   downloadFile: (path: string) => Promise<AxiosResponse<Buffer>>;
-  deleteFile: (path: string, version: number) => Promise<AxiosResponse<HandlersHttpResponseModelsFileMetadataAny>>;
+  deleteFile: (path: string, version: number, generation?: string) => Promise<AxiosResponse<HandlersHttpResponseModelsFileMetadataAny>>;
 };
 
 export type Api = {
@@ -38,7 +39,8 @@ export function getApi(c: OrgNotePublishedConfig): Api {
     _filePath: string,
     formData: FormData,
     contentHash?: string,
-    expectedVersion?: number
+    expectedVersion?: number,
+    generation?: string
   ): Promise<AxiosResponse<HandlersHttpResponseFileUploadResponseAny>> => {
     if (expectedVersion !== undefined) {
       formData.append('expectedVersion', String(expectedVersion));
@@ -46,6 +48,7 @@ export function getApi(c: OrgNotePublishedConfig): Api {
 
     const headers = {
       ...formData.getHeaders(),
+      ...(generation ? { 'X-Sync-Generation': generation } : {}),
       ...(contentHash ? { 'x-content-hash': contentHash } : {}),
     };
 
@@ -63,13 +66,15 @@ export function getApi(c: OrgNotePublishedConfig): Api {
 
   const deleteFile = async (
     path: string,
-    version: number
+    version: number,
+    generation?: string
   ): Promise<AxiosResponse<HandlersHttpResponseModelsFileMetadataAny>> => {
     if (!Number.isSafeInteger(version) || version <= 0) {
       throw new Error('Remote deletion requires a confirmed version');
     }
     return axiosInstance.delete('/sync/files', {
       params: { path, version },
+      headers: generation ? { 'X-Sync-Generation': generation } : undefined,
     });
   };
 

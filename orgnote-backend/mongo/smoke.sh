@@ -14,7 +14,7 @@ cleanup() {
 }
 
 start() {
-  docker run -d --network "$name" --name "$name" --hostname "$name" \
+  docker run -d -p 127.0.0.1::27017 --network "$name" --name "$name" --hostname "$name" \
     -e MONGO_INITDB_ROOT_USERNAME -e MONGO_INITDB_ROOT_PASSWORD \
     -e ORGNOTE_MONGO_MEMBER="$name" -v "$name:/data/db" -v "$PWD:/opt/orgnote:ro" \
     "$@" >/dev/null
@@ -83,3 +83,8 @@ query 'assert.eq(2, files.count()); assert.eq(1, files.getDB().history.count());
 cleanup
 replica
 query 'assert.eq(0, files.count());'
+
+# Let the Go driver exercise the repository against the disposable primary.
+export ORGNOTE_TEST_MONGO_ADDR
+ORGNOTE_TEST_MONGO_ADDR=$(docker port "$name" 27017/tcp)
+(cd .. && go test -race -count=1 -run '^TestSyncReplica' ./app/repositories)

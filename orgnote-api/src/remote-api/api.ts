@@ -527,6 +527,9 @@ export interface ModelsUserPersonalInfo {
  * @interface SyncChangesResponse
  */
 export interface SyncChangesResponse {
+    'generation'?: string;
+    'checkpoint'?: string;
+    'reviewRequired'?: boolean;
     /**
      * 
      * @type {Array<FileChange>}

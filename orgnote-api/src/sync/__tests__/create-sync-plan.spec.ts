@@ -3,13 +3,21 @@ import type { DiskFile, FileSystem } from '../../models/file-system';
 import { createMemorySyncState } from '../memory-state';
 import { createSyncPlan } from '../create-sync-plan';
 import { hashContent } from '../utils/content-hash';
-import type { RemoteFile, SyncApi } from '../types';
+import type { RemoteFile, SyncApi, SyncedFile } from '../types';
 
-const createSyncApiMock = (changes: RemoteFile[] = []): SyncApi => {
+const createSyncApiMock = (
+  changes: RemoteFile[] = [],
+  position?: {
+    checkpoint: string;
+    generation: string;
+    reviewRequired?: boolean;
+  }
+): SyncApi => {
   const syncChangesGet = vi.fn(async () => ({
     data: {
       data: {
         changes,
+        ...position,
         hasMore: false,
         serverTime: '2024-01-01T00:00:00Z',
       },
@@ -507,4 +515,141 @@ test('createSyncPlan never releases a held deletion when a download repopulates 
   expect(next.toDeleteRemote).toEqual([]);
   expect(next.blocked).toEqual(['/old.org']);
   expect(next.unchangedPaths).toEqual([entry.path]);
+});
+
+const saved = { checkpoint: 'prior', generation: 'epoch' };
+const next = { ...saved, checkpoint: 'next' };
+const boundState = (file: SyncedFile = tracked) => ({
+  ...createMemorySyncState(),
+  get: async () => ({ files: { [entry.path]: file }, ...saved }),
+  setCheckpoint: vi.fn(),
+});
+
+test('createSyncPlan returns but never persists the checkpoint during preview', async () => {
+  const state = boundState();
+  const api = createSyncApiMock([], next);
+  const fs = createFsMock([entry], bytes);
+  const plan = await createSyncPlan({ state, api, fs, rootPath: '/' });
+  expect(plan).toMatchObject(next);
+  expect(api.syncChangesGet).toHaveBeenCalledWith(undefined, 100, undefined, {
+    headers: { 'X-Sync-Protocol': '2', 'X-Sync-Checkpoint': 'prior' },
+  });
+  expect(state.setCheckpoint).not.toHaveBeenCalled();
+});
+
+test('createSyncPlan requests a full feed for attempted uploads without rebinding', async () => {
+  const state = boundState({ ...tracked, attemptedHash: 'pending' });
+  const api = createSyncApiMock([], { ...next, generation: 'other' });
+  const fs = createFsMock([entry], bytes);
+  await expect(
+    createSyncPlan({ state, api, fs, rootPath: '/' })
+  ).rejects.toThrow('Review required');
+  expect(api.syncChangesGet).toHaveBeenCalledWith(undefined, 100, undefined, {
+    headers: { 'X-Sync-Protocol': '2' },
+  });
+  expect(state.setCheckpoint).not.toHaveBeenCalled();
+});
+
+test('createSyncPlan uses timestamps only after detecting a legacy server', async () => {
+  const state = createMemorySyncState({ files: { [entry.path]: tracked } });
+  const api = createSyncApiMock();
+  const fs = createFsMock([entry], bytes);
+  const plan = await createSyncPlan({ state, api, fs, rootPath: '/' });
+  expect(vi.mocked(api.syncChangesGet).mock.calls).toEqual([
+    [undefined, 100, undefined, { headers: { 'X-Sync-Protocol': '2' } }],
+    [Date.parse(tracked.syncedAt), 100, undefined],
+  ]);
+  expect(plan).not.toHaveProperty('checkpoint');
+});
+
+test('createSyncPlan starts the first v2 feed without a legacy timestamp', async () => {
+  const state = createMemorySyncState({ files: { [entry.path]: tracked } });
+  const api = createSyncApiMock([], next);
+  const fs = createFsMock([entry], bytes);
+  const plan = await createSyncPlan({ state, api, fs, rootPath: '/' });
+  expect(plan).toMatchObject(next);
+  expect(api.syncChangesGet).toHaveBeenCalledExactlyOnceWith(
+    undefined,
+    100,
+    undefined,
+    {
+      headers: { 'X-Sync-Protocol': '2' },
+    }
+  );
+});
+
+test('createSyncPlan refuses to rebind a nonempty vault after a reset even with no saved state', async () => {
+  const api = createSyncApiMock([], { ...next, reviewRequired: true });
+  const state = createMemorySyncState();
+  await expect(
+    createSyncPlan({
+      state,
+      api,
+      fs: createFsMock([entry], bytes),
+      rootPath: '/',
+    })
+  ).rejects.toThrow('Remote reset');
+  const plan = await createSyncPlan({
+    state,
+    api,
+    fs: createFsMock([], bytes),
+    rootPath: '/',
+  });
+  expect(plan.generation).toBe(next.generation);
+  expect(await state.get()).toEqual({ files: {} });
+});
+
+test('createSyncPlan replays an unapplied change without fetching the failed page again', async () => {
+  const { captureSyncReplay } = await import('../replay');
+  const file = {
+    path: '/unread.org',
+    version: 1,
+    deleted: false,
+    updatedAt: tracked.syncedAt!,
+  };
+  const state = createMemorySyncState(saved);
+  const fs = createFsMock([], bytes);
+  const input = { state, fs, rootPath: '/' };
+  const failed = await createSyncPlan({
+    ...input,
+    api: createSyncApiMock([file], next),
+  });
+  await captureSyncReplay(failed, state);
+  expect((await state.get()).checkpoint).toBe(saved.checkpoint);
+  const restart = createMemorySyncState(await state.get());
+  const api = createSyncApiMock([], next);
+  const retry = await createSyncPlan({ ...input, state: restart, api });
+  expect(retry.toDownload).toEqual([file]);
+  expect(api.syncChangesGet).toHaveBeenCalledWith(undefined, 100, undefined, {
+    headers: { 'X-Sync-Protocol': '2', 'X-Sync-Checkpoint': 'next' },
+  });
+  const newer = { ...file, version: 2 };
+  const updated = await createSyncPlan({
+    ...input,
+    state: restart,
+    api: createSyncApiMock([newer], next),
+  });
+  expect(updated.toDownload).toEqual([newer]);
+  await restart.setCheckpoint?.(next.checkpoint, next.generation);
+  expect((await restart.get()).replay).toBeUndefined();
+});
+
+test('createSyncPlan replays edit-delete conflicts but drops untracked absent tombstones', async () => {
+  const { captureSyncReplay } = await import('../replay');
+  const edited = {
+    path: entry.path,
+    version: 2,
+    deleted: true,
+    updatedAt: tracked.syncedAt!,
+  };
+  const absent = { ...edited, path: '/gone.org' };
+  const state = createMemorySyncState(saved);
+  const plan = await createSyncPlan({
+    api: createSyncApiMock([edited, absent], next),
+    state,
+    fs: createFsMock([entry], bytes),
+    rootPath: '/',
+  });
+  await captureSyncReplay(plan, state);
+  expect((await state.get()).replay?.files).toEqual([edited]);
 });

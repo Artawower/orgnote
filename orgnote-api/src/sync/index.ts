@@ -1,3 +1,4 @@
+export { captureSyncReplay } from './replay';
 export { createSyncPlan } from './create-sync-plan';
 export { createPlan } from './plan';
 export { createMemorySyncState } from './memory-state';
@@ -22,7 +23,11 @@ export type {
   InvalidSyncFileResponseDetails,
   InvalidSyncFileResponseReason,
 } from './download-response';
-export { recoverState, withDeletionHolds, reviewHeldDeletions } from './recovery';
+export {
+  recoverState,
+  withDeletionHolds,
+  reviewHeldDeletions,
+} from './recovery';
 export { getOldestSyncedAt } from './utils/oldest-synced-at';
 export { hashContent, hashBytes } from './utils/content-hash';
 
@@ -43,6 +48,7 @@ export { SyncOperationType, MergeOutcome, isMergeableFile } from './types';
 export type {
   SyncState,
   SyncStateData,
+  SyncReplay,
   SyncedFile,
   SyncStatus,
   LocalFile,

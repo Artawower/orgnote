@@ -62,6 +62,7 @@ test('createSyncExecutor upload sends hash for the uploaded bytes', async () => 
     expect.any(File),
     'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad',
     1,
+    undefined,
   );
 });
 
@@ -93,7 +94,7 @@ test('createSyncExecutor returns successful remote deletion result', async () =>
   const result = await executor.deleteRemote('/notes/deleted.org', 8);
 
   expect(result).toEqual({ status: 'ok', version: 9 });
-  expect(mocks.syncFilesDelete).toHaveBeenCalledWith('/notes/deleted.org', 8);
+  expect(mocks.syncFilesDelete).toHaveBeenCalledWith('/notes/deleted.org', 8, undefined);
 });
 
 test('createSyncExecutor returns current server version after delete conflict', async () => {
@@ -107,4 +108,24 @@ test('createSyncExecutor returns current server version after delete conflict', 
   const result = await executor.deleteRemote('/notes/deleted.org', 8);
 
   expect(result).toEqual({ status: 'conflict', serverVersion: 9 });
+});
+
+
+test('createSyncExecutor binds all writes including merge retries to the same generation', async () => {
+  const executor = createSyncExecutor('gen');
+  const options = { headers: { 'X-Sync-Generation': 'gen' } };
+  const file = { ...createLocalFile(), content: new Uint8Array(), contentHash: 'hash' };
+  for (const version of [1, 2]) {
+    await executor.upload(file, version);
+    expect(mocks.syncFilesPut).toHaveBeenLastCalledWith(file.path, expect.any(File), 'hash', version, options);
+  }
+  await executor.deleteRemote(file.path, 3);
+  expect(mocks.syncFilesDelete).toHaveBeenLastCalledWith(file.path, 3, options);
+});
+
+test('createSyncExecutor does not replan a generation rejection as a version race', async () => {
+  mocks.syncFilesDelete.mockRejectedValueOnce(Object.assign(new Error(), {
+    isAxiosError: true, response: { status: 409, data: {} },
+  }));
+  await expect(createSyncExecutor('old').deleteRemote('/file', 1)).rejects.toThrow(/review/i);
 });

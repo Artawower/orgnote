@@ -1,5 +1,6 @@
 import type { SyncChangesResponse } from '../remote-api';
-import type { SyncApi, RemoteFile } from './types';
+import { to } from '../utils/to-error';
+import type { SyncApi, RemoteFile, SyncPosition } from './types';
 import { getHttpHeader, isRecord } from './utils/http-headers';
 import {
   InvalidSyncResponseError,
@@ -7,11 +8,26 @@ import {
 } from './invalid-response-error';
 
 const DEFAULT_LIMIT = 100;
+const HTTP_CONFLICT = 409;
 const SYNC_CHANGES_OPERATION = 'syncChangesGet';
+
+const REVIEW_REQUIRED =
+  'Sync checkpoint or generation changed. Review required.';
+
+type ChangesApi = Pick<SyncApi, 'syncChangesGet'>;
+type PageRequest = (
+  cursor?: string
+) => ReturnType<ChangesApi['syncChangesGet']>;
+
+interface FeedOptions extends SyncPosition {
+  legacySince?: string;
+  full?: boolean;
+}
 
 type ServerFields = Pick<SyncChangesResponse, 'serverTime' | 'cursor'>;
 
-export interface FetchResult extends ServerFields {
+export interface FetchResult extends ServerFields, SyncPosition {
+  reviewRequired?: boolean;
   files: RemoteFile[];
 }
 
@@ -20,6 +36,7 @@ export type InvalidSyncChangesResponseReason =
   | 'missing_changes'
   | 'invalid_server_time'
   | 'invalid_has_more'
+  | 'invalid_checkpoint'
   | 'missing_cursor'
   | 'invalid_change'
   | 'invalid_response_shape';
@@ -42,35 +59,75 @@ export class InvalidSyncChangesResponseError extends InvalidSyncResponseError<In
   }
 }
 
-export const fetchRemoteChanges = async (
-  api: Pick<SyncApi, 'syncChangesGet'>,
-  since?: string
-): Promise<FetchResult> => {
-  const seen = new Set<string>();
-  let page = await fetchPage(api, since);
-  const { serverTime } = page;
-  const files = page.files;
-  while (page.cursor) {
-    if (seen.has(page.cursor)) throw new Error('Change feed cursor repeated');
-    seen.add(page.cursor);
-    page = await fetchPage(api, since, page.cursor);
-    files.push(...page.files);
-  }
-  return { files, serverTime };
+const validToken = (value: unknown): value is string =>
+  typeof value === 'string' && /^[!-~]+$/.test(value);
+
+const feedHeaders = ({ checkpoint, generation, full }: FeedOptions) => {
+  if (generation !== undefined && !validToken(generation))
+    throw new Error(REVIEW_REQUIRED);
+  if (checkpoint !== undefined && (!validToken(checkpoint) || !generation))
+    throw new Error(REVIEW_REQUIRED);
+  return {
+    'X-Sync-Protocol': '2',
+    ...(!full && checkpoint && { 'X-Sync-Checkpoint': checkpoint }),
+  };
 };
 
-const toTimestamp = (isoString?: string): number | undefined => {
-  if (!isoString) return undefined;
-  return new Date(isoString).getTime();
+export const fetchRemoteChanges = async (
+  api: ChangesApi,
+  options: FeedOptions | string = {}
+): Promise<FetchResult> => {
+  const legacy = typeof options === 'string';
+  const headers = legacy ? undefined : feedHeaders(options);
+  const request = (cursor?: string) =>
+    legacy
+      ? api.syncChangesGet(Date.parse(options), DEFAULT_LIMIT, cursor)
+      : api.syncChangesGet(undefined, DEFAULT_LIMIT, cursor, { headers });
+  const first = await fetchPage(request);
+  if (legacy && first.generation) throw new Error(REVIEW_REQUIRED);
+  if (!legacy && options.generation && options.generation !== first.generation)
+    throw new Error(REVIEW_REQUIRED);
+  // Only restart with a timestamp once the server has identified itself as legacy.
+  if (!legacy && !first.generation && options.legacySince && !options.full)
+    return fetchRemoteChanges(api, options.legacySince);
+  return collectPages(first, request);
+};
+
+const collectPages = async (
+  first: FetchResult,
+  request: PageRequest
+): Promise<FetchResult> => {
+  const seen = new Set<string>();
+  const { cursor: start, ...result } = first;
+  let cursor = start;
+  while (cursor) {
+    if (seen.has(cursor)) throw new Error('Change feed cursor repeated');
+    seen.add(cursor);
+    const page = await fetchPage(request, cursor);
+    if (
+      page.checkpoint !== first.checkpoint ||
+      page.generation !== first.generation ||
+      page.reviewRequired !== first.reviewRequired
+    )
+      throw new Error(REVIEW_REQUIRED);
+    result.files.push(...page.files);
+    cursor = page.cursor;
+  }
+  return result;
 };
 
 const fetchPage = async (
-  api: Pick<SyncApi, 'syncChangesGet'>,
-  since?: string,
+  request: PageRequest,
   cursor?: string
 ): Promise<FetchResult> => {
-  const sinceMs = toTimestamp(since);
-  const response = await api.syncChangesGet(sinceMs, DEFAULT_LIMIT, cursor);
+  const result = await to(request, (error) => {
+    if (isRecord(error) && getResponseStatus(error.response) === HTTP_CONFLICT)
+      return new Error(REVIEW_REQUIRED);
+    return error;
+  })(cursor);
+  if (result.isErr()) throw result.error;
+  const response = result.value;
+  if (response.status === HTTP_CONFLICT) throw new Error(REVIEW_REQUIRED);
   const page = parsePage(response.data);
   if (typeof page === 'string') {
     throw new InvalidSyncChangesResponseError(
@@ -86,7 +143,7 @@ const getDataField = (body: unknown): Record<string, unknown> | undefined =>
 const getKeys = (value: unknown): string[] =>
   isRecord(value) ? Object.keys(value) : [];
 
-const validChange = (value: unknown): value is RemoteFile =>
+export const validChange = (value: unknown): value is RemoteFile =>
   isRecord(value) &&
   typeof value.path === 'string' &&
   value.path.startsWith('/') &&
@@ -96,6 +153,16 @@ const validChange = (value: unknown): value is RemoteFile =>
   Number.isSafeInteger(value.version) &&
   value.version > 0 &&
   (value.contentHash === undefined || typeof value.contentHash === 'string');
+
+const parsePosition = ({
+  checkpoint,
+  generation,
+}: Record<string, unknown>): SyncPosition | undefined => {
+  if (checkpoint === undefined && generation === undefined) return {};
+  if (validToken(checkpoint) && validToken(generation))
+    return { checkpoint, generation };
+  return undefined;
+};
 
 const parsePage = (
   body: unknown
@@ -111,19 +178,34 @@ const parsePage = (
   )
     return 'invalid_server_time';
   if (typeof hasMore !== 'boolean') return 'invalid_has_more';
-  const files = changes.map(
-    ({ path, version, deleted, updatedAt, contentHash }) => ({
-      path,
-      version,
-      deleted,
-      updatedAt,
-      contentHash,
-    })
-  );
-  if (!hasMore) return { files, serverTime };
-  if (typeof cursor !== 'string' || !cursor) return 'missing_cursor';
-  return { files, serverTime, cursor };
+  const position = parsePosition(data);
+  if (!position) return 'invalid_checkpoint';
+  if (
+    data.reviewRequired !== undefined &&
+    typeof data.reviewRequired !== 'boolean'
+  )
+    return 'invalid_checkpoint';
+  const review = data.reviewRequired ? { reviewRequired: true } : {};
+  const files = changes.map(toRemoteFile);
+  if (!hasMore) return { files, serverTime, ...position, ...review };
+  if (!validToken(cursor) || cursor === position.checkpoint)
+    return 'missing_cursor';
+  return { files, serverTime, ...position, ...review, cursor };
 };
+
+const toRemoteFile = ({
+  path,
+  version,
+  deleted,
+  updatedAt,
+  contentHash,
+}: RemoteFile): RemoteFile => ({
+  path,
+  version,
+  deleted,
+  updatedAt,
+  contentHash,
+});
 
 const getResponseKind = (body: unknown): string => {
   if (typeof body === 'string') {

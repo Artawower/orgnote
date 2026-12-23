@@ -90,3 +90,28 @@ test('state writes replace the store without leaving temporary files', async () 
   });
   expect(readdirSync(testDir).some((name) => name.includes('.tmp-'))).toBe(false);
 });
+
+
+test('createSyncState persists a generation before success and rejects rebinding after restart', async () => {
+  const { createSyncState } = await import('../adapters/sync-state.js');
+  createSyncState('fake').pinGeneration('gen');
+  const resumed = createSyncState('fake');
+  expect((await resumed.get()).generation).toBe('gen');
+  expect((await resumed.get()).checkpoint).toBeUndefined();
+  await resumed.setCheckpoint?.('first', 'gen');
+  expect(() => resumed.pinGeneration('other')).toThrow(/review/i);
+  await expect(resumed.setCheckpoint?.('second', 'other')).rejects.toThrow(/review/i);
+  expect(await createSyncState('fake').get()).toMatchObject({ checkpoint: 'first', generation: 'gen' });
+});
+
+test('createSyncState rescans changed ignore rules without forgetting reset protection', async () => {
+  const { createSyncState } = await import('../adapters/sync-state.js');
+  const filtered = createSyncState('fake', ['drafts']);
+  filtered.pinGeneration('gen');
+  await filtered.setCheckpoint?.('first', 'gen');
+  await filtered.saveReplay?.({ checkpoint: 'later', files: [] }, 'gen');
+  const expanded = createSyncState('fake');
+  expect(await expanded.get()).toEqual({ generation: 'gen', files: {} });
+  expect(() => expanded.pinGeneration('other')).toThrow(/review/i);
+  expect((await filtered.get()).replay?.checkpoint).toBe('later');
+});

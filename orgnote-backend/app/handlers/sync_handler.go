@@ -136,8 +136,8 @@ func (h *SyncHandler) notFound(c *fiber.Ctx, msg string) error {
 }
 
 func (h *SyncHandler) serverError(c *fiber.Ctx, err error, context string) error {
-	log.Error().Err(err).Msg(context)
-	return c.Status(http.StatusInternalServerError).JSON(NewHttpError[any](err.Error(), nil))
+	log.Error().Str("type", fmt.Sprintf("%T", err)).Msg(context)
+	return c.Status(http.StatusInternalServerError).JSON(NewHttpError[any]("sync operation failed", nil))
 }
 
 func (h *SyncHandler) handleError(c *fiber.Ctx, err error, context string) error {
@@ -152,6 +152,8 @@ func (h *SyncHandler) handleError(c *fiber.Ctx, err error, context string) error
 	}
 
 	switch {
+	case errors.Is(err, services.ErrStaleSyncGeneration):
+		return c.Status(http.StatusConflict).JSON(NewHttpError[any]("sync generation changed; review local files", nil))
 	case errors.Is(err, services.ErrNoStorageQuota):
 		return c.Status(http.StatusForbidden).JSON(NewHttpError[any]("no storage quota: active subscription required", nil))
 	case errors.Is(err, services.ErrStorageQuotaExceeded):
@@ -191,6 +193,18 @@ func (h *SyncHandler) GetChanges(c *fiber.Ctx) error {
 		return h.badRequest(c, err.Error())
 	}
 
+	c.Set("Cache-Control", "no-store")
+	if h.syncService.HistoryEnabled() && c.Get("X-Sync-Protocol") == "2" {
+		page, err := h.syncService.ChangesV2(user.ID, c.Get("X-Sync-Checkpoint"), req.Cursor, req.Limit)
+		if err != nil {
+			return h.handleError(c, err, "sync handler: get revisions")
+		}
+		return c.JSON(NewHttpResponse[*models.SyncChangesResponse, any](page, nil))
+	}
+	return h.legacyChanges(c, user, req)
+}
+
+func (h *SyncHandler) legacyChanges(c *fiber.Ctx, user *models.User, req *GetChangesRequest) error {
 	since := time.UnixMilli(req.Since)
 
 	var cursor *string
@@ -241,22 +255,12 @@ func (h *SyncHandler) UploadFile(c *fiber.Ctx) error {
 	spaceLimit, _ := c.Locals(SpaceLimitKey).(int64)
 
 	clientSocketID := c.Get(SocketIDHeader)
-	result, err := h.syncService.UploadFile(user.ID, req.FilePath, req.FileContent, req.ClientHash, spaceLimit, req.ExpectedVersion, clientSocketID)
+	result, err := h.syncService.UploadWithGeneration(c.Get("X-Sync-Generation"), user.ID, req.FilePath, req.FileContent, req.ClientHash, spaceLimit, req.ExpectedVersion, clientSocketID)
 	if err != nil {
 		return h.handleError(c, err, "sync handler: upload")
 	}
 
-	response := &models.FileUploadResponse{
-		ID:          result.Metadata.ID.Hex(),
-		Path:        result.Metadata.Path,
-		ContentHash: result.Metadata.ContentHash,
-		Size:        result.Metadata.Size,
-		UpdatedAt:   result.Metadata.UpdatedAt,
-		Version:     result.Metadata.Version,
-		Uploaded:    result.Uploaded,
-	}
-
-	return c.JSON(NewHttpResponse[*models.FileUploadResponse, any](response, nil))
+	return sendRevisionUpload(c, result)
 }
 
 // DownloadFile godoc
@@ -328,7 +332,7 @@ func (h *SyncHandler) DeleteFile(c *fiber.Ctx) error {
 	}
 
 	clientSocketID := c.Get(SocketIDHeader)
-	metadata, err := h.syncService.DeleteFile(user.ID, req.Path, &req.Version, clientSocketID)
+	metadata, err := h.syncService.DeleteWithGeneration(c.Get("X-Sync-Generation"), user.ID, req.Path, &req.Version, clientSocketID)
 	if err != nil {
 		return h.handleError(c, err, "sync handler: delete")
 	}
@@ -356,4 +360,12 @@ func RegisterSyncHandler(
 	app.Put("/sync/files", authMiddleware, accessMiddleware, versionMiddleware, handler.UploadFile)
 	app.Get("/sync/files", authMiddleware, accessMiddleware, versionMiddleware, handler.DownloadFile)
 	app.Delete("/sync/files", authMiddleware, accessMiddleware, versionMiddleware, handler.DeleteFile)
+	if !syncService.HistoryEnabled() {
+		return
+	}
+	group := app.Group("/sync", authMiddleware, accessMiddleware, versionMiddleware)
+	handler.registerHistory(group)
+	if syncService.ResetEnabled() {
+		handler.registerReset(group)
+	}
 }
