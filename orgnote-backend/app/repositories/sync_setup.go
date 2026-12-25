@@ -12,8 +12,6 @@ import (
 	"go.mongodb.org/mongo-driver/mongo/options"
 )
 
-// Initial activation runs with other writers stopped. A partial migration must
-// resume, never fall back to a writer that bypasses generation checks.
 func (r *FileMetadataRepository) PrepareHistory(enabled bool) error {
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Minute)
 	defer cancel()
@@ -34,15 +32,14 @@ func (r *FileMetadataRepository) PrepareHistory(enabled bool) error {
 		return nil
 	}
 	if missing {
-		if err = r.preflightHistory(ctx); err != nil {
+		if err = r.validateLegacyRevisions(ctx); err != nil {
 			return err
 		}
 	}
 	return r.initializeHistory(ctx, state.Ready)
 }
 
-// Check legacy rows before the first marker makes activation irreversible.
-func (r *FileMetadataRepository) preflightHistory(ctx context.Context) error {
+func (r *FileMetadataRepository) validateLegacyRevisions(ctx context.Context) error {
 	cur, err := r.collection.Find(ctx, bson.M{})
 	if err != nil {
 		return err

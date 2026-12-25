@@ -15,6 +15,8 @@ import (
 	"github.com/rs/zerolog/log"
 )
 
+const syncGenerationHeader = "X-Sync-Generation"
+
 type SyncHandler struct {
 	syncService *services.SyncService
 	validate    *Validator
@@ -115,7 +117,7 @@ func (h *SyncHandler) parseFilePathQuery(c *fiber.Ctx) (*FilePathQuery, error) {
 	return req, nil
 }
 
-func (h *SyncHandler) parseDeleteFileRequest(c *fiber.Ctx) (*DeleteFileRequest, error) {
+func (h *SyncHandler) parseVersionedFileQuery(c *fiber.Ctx) (*DeleteFileRequest, error) {
 	req := &DeleteFileRequest{}
 	if err := c.QueryParser(req); err != nil {
 		return nil, err
@@ -157,7 +159,7 @@ func (h *SyncHandler) handleError(c *fiber.Ctx, err error, context string) error
 	case errors.Is(err, services.ErrNoStorageQuota):
 		return c.Status(http.StatusForbidden).JSON(NewHttpError[any]("no storage quota: active subscription required", nil))
 	case errors.Is(err, services.ErrStorageQuotaExceeded):
-		return c.Status(http.StatusRequestEntityTooLarge).JSON(NewHttpError[any]("storage limit exceeded", nil))
+		return c.Status(http.StatusRequestEntityTooLarge).JSON(NewHttpError[any](services.ErrStorageQuotaExceeded.Error(), nil))
 	case errors.Is(err, services.ErrFileTooLarge):
 		return c.Status(http.StatusRequestEntityTooLarge).JSON(NewHttpError[any]("file too large", nil))
 	case errors.Is(err, services.ErrInvalidSyncCursor):
@@ -255,7 +257,7 @@ func (h *SyncHandler) UploadFile(c *fiber.Ctx) error {
 	spaceLimit, _ := c.Locals(SpaceLimitKey).(int64)
 
 	clientSocketID := c.Get(SocketIDHeader)
-	result, err := h.syncService.UploadWithGeneration(c.Get("X-Sync-Generation"), user.ID, req.FilePath, req.FileContent, req.ClientHash, spaceLimit, req.ExpectedVersion, clientSocketID)
+	result, err := h.syncService.UploadWithGeneration(c.Get(syncGenerationHeader), user.ID, req.FilePath, req.FileContent, req.ClientHash, spaceLimit, req.ExpectedVersion, clientSocketID)
 	if err != nil {
 		return h.handleError(c, err, "sync handler: upload")
 	}
@@ -287,9 +289,7 @@ func (h *SyncHandler) DownloadFile(c *fiber.Ctx) error {
 
 	content, metadata, err := h.syncService.DownloadFile(user.ID, query.Path)
 	if errors.Is(err, services.ErrFileDeleted) {
-		return c.Status(http.StatusNotFound).JSON(NewHttpError("file deleted", fiber.Map{
-			"deleted": true, "version": metadata.Version,
-		}))
+		return sendDeletedFile(c, metadata.Version)
 	}
 	if err != nil {
 		return h.handleError(c, err, "sync handler: download")
@@ -299,6 +299,16 @@ func (h *SyncHandler) DownloadFile(c *fiber.Ctx) error {
 		return h.notFound(c, "file not found")
 	}
 
+	return sendFileContent(c, metadata, content)
+}
+
+func sendDeletedFile(c *fiber.Ctx, version int) error {
+	return c.Status(http.StatusNotFound).JSON(NewHttpError(services.ErrFileDeleted.Error(), fiber.Map{
+		"deleted": true, "version": version,
+	}))
+}
+
+func sendFileContent(c *fiber.Ctx, metadata *models.FileMetadata, content []byte) error {
 	c.Set("Content-Type", "application/octet-stream")
 	c.Set("X-Content-Hash", metadata.ContentHash)
 	c.Set("X-File-Version", strconv.Itoa(metadata.Version))
@@ -326,13 +336,13 @@ func (h *SyncHandler) DownloadFile(c *fiber.Ctx) error {
 func (h *SyncHandler) DeleteFile(c *fiber.Ctx) error {
 	user := c.Locals("user").(*models.User)
 
-	req, err := h.parseDeleteFileRequest(c)
+	req, err := h.parseVersionedFileQuery(c)
 	if err != nil {
 		return h.badRequest(c, err.Error())
 	}
 
 	clientSocketID := c.Get(SocketIDHeader)
-	metadata, err := h.syncService.DeleteWithGeneration(c.Get("X-Sync-Generation"), user.ID, req.Path, &req.Version, clientSocketID)
+	metadata, err := h.syncService.DeleteWithGeneration(c.Get(syncGenerationHeader), user.ID, req.Path, &req.Version, clientSocketID)
 	if err != nil {
 		return h.handleError(c, err, "sync handler: delete")
 	}

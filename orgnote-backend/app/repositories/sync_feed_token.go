@@ -6,8 +6,6 @@ import (
 	"encoding/json"
 )
 
-// Checkpoints contain only the generation and high water. A continuation also
-// binds the original lower bound and the last emitted (sequence, id) pair.
 type feedToken struct {
 	Generation string `json:"g"`
 	High       int64  `json:"h"`
@@ -16,8 +14,7 @@ type feedToken struct {
 	ID         string `json:"id,omitempty"`
 }
 
-// The checksum detects damage and owner mix-ups. Authorization always comes
-// from the authenticated owner in the database filter, never from a token.
+// The checksum is not authorization; reads must still filter by owner.
 func (t feedToken) encode(owner string) (string, error) {
 	data, err := json.Marshal(t)
 	if err != nil {

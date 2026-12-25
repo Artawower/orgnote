@@ -332,7 +332,7 @@ func (s *SyncService) DeleteWithGeneration(generation string, userID primitive.O
 			return nil, err
 		}
 		mutation := repositories.SyncMutation{Owner: userID, Generation: generation, Path: filePath, Expected: expectedVersion, Delete: true}
-		return s.publish(mutation, clientSocketID)
+		return s.commitAndNotify(mutation, clientSocketID)
 	}
 	metadata, err := s.fileMetadataRepo.SoftDeleteByPath(userID, filePath, expectedVersion)
 	if err != nil {

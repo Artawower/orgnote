@@ -1,5 +1,5 @@
 import type { SyncState, SyncStateData, SyncedFile } from 'orgnote-api';
-import { withDeletionHolds } from 'orgnote-api';
+import { requireSyncGeneration, withDeletionHolds } from 'orgnote-api';
 import { initStore } from '../store/store.js';
 import { getLogger } from '../logger.js';
 
@@ -41,20 +41,17 @@ export const createSyncState = (
 
     pinGeneration: (generation) => {
       const feed = get('feed');
-      if (feed && feed.generation !== generation)
-        throw new Error('Sync generation changed. Review required.');
+      if (feed) requireSyncGeneration(feed, generation);
       if (!feed && generation) set('feed', { generation });
     },
 
     saveReplay: async (replay, generation) => {
-      const feed = get('feed');
-      if (feed?.generation !== generation) throw new Error('Sync generation changed. Review required.');
-      set('feed', { ...position(), generation, scope, replay });
+      const feed = requireSyncGeneration(position(), generation);
+      set('feed', { ...feed, generation, scope, replay });
     },
 
     setCheckpoint: async (checkpoint, generation) => {
-      if (get('feed')?.generation !== generation)
-        throw new Error('Sync generation changed. Review required.');
+      requireSyncGeneration(get('feed'), generation);
       set('feed', { generation, scope, checkpoint });
     },
 

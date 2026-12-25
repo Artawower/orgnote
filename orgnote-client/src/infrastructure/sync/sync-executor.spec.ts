@@ -1,5 +1,5 @@
 import { expect, test, vi } from 'vitest';
-import { hashContent, type LocalFile, type RemoteFile } from 'orgnote-api';
+import { hashContent, SyncReviewRequiredError, type LocalFile, type RemoteFile } from 'orgnote-api';
 import { createSyncExecutor } from './sync-executor';
 
 const mocks = vi.hoisted(() => ({
@@ -127,5 +127,5 @@ test('createSyncExecutor does not replan a generation rejection as a version rac
   mocks.syncFilesDelete.mockRejectedValueOnce(Object.assign(new Error(), {
     isAxiosError: true, response: { status: 409, data: {} },
   }));
-  await expect(createSyncExecutor('old').deleteRemote('/file', 1)).rejects.toThrow(/review/i);
+  await expect(createSyncExecutor('old').deleteRemote('/file', 1)).rejects.toThrow(SyncReviewRequiredError);
 });

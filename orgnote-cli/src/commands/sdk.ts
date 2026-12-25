@@ -1,3 +1,4 @@
+import { syncGenerationHeaders } from 'orgnote-api';
 import { OrgNotePublishedConfig } from 'config.js';
 import {
   SyncApiFactory,
@@ -48,7 +49,7 @@ export function getApi(c: OrgNotePublishedConfig): Api {
 
     const headers = {
       ...formData.getHeaders(),
-      ...(generation ? { 'X-Sync-Generation': generation } : {}),
+      ...syncGenerationHeaders(generation),
       ...(contentHash ? { 'x-content-hash': contentHash } : {}),
     };
 
@@ -74,7 +75,7 @@ export function getApi(c: OrgNotePublishedConfig): Api {
     }
     return axiosInstance.delete('/sync/files', {
       params: { path, version },
-      headers: generation ? { 'X-Sync-Generation': generation } : undefined,
+      headers: syncGenerationHeaders(generation),
     });
   };
 

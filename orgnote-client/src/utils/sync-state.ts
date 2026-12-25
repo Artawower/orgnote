@@ -1,4 +1,4 @@
-import { withDeletionHolds } from 'orgnote-api';
+import { requireSyncGeneration, withDeletionHolds } from 'orgnote-api';
 import type { SyncState, SyncStateData } from 'orgnote-api';
 
 const setFilesSyncedAt = (
@@ -26,13 +26,12 @@ export const createSyncState = (
   return {
     get: async () => data.value ?? { files: {} },
     saveReplay: async (replay, generation) => {
-      if (data.value?.generation !== generation) throw new Error('Sync generation changed. Review required.');
-      save({ ...data.value, replay });
+      const current = requireSyncGeneration(data.value, generation);
+      save({ ...current, replay });
     },
     setCheckpoint: async (checkpoint, generation) => {
-      if (data.value?.generation !== generation)
-        throw new Error('Sync generation changed. Review required.');
-      save({ ...data.value, checkpoint, generation, replay: undefined });
+      const current = requireSyncGeneration(data.value, generation);
+      save({ ...current, checkpoint, generation, replay: undefined });
     },
     getFile: async (path) => data.value?.files[path] ?? null,
     setFile: async (path, file) => update({ ...data.value?.files, [path]: file }),

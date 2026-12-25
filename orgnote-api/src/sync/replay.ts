@@ -1,5 +1,6 @@
+import { SyncReviewRequiredError } from './review-required-error';
 import type { RemoteFile, SyncPlan, SyncState, SyncStateData } from './types';
-import { validChange } from './fetch';
+import { validChange } from './changes-response';
 
 export const replayFiles = (
   state: SyncStateData,
@@ -13,7 +14,7 @@ export const replayFiles = (
     !Array.isArray(replay.files) ||
     !replay.files.every(validChange)
   )
-    throw new Error('Invalid sync replay. Review required.');
+    throw new SyncReviewRequiredError('replay');
   const updated = new Set(incoming.map(({ path }) => path));
   return [
     ...replay.files.filter(({ path }) => !updated.has(path)),
@@ -21,8 +22,6 @@ export const replayFiles = (
   ];
 };
 
-// The committed checkpoint stays put. Only resume past a failed page together
-// with the unapplied observations, saved in the same state write.
 export const captureSyncReplay = async (
   plan: SyncPlan,
   state: SyncState

@@ -1,5 +1,5 @@
 import { test, expect } from 'vitest';
-import { createMemorySyncState } from '../memory-state';
+import { createMemorySyncState, SyncReviewRequiredError } from '../index';
 
 test('initial state empty', async () => {
   const state = createMemorySyncState();
@@ -79,4 +79,17 @@ test('get returns copy', async () => {
 
   const data2 = await state.get();
   expect(data2.files['g.org']).toBeUndefined();
+});
+
+test('createMemorySyncState rejects mismatched generations without altering the checkpoint', async () => {
+  const saved = { generation: 'pinned', checkpoint: 'prior' };
+  const state = createMemorySyncState(saved);
+  expect(() => state.pinGeneration('other')).toThrow(SyncReviewRequiredError);
+  await expect(
+    state.saveReplay?.({ checkpoint: 'next', files: [] }, 'other')
+  ).rejects.toMatchObject({ reason: 'generation' });
+  await expect(state.setCheckpoint?.('next', 'other')).rejects.toThrow(
+    SyncReviewRequiredError
+  );
+  expect(await state.get()).toEqual({ ...saved, files: {} });
 });

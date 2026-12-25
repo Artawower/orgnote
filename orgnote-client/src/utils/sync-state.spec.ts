@@ -1,6 +1,6 @@
 import { test, expect, beforeEach } from 'vitest';
 import { ref, type Ref } from 'vue';
-import type { SyncStateData, SyncedFile } from 'orgnote-api';
+import { SyncReviewRequiredError, type SyncStateData, type SyncedFile } from 'orgnote-api';
 import { createSyncState } from './sync-state';
 
 const createMockFile = (overrides?: Partial<SyncedFile>): SyncedFile => ({
@@ -157,4 +157,13 @@ test('createSyncState rejects writes after the binding expires and keeps the new
   await expect(state.clear()).rejects.toThrow('Sync profile is no longer current');
   await expect(state.removeFile('/test.org')).rejects.toThrow('Sync profile is no longer current');
   expect(stateData.value).toBe(before);
+});
+
+test('createSyncState rejects unpinned replay and stale checkpoints with a typed error', async () => {
+  const state = createSyncState(stateData);
+  const replay = { checkpoint: 'next', files: [] };
+  await expect(state.saveReplay?.(replay, 'gen')).rejects.toThrow(SyncReviewRequiredError);
+  stateData.value = { generation: 'gen', files: {} };
+  await expect(state.setCheckpoint?.('next', 'old')).rejects.toThrow(SyncReviewRequiredError);
+  expect(stateData.value.checkpoint).toBeUndefined();
 });

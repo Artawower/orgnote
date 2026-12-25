@@ -5,25 +5,14 @@ import type {
   SyncExecutor,
   UploadResult,
 } from 'orgnote-api';
-import { validateSyncFileResponse } from 'orgnote-api';
-import type { VersionConflictResponse } from 'orgnote-api/remote-api';
+import { resolveSyncWriteError, syncGenerationHeaders, validateSyncFileResponse } from 'orgnote-api';
 import { sdk } from 'src/boot/axios';
-import axios, { type AxiosError } from 'axios';
 import { to } from 'orgnote-api/utils';
 
 const fallbackFilename = 'file';
 
-const isConflictError = (error: unknown): error is AxiosError<VersionConflictResponse> =>
-  axios.isAxiosError(error) && error.response?.status === 409;
-
-const extractConflictVersion = (error: AxiosError<VersionConflictResponse>): number => {
-  const version = error.response?.data?.serverVersion;
-  if (!version) throw new Error('Sync rejected. Review required.');
-  return version;
-};
-
 const generationOptions = (generation?: string) =>
-  generation ? { headers: { 'X-Sync-Generation': generation } } : undefined;
+  generation ? { headers: syncGenerationHeaders(generation) } : undefined;
 
 const uploadFile = async (
   file: UploadSnapshot,
@@ -44,15 +33,7 @@ const uploadFile = async (
     return { status: 'ok', version: result.value.data.data?.version ?? 0 };
   }
 
-  if (isConflictError(result.error)) {
-    return {
-      status: 'conflict',
-      serverVersion: extractConflictVersion(result.error),
-      deleted: result.error.response?.data?.deleted,
-    };
-  }
-
-  throw result.error;
+  return resolveSyncWriteError(result.error, 'upload');
 };
 
 const fetchFileContent = async (file: RemoteFile): Promise<Uint8Array> => {
@@ -71,10 +52,7 @@ const deleteRemoteFile = async (
     generationOptions(generation),
   );
   if (result.isOk()) return { status: 'ok', version: result.value.data.data?.version ?? 0 };
-  if (isConflictError(result.error)) {
-    return { status: 'conflict', serverVersion: extractConflictVersion(result.error) };
-  }
-  throw result.error;
+  return resolveSyncWriteError(result.error, 'delete');
 };
 
 export const createSyncExecutor = (generation?: string): SyncExecutor => ({

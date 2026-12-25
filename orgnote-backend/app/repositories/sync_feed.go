@@ -82,8 +82,8 @@ type feedWindow struct {
 }
 
 func parseFeedWindow(owner primitive.ObjectID, checkpoint, cursor string) (feedWindow, error) {
-	// The backfilled legacy rows at sequence zero belong only to a bootstrap.
-	w := feedWindow{owner: owner, feedToken: feedToken{Since: -1}}
+	const beforeFirstSequence = -1
+	w := feedWindow{owner: owner, feedToken: feedToken{Since: beforeFirstSequence}}
 	if checkpoint != "" {
 		token, ok := decodeFeedToken(owner.Hex(), checkpoint)
 		if !ok || !token.isCheckpoint() {

@@ -19,7 +19,6 @@ type revisionDocument struct {
 	Generation string              `bson:"generation"`
 }
 
-// Versions never restart: even a reset creates a higher-version tombstone.
 func validateRevision(file *models.FileMetadata) error {
 	if file.UserID.IsZero() || file.Path == "" || file.Version <= 0 || file.ID.IsZero() || (file.DeletedAt == nil && file.ContentHash == "") {
 		return errors.New("cannot retain unverified file metadata")
