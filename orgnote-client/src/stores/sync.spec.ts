@@ -20,6 +20,11 @@ let mockApiUrl = '/v1';
 let mockUserId = 'user';
 let mockRoot = '/vault';
 
+vi.mock('src/infrastructure/repositories', () => ({getDatabase: () => ({})}));
+vi.mock('src/infrastructure/stores/conflict-store', () => ({
+  createConflictStore: (_db: unknown, binding: string) => ({binding, list: async () => []}),
+}));
+
 vi.mock('src/boot/api', () => ({
   api: {
     core: {

@@ -27,7 +27,7 @@ const readEpoch = (): string | undefined =>
 export const resetSyncData = (data: BoundSyncData | null, epoch: string): BoundSyncData => {
   const files = Object.entries(data?.files ?? {}).reduce<SyncStateData['files']>(
     (kept, [path, file]) => {
-      if (hasConflict(file)) {
+      if (hasConflict(file) && !file.conflictId) {
         kept[path] = { ...file, status: 'conflict', version: undefined, syncedAt: undefined };
       }
       return kept;

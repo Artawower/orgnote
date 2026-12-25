@@ -72,7 +72,7 @@ test.each(['edit-delete', 'delete-edit'] as const)(
     ).rejects.toThrow(SyncConflictError);
     const stored = await ctx.state.getFile(path);
     expect(stored).toMatchObject({ status: 'conflict', errorMessage: intent });
-    expect(await ctx.fs.readFile(stored!.conflictPath!)).toBe(
+    expect(await ctx.savedSide(stored!.conflictId!, deleted ? 'local' : 'remote')).toBe(
       deleted ? 'local' : 'remote'
     );
     expect(Boolean(await ctx.fs.fileInfo(path))).toBe(deleted);

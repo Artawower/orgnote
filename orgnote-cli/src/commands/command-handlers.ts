@@ -63,9 +63,11 @@ registerCommand(
       reviewDeletions ? confirmDeletions : undefined
     );
     if (stats.unresolved && process.stdout.isTTY) {
-      stats.unresolved.forEach((path) =>
-        process.stdout.write(`Review: ${JSON.stringify(path)}\n`)
-      );
+      stats.unresolved.forEach((path) => {
+        const recovery = stats.recoveryPaths?.[path];
+        const location = recovery ? ` → ${JSON.stringify(recovery)}` : '';
+        process.stdout.write(`Review: ${JSON.stringify(path)}${location}\n`);
+      });
     }
     return { success: stats.errors === 0 };
   }

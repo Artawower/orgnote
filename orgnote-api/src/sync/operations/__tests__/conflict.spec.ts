@@ -27,7 +27,7 @@ test.each([path, configPath])(
       conflictVersion: 2,
     });
     expect(hasConflict(stored!)).toBe(true);
-    expect(await ctx.fs.readFile(stored!.conflictPath!)).toBe('remote');
+    expect(await ctx.savedSide(stored!.conflictId!, 'remote')).toBe('remote');
     expect(await ctx.fs.readFile(name)).toBe('local');
   }
 );

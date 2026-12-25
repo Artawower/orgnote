@@ -1,3 +1,4 @@
+import { CONFLICT_STORES } from '../stores/conflict-store';
 import type { Repositories } from 'orgnote-api';
 import type Dexie from 'dexie';
 import { createDatabase } from './create-database';
@@ -31,6 +32,7 @@ export const getDatabase = (): Dexie | undefined => database;
 
 export async function initRepositories(): Promise<Repositories> {
   const { db } = createDatabase([
+    ...CONFLICT_STORES,
     { storeName: FILE_REPOSITORY_NAME, migrations: FILE_MIGRATIONS },
     { storeName: LOGGER_REPOSITORY_NAME, migrations: LOGGER_MIGRATIONS },
     { storeName: PANE_SNAPSHOT_REPOSITORY_NAME, migrations: PANE_SNAPSHOT_MIGRATIONS },

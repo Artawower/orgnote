@@ -23,8 +23,10 @@ export const confirm = async (
   if (!Number.isSafeInteger(version) || version <= 0)
     throw new Error('Invalid sync acknowledgement');
   const { path, contentHash, content, mtime, size } = file;
+  const { generation } = await ctx.state.get();
   assertCurrent(ctx);
   await ctx.state.setFile(path, {
+    baseGeneration: generation,
     mtime,
     size,
     contentHash,

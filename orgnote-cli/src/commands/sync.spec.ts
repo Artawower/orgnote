@@ -141,6 +141,7 @@ test('syncFiles reports unresolved conflicts even when there are no operations',
     errors: 1,
     uploaded: 0,
     unresolved: ['/private.org'],
+    recoveryPaths: { '/private.org': '/private.sync-conflict-1-device.org' },
   });
   expect(state.setSyncedAt).not.toHaveBeenCalled();
   const messages = JSON.stringify(log.mock.calls);

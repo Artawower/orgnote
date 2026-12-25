@@ -5,8 +5,13 @@ import type {
   SyncExecutor,
   UploadResult,
 } from 'orgnote-api';
-import { resolveSyncWriteError, syncGenerationHeaders, validateSyncFileResponse } from 'orgnote-api';
-import { sdk } from 'src/boot/axios';
+import {
+  revisionReader,
+  resolveSyncWriteError,
+  syncGenerationHeaders,
+  validateSyncFileResponse,
+} from 'orgnote-api';
+import { api, sdk } from 'src/boot/axios';
 import { to } from 'orgnote-api/utils';
 
 const fallbackFilename = 'file';
@@ -58,5 +63,6 @@ const deleteRemoteFile = async (
 export const createSyncExecutor = (generation?: string): SyncExecutor => ({
   upload: (file, version) => uploadFile(file, version, generation),
   fetchContent: fetchFileContent,
+  fetchRevision: (query) => revisionReader(api)(query),
   deleteRemote: (path, version) => deleteRemoteFile(path, version, generation),
 });

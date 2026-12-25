@@ -40,6 +40,7 @@ const createSyncContextProvider = (): SyncContextProvider => ({
       state,
       fs,
       serverTime,
+      conflicts: binding.conflicts,
       isCurrent: () => Boolean(syncStore.getBinding(planId)),
       baseStore: bindBaseStore(getBaseContentStore(), epoch),
       isDirtyFile: (path) => isDirtySyncFile(buffers, path),

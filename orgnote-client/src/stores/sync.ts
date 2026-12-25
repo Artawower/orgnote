@@ -1,3 +1,5 @@
+import { getDatabase } from 'src/infrastructure/repositories';
+import { createConflictStore } from 'src/infrastructure/stores/conflict-store';
 import { getActivePinia } from 'pinia';
 import {
   retrySyncCycle,
@@ -5,9 +7,10 @@ import {
   transientSyncFailure,
 } from 'src/infrastructure/sync/sync-cycle';
 import { ref, shallowRef, toRaw, watch } from 'vue';
-import type { SyncPlan, SyncStore } from 'orgnote-api';
+import type { SyncPlan, SyncStore, ConflictStore } from 'orgnote-api';
 import {
   captureSyncReplay,
+  ConflictStorageError,
   getSyncCheckpoint,
   requireSyncGeneration,
   SyncReviewRequiredError,
@@ -16,6 +19,8 @@ import {
   I18N,
   InvalidSyncResponseError,
   recoverState,
+  recoverConflicts,
+  hashContent,
 } from 'orgnote-api';
 import { reporter } from 'src/boot/report';
 import { sdk } from 'src/boot/axios';
@@ -45,7 +50,7 @@ const rootPath = '/';
 const contentHashCheckEnabled = true;
 const invalidSyncResponseNotificationId = 'sync-invalid-api-response';
 
-type Binding = ReturnType<typeof bindSyncPlan>;
+type Binding = ReturnType<typeof bindSyncPlan> & { conflicts?: ConflictStore };
 const isSyncError = (error: Error, name: string): boolean =>
   error.name === name || (error.cause instanceof Error && error.cause.name === name);
 
@@ -151,6 +156,24 @@ export const useSyncStore = defineStorageBoundStore<'sync', SyncStore>(
       return planResult.value;
     };
 
+    const getConflictStore = async (): Promise<ConflictStore | undefined> => {
+      auth.value ??= api.core.useAuth();
+      const profile = currentProfile();
+      const db = getDatabase();
+      if (!profile || !db) return;
+      const scope = await hashContent(new TextEncoder().encode(profile.identity));
+      if (currentProfile()?.identity !== profile.identity) return;
+      return createConflictStore(db, scope);
+    };
+
+    const recoverBinding = async (active: Binding) => {
+      await recoverState(active.state);
+      active.conflicts = await getConflictStore();
+      if (!active.isCurrent()) return;
+      if (!active.conflicts) throw new ConflictStorageError();
+      await recoverConflicts(active.state, active.conflicts);
+    };
+
     const createPlanAction = async (retry = false): Promise<SyncPlan | null> => {
       auth.value ??= api.core.useAuth();
       const profile = currentProfile();
@@ -159,8 +182,8 @@ export const useSyncStore = defineStorageBoundStore<'sync', SyncStore>(
       currentPlan.value = null;
       const bound = to(bindSyncPlan)(stateData, profile, currentProfile);
       if (bound.isErr()) return handleSyncError(bound.error);
-      const { state, isCurrent } = bound.value;
-      const recoverResult = await to(recoverState)(state);
+      const { isCurrent } = bound.value;
+      const recoverResult = await to(recoverBinding)(bound.value);
       if (recoverResult.isErr()) return handleSyncError(recoverResult.error);
 
       if (!isCurrent()) return null;
@@ -288,6 +311,7 @@ export const useSyncStore = defineStorageBoundStore<'sync', SyncStore>(
 
     return {
       getBinding,
+      getConflictStore,
       currentPlan,
       stateData,
       createPlan: () => runAsWriter(() => createPlanAction()),

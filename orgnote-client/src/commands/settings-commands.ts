@@ -1,3 +1,4 @@
+import { exportSyncConflict } from './export-sync-conflict';
 import type { Command, CommandIcon } from 'orgnote-api';
 import { DefaultCommands, KEYBINDING_CONTEXTS, RouteNames, i18n, I18N } from 'orgnote-api';
 import { api } from 'src/boot/api';
@@ -399,6 +400,12 @@ export function getSettingsCommands(): Command[] {
       context: {
         narrow: true,
       },
+    },
+    {
+      command: I18N.EXPORT_SYNC_CONFLICT,
+      icon: 'sym_o_download',
+      group: 'settings',
+      handler: exportSyncConflict,
     },
     {
       command: I18N.REVIEW_SYNC_DELETIONS,

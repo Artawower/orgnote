@@ -1,3 +1,16 @@
+export { revisionReader } from './revision';
+export {
+  ConflictStorageError,
+  recoverConflicts,
+  verifyConflict,
+  conflictId,
+} from './conflict-store';
+export type {
+  ConflictStore,
+  ConflictManifest,
+  ConflictRecord,
+  ConflictSide,
+} from './conflict-store';
 export { SyncReviewRequiredError } from './review-required-error';
 export {
   getSyncCheckpoint,

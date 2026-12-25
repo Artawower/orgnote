@@ -1,3 +1,8 @@
+import type {
+  ConflictRecord,
+  ConflictSide,
+  ConflictStore,
+} from '../../conflict-store';
 import { vi } from 'vitest';
 import {
   ErrorFileNotFound,
@@ -98,6 +103,17 @@ const createBaseStore = () => {
 
 export const createContext = () => {
   const disk = createDisk();
+  const records = new Map<string, ConflictRecord>();
+  const conflicts: ConflictStore = {
+    binding: 'test',
+    read: async (id) => structuredClone(records.get(id)!),
+    list: async () => [...records.values()].map((record) => record.manifest),
+    pin: async (record) => {
+      records.set(record.manifest.id, structuredClone(record));
+    },
+  };
+  const savedSide = async (id: string, side: ConflictSide) =>
+    uint8ArrayToText((await conflicts.read(id))[side]!);
   const baseStore = createBaseStore();
   const state = createMemorySyncState();
   const track = async (text = 'A', name = path) => {
@@ -129,6 +145,8 @@ export const createContext = () => {
   };
   return {
     fs: createFileSystem(disk),
+    conflicts,
+    savedSide,
     save: disk.save,
     track,
     state,
