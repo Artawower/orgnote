@@ -1,3 +1,4 @@
+import type { ConflictRef } from './conflict-wire';
 import type { ConflictStore } from './conflict-store';
 import type { FileSystem } from '../models/file-system';
 import type { FileChange, SyncApiFactory } from '../remote-api';
@@ -117,6 +118,7 @@ export interface SyncExecutor {
 }
 
 export interface SyncPlan extends SyncPosition {
+  conflicts?: ConflictRef[];
   received?: RemoteFile[];
   blocked?: string[];
   heldDeletions?: PlannedDeletion[];

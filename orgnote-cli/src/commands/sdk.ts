@@ -5,7 +5,7 @@ import {
   type HandlersHttpResponseFileUploadResponseAny,
   type HandlersHttpResponseModelsFileMetadataAny,
 } from 'orgnote-api/remote-api';
-import axios, { type AxiosResponse } from 'axios';
+import axios, { type AxiosInstance, type AxiosResponse } from 'axios';
 import FormData from 'form-data';
 
 type SyncApi = ReturnType<typeof SyncApiFactory> & {
@@ -22,6 +22,7 @@ type SyncApi = ReturnType<typeof SyncApiFactory> & {
 };
 
 export type Api = {
+  http: AxiosInstance;
   sync: SyncApi;
 };
 
@@ -81,6 +82,7 @@ export function getApi(c: OrgNotePublishedConfig): Api {
   };
 
   return {
+    http: axiosInstance,
     sync: {
       ...baseSync,
       uploadFile,

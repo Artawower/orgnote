@@ -1,3 +1,5 @@
+import { safeParse } from 'valibot';
+import { conflictRefs, type ConflictRef } from './conflict-wire';
 import type { SyncChangesResponse } from '../remote-api';
 import type { RemoteFile, SyncPosition } from './types';
 import { getHttpHeader, isRecord } from './utils/http-headers';
@@ -12,6 +14,7 @@ type ServerFields = Pick<SyncChangesResponse, 'serverTime' | 'cursor'>;
 
 export interface FetchResult extends ServerFields, SyncPosition {
   reviewRequired?: boolean;
+  conflicts?: ConflictRef[];
   files: RemoteFile[];
 }
 
@@ -88,6 +91,16 @@ const parsePosition = ({
   return undefined;
 };
 
+const parseReview = (data: Record<string, unknown>, position: SyncPosition) => {
+  const review = data.reviewRequired ? { reviewRequired: true } : {};
+  if (data.conflicts === undefined) return review;
+  const refs = safeParse(conflictRefs, data.conflicts);
+  if (!position.generation || !refs.success) return;
+  if (new Set(refs.output.map((ref) => ref.id)).size !== refs.output.length)
+    return;
+  return { ...review, conflicts: refs.output };
+};
+
 const parsePage = (
   body: unknown
 ): FetchResult | InvalidSyncChangesResponseReason => {
@@ -104,7 +117,8 @@ const parsePage = (
   if (typeof hasMore !== 'boolean') return reason.invalidHasMore;
   const position = parsePosition(data);
   if (!position) return reason.invalidCheckpoint;
-  const review = data.reviewRequired ? { reviewRequired: true } : {};
+  const review = parseReview(data, position);
+  if (!review) return reason.invalidChange;
   const files = changes.map(toRemoteFile);
   if (!hasMore) return { files, serverTime, ...position, ...review };
   if (!validToken(cursor) || cursor === position.checkpoint)

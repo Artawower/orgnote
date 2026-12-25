@@ -373,7 +373,7 @@ The Compose stacks run one authenticated MongoDB member (`rs0`). The backend wai
 4. Leave `SYNC_RESET_ENABLED` **off**. There is no guided rebind yet; existing devices stop after a reset, and re-adding files can conflict with retained tombstones. The single transaction can also time out on large accounts. History does not require reset.
 5. Before production activation, require a released generation-aware client via `MIN_CLIENT_VERSION` (`SYNC_MIN_CLIENT_VERSION` in the GitHub deployment environment) and retire legacy CLI installations separately. Version middleware alone does not reject missing headers. Do not enable reset based on version numbers alone.
 
-A write stages the hash-verified blob before publication. The transaction locks the owner's `sync_heads` row, validates generation, version and quota, retains immutable `sync_revisions` records and updates `file_metadata`, `usedSpace` and the owner's sequence together. No notification or external upload runs in the retryable transaction. Quota counts live file bytes, not retained copies. The legacy hourly quota rewrite is disabled in this mode.
+A write stages the hash-verified blob before publication. The transaction locks the owner's `sync_heads` row, validates generation, version and quota, retains immutable `sync_revisions` records and updates `file_metadata`, `usedSpace` and the owner's sequence together. No notification or external upload runs in the retryable transaction. Quota counts live file bytes and current-generation conflict packets, not retained file revisions. The legacy hourly quota rewrite is disabled in this mode.
 
 Authenticated history endpoints under `/sync`:
 
@@ -649,7 +649,15 @@ An ambiguous edit leaves the live path untouched. Sync pins the raw bytes of eac
 - Client: use **Export sync conflict snapshot** to choose a note and side from the current profile’s IndexedDB records. Export preserves the original bytes, including ciphertext. Native export requires file sharing support. Back up alternatives before deleting browser or app storage.
 - Existing `.sync-conflict-*` files remain untouched and excluded from sync. Legacy conflict paths remain visible in state. They do not prove ancestry.
 
-These snapshots are **local**, not a second-device backup. Server history alone cannot recover unsent edits. No automatic cleanup, cross-device conflict replication or resolution command yet. Exporting a snapshot or reviewing deletions does not clear a conflict.
+### Cross-device conflict recovery
+
+With history enabled, the first page of each v2 feed advertises `conflicts`, an array of current-generation `{ id, path }` references. An empty array enables replication; a missing field means local recovery only. Preview never transfers snapshots. Execution compares the list with private storage after ordinary transfers, including when a transfer has just detected a conflict. Legacy entries without a generation are not uploaded.
+
+**Privacy:** This sends both original on-disk alternatives to the same authenticated server as ordinary sync, including edits that never became a server revision. Use HTTPS. Encrypted bytes stay encrypted; plaintext files and paths are not encrypted by this feature. No device binding or decrypted merge base is sent. CLI ignore rules also apply to replication. The client uses the same built-in exclusions as its note planner.
+
+`PUT /sync/conflicts` sends a UTF-8 JSON header, a newline, then raw local and remote bytes. The header carries the local byte count. The server checks the generation and both side hashes, stages the content-addressed blob, then atomically pins the reference and charges quota once. A new pin invalidates any reset preview. `GET /sync/conflicts?id=…` requires the same owner and active generation. The receiver verifies the manifest ID and hashes before pinning under its own binding. A replica is for inspection: it never changes the live note, freezes that path, or republishes itself. Independent edits still follow normal conflict checks. Use CLI `Snapshot:` locations or the client export command.
+
+Replication failures warn and retry on the next sync without changing the success of ordinary file transfers. Local conflicts still require review. The entire packet must fit `MAX_FILE_SIZE` and the remaining quota. The server retains at most 256 records per owner, including prior generations. If a limit is reached, keep local copies and export them before clearing device storage. Resolution, unpinning and automatic retention are not implemented yet. Exporting does not clear a conflict.
 
 ---
 
@@ -725,7 +733,7 @@ The backend rejects uploads when:
 
 ### Tombstone cleanup and blob garbage collection
 
-The legacy collector can remove old tombstones and unreferenced blobs. With history enabled, collection is dry-run only. It counts orphan candidates older than 24 hours after checking both current files and retained revisions. No history, tombstones or candidate blobs are deleted. This preserves conflict alternatives but means physical storage can grow beyond live quota. Monitor storage and keep destructive cleanup disabled until a retention and concurrent-write policy is verified.
+The legacy collector can remove old tombstones and unreferenced blobs. With history enabled, collection is dry-run only. It counts orphan candidates older than 24 hours after checking current files, retained revisions and pinned conflict packets. No history, tombstones or candidate blobs are deleted. This preserves conflict alternatives but means physical storage can grow beyond live quota. Monitor storage and keep destructive cleanup disabled until a retention and concurrent-write policy is verified.
 
 ---
 

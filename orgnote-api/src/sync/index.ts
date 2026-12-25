@@ -1,3 +1,4 @@
+export { replicateConflicts } from './conflict-replication';
 export { revisionReader } from './revision';
 export {
   ConflictStorageError,

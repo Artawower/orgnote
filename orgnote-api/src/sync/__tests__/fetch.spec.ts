@@ -296,3 +296,23 @@ test('fetchRemoteChanges rejects a resolved 409 with the same typed position err
   await expect(request).rejects.toBeInstanceOf(SyncReviewRequiredError);
   await expect(request).rejects.toMatchObject({ reason: 'position' });
 });
+
+test('fetchRemoteChanges rejects ambiguous conflict references and legacy conflict feeds', async () => {
+  const page = {
+    serverTime: validChange.updatedAt,
+    changes: [],
+    hasMore: false,
+  };
+  const ref = { id: 'a'.repeat(64), path: '/note.org' };
+  await expectInvalidSyncResponse(
+    { ...page, conflicts: [ref] },
+    'invalid_change'
+  );
+  const v2 = { ...page, generation: 'g', checkpoint: 'c' };
+  for (const conflicts of [
+    [ref, ref],
+    [{ ...ref, path: '/../bad' }],
+    [{ ...ref, id: 'bad' }],
+  ])
+    await expectInvalidSyncResponse({ ...v2, conflicts }, 'invalid_change');
+});

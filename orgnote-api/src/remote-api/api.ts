@@ -527,6 +527,7 @@ export interface ModelsUserPersonalInfo {
  * @interface SyncChangesResponse
  */
 export interface SyncChangesResponse {
+    'conflicts'?: Array<{ id: string; path: string }>;
     'generation'?: string;
     'checkpoint'?: string;
     'reviewRequired'?: boolean;

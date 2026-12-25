@@ -137,5 +137,12 @@ func (r *FileMetadataRepository) RetainedHashes(ctx context.Context, owner primi
 			hashes = append(hashes, hash)
 		}
 	}
+	head, err := r.SyncHead(ctx, owner)
+	if err != nil {
+		return nil, err
+	}
+	for _, record := range head.Conflicts {
+		hashes = append(hashes, record.Hash)
+	}
 	return hashes, nil
 }

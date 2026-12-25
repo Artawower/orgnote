@@ -85,8 +85,14 @@ export async function createSyncPlan(
   const ignore = createSyncPathIgnore(ignorePatterns);
   const { localFiles, blocked, directories } = await scan(params);
   const deletedLocally = findDeletedLocally(localFiles, stateData, ignore);
-  const { files, serverTime, checkpoint, generation, reviewRequired } =
-    await fetchRemoteChanges(api, feedOptions(stateData, ignore));
+  const {
+    files,
+    conflicts,
+    serverTime,
+    checkpoint,
+    generation,
+    reviewRequired,
+  } = await fetchRemoteChanges(api, feedOptions(stateData, ignore));
   if (
     reviewRequired &&
     !stateData.generation &&
@@ -107,6 +113,14 @@ export async function createSyncPlan(
   });
   guardDeletions(plan, !localFiles.length, stateData);
   return generation
-    ? { ...plan, checkpoint, generation, received: remoteFiles }
+    ? {
+        ...plan,
+        checkpoint,
+        generation,
+        received: remoteFiles,
+        ...(conflicts && {
+          conflicts: conflicts.filter((ref) => !ignore(ref.path)),
+        }),
+      }
     : plan;
 }

@@ -43,17 +43,21 @@ func (s *SyncService) revisionBytes(owner primitive.ObjectID, version int, file 
 	if file.DeletedAt != nil {
 		return nil, ErrFileDeleted
 	}
-	if file.Size > s.maxFileSize {
+	return s.verifiedBlob(owner, file.ContentHash, file.Size)
+}
+
+func (s *SyncService) verifiedBlob(owner primitive.ObjectID, hash string, size int64) ([]byte, error) {
+	if size > s.maxFileSize {
 		return nil, ErrFileTooLarge
 	}
-	content, err := s.blobStorage.Download(file.UserID.Hex(), file.ContentHash)
+	content, err := s.blobStorage.Download(owner.Hex(), hash)
 	if err != nil {
 		return nil, errRevisionUnavailable
 	}
 	if content == nil {
 		return nil, ErrBlobNotFound
 	}
-	if int64(len(content)) != file.Size || infrastructure.ComputeHash(content) != file.ContentHash {
+	if int64(len(content)) != size || infrastructure.ComputeHash(content) != hash {
 		return nil, errRevisionUnavailable
 	}
 	return content, nil

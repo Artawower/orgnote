@@ -25,7 +25,7 @@ func (s *SyncService) ChangesV2(owner primitive.ObjectID, checkpoint, cursor str
 		return nil, err
 	}
 	return &models.SyncChangesResponse{
-		Changes: s.mapToChanges(page.Files), ServerTime: time.Now(),
+		Conflicts: page.Conflicts, Changes: s.mapToChanges(page.Files), ServerTime: time.Now(),
 		Cursor: page.NextCursor, HasMore: page.NextCursor != nil,
 		Generation: page.Generation, Checkpoint: page.Checkpoint, ReviewRequired: page.ReviewRequired,
 	}, nil

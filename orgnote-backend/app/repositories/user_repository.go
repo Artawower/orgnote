@@ -321,14 +321,7 @@ func (u *UserRepository) hasStorageUsage(ctx context.Context, userID primitive.O
 }
 
 func (u *UserRepository) computeStorageUsage(ctx context.Context, userID primitive.ObjectID) (int64, error) {
-	pipeline := mongo.Pipeline{
-		{{Key: "$match", Value: bson.M{"userId": userID, "deletedAt": nil}}},
-		{{Key: "$group", Value: bson.M{
-			"_id":       nil,
-			"totalSize": bson.M{"$sum": "$fileSize"},
-		}}},
-	}
-
+	pipeline := storageUsagePipeline(userID)
 	cur, err := u.db.Collection("file_metadata").Aggregate(ctx, pipeline)
 	if err != nil {
 		return 0, err
@@ -387,10 +380,7 @@ func (u *UserRepository) ReconcileStorageUsage() (*StorageUsageReconcileResult, 
 }
 
 func (u *UserRepository) computeAllStorageUsage(ctx context.Context) (map[primitive.ObjectID]int64, error) {
-	pipeline := mongo.Pipeline{
-		{{Key: "$match", Value: bson.M{"deletedAt": nil}}},
-		{{Key: "$group", Value: bson.M{"_id": "$userId", "totalSize": bson.M{"$sum": "$fileSize"}}}},
-	}
+	pipeline := storageUsagePipeline(primitive.NilObjectID)
 	cur, err := u.db.Collection("file_metadata").Aggregate(ctx, pipeline)
 	if err != nil {
 		return nil, err
