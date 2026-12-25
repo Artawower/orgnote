@@ -1,3 +1,5 @@
+import { join } from 'node:path';
+import { conflictDirectory, createFileConflictStore } from '../adapters/conflict-store.js';
 import type {
   SyncExecutor,
   UploadSnapshot,
@@ -17,6 +19,7 @@ import {
   processDeleteLocal,
   processDeleteRemote,
   recoverState,
+  recoverConflicts,
   resolveSyncWriteError,
   reviewHeldDeletions,
   toRelativePath,
@@ -91,6 +94,7 @@ const deleteRemoteFile =
 export const createExecutor = (api: Api, generation?: string): SyncExecutor => ({
   upload: uploadFile(api, generation),
   fetchContent: fetchFileContent(api),
+  fetchRevision: api.sync.fetchRevision,
   deleteRemote: deleteRemoteFile(api, generation),
 });
 
@@ -115,6 +119,7 @@ export interface SyncStats {
   deletedRemote: number;
   errors: number;
   unresolved?: string[];
+  recoveryPaths?: Record<string, string>;
 }
 
 const createStats = (): SyncStats => ({
@@ -201,19 +206,24 @@ interface SyncDependencies {
   fs: FileSystem;
   state: ReturnType<typeof createSyncState>;
   baseStore: BaseContentStore;
+  conflicts: ReturnType<typeof createFileConflictStore>;
   ignorePatterns: string[];
   confirmDeletions?: Parameters<typeof reviewHeldDeletions>[1];
 }
 
 const initDependencies = (
   config: OrgNotePublishedConfig
-): SyncDependencies => ({
-  api: getApi(config),
-  fs: createNodeFileSystem(config.rootFolder),
-  state: createSyncState(getSyncBinding(config), config.ignorePatterns),
-  baseStore: createFileBaseContentStore(getSyncBinding(config)),
-  ignorePatterns: config.ignorePatterns,
-});
+): SyncDependencies => {
+  const binding = getSyncBinding(config);
+  return {
+    api: getApi(config),
+    fs: createNodeFileSystem(config.rootFolder),
+    state: createSyncState(binding, config.ignorePatterns),
+    baseStore: createFileBaseContentStore(binding),
+    conflicts: createFileConflictStore(binding, config.rootFolder),
+    ignorePatterns: config.ignorePatterns,
+  };
+};
 
 const buildSyncPlan = async (
   deps: SyncDependencies
@@ -239,6 +249,7 @@ const createSyncContext = (
   fs: deps.fs,
   serverTime,
   baseStore: deps.baseStore,
+  conflicts: deps.conflicts,
   recoverableWrites: true,
 });
 
@@ -258,6 +269,11 @@ const reportUnresolved = async (
       unresolved.length
     );
     stats.unresolved = unresolved;
+    const directory = conflictDirectory(deps.conflicts.binding);
+    stats.recoveryPaths = Object.fromEntries(conflicts.map(path => {
+      const { conflictId, conflictPath } = files[path];
+      return [path, conflictId ? join(directory, conflictId) : conflictPath];
+    }));
     stats.errors = Math.max(stats.errors, unresolved.length);
   }
 };
@@ -298,5 +314,6 @@ export const syncFiles = async (
   ];
   const deps = initDependencies({ ...config, ignorePatterns });
   await recoverState(deps.state);
+  await recoverConflicts(deps.state, deps.conflicts);
   return runPlan({ ...deps, confirmDeletions }, true);
 };

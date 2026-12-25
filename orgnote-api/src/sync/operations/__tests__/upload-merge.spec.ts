@@ -141,7 +141,7 @@ test.each(['missing', 'stale', 'overlapping'])(
       version: 1,
       conflictVersion: 2,
     });
-    expect(await ctx.fs.readFile(stored!.conflictPath!)).toBe(alternative);
+    expect(await ctx.savedSide(stored!.conflictId!, 'remote')).toBe(alternative);
     expect(await ctx.fs.readFile(path)).toBe(local);
     await expect(processUpload(file, ctx)).rejects.toThrow(SyncReplanError);
     expect(ctx.executor.upload).toHaveBeenCalledTimes(1);
@@ -166,7 +166,7 @@ test.each(['no store', 'initial sync', 'ambiguous merge'])(
     expect(ctx.executor.upload).toHaveBeenCalledTimes(1);
     const stored = await ctx.state.getFile(configPath);
     expect(stored).toMatchObject({ status: 'conflict', conflictVersion: 2 });
-    expect(await ctx.fs.readFile(stored!.conflictPath!)).toBe(config('remote'));
+    expect(await ctx.savedSide(stored!.conflictId!, 'remote')).toBe(config('remote'));
     expect(await ctx.fs.readFile(configPath)).toBe(config('local'));
   }
 );
@@ -208,7 +208,7 @@ test.each([0, 2])('processUpload reports a missing or regressed remote version %
   await expect(processUpload(await ctx.save(local, 5), ctx)).rejects.toThrow(SyncConflictError);
   const stored = await ctx.state.getFile(path);
   expect(stored).toMatchObject({ version: 5, status: 'conflict', errorMessage: 'unknown-lineage' });
-  expect(await ctx.fs.readFile(stored!.conflictPath!)).toBe(local);
+  expect(await ctx.savedSide(stored!.conflictId!, 'local')).toBe(local);
   await expect(processUpload(await ctx.save(local, 5), ctx)).rejects.toThrow(SyncReplanError);
   expect(ctx.executor.fetchContent).not.toHaveBeenCalled();
   expect(ctx.executor.upload).toHaveBeenCalledOnce();

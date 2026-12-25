@@ -1,3 +1,4 @@
+import type { ConflictStore } from './conflict-store';
 import type { FileSystem } from '../models/file-system';
 import type { FileChange, SyncApiFactory } from '../remote-api';
 import { isOrgNoteConfigPath } from './config-path';
@@ -28,10 +29,12 @@ export interface SyncedFile {
   status: SyncStatus;
   syncedAt?: string;
   conflictPath?: string;
+  conflictId?: string;
   errorMessage?: string;
   deleted?: boolean;
   attemptedHash?: string;
   conflictVersion?: number;
+  baseGeneration?: string;
   deletionHeld?: boolean;
 }
 
@@ -102,6 +105,11 @@ export interface SyncExecutor {
     expectedVersion: number
   ) => Promise<UploadResult>;
   fetchContent: (file: RemoteFile) => Promise<Uint8Array>;
+  fetchRevision?: (
+    file: Pick<BaseContentEntry, 'path' | 'version' | 'contentHash'> & {
+      generation: string;
+    }
+  ) => Promise<Uint8Array | undefined>;
   deleteRemote: (
     path: string,
     expectedVersion: number
@@ -145,6 +153,7 @@ export interface SyncContext {
   isCurrent?: () => boolean;
   isDirtyFile?: (path: string) => Promise<boolean> | boolean;
   baseStore?: BaseContentStore;
+  conflicts?: ConflictStore;
 }
 
 export enum MergeOutcome {

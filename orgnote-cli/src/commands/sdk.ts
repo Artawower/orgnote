@@ -1,4 +1,4 @@
-import { syncGenerationHeaders } from 'orgnote-api';
+import { revisionReader, syncGenerationHeaders } from 'orgnote-api';
 import { OrgNotePublishedConfig } from 'config.js';
 import {
   SyncApiFactory,
@@ -16,6 +16,7 @@ type SyncApi = ReturnType<typeof SyncApiFactory> & {
     expectedVersion?: number,
     generation?: string
   ) => Promise<AxiosResponse<HandlersHttpResponseFileUploadResponseAny>>;
+  fetchRevision: ReturnType<typeof revisionReader>;
   downloadFile: (path: string) => Promise<AxiosResponse<Buffer>>;
   deleteFile: (path: string, version: number, generation?: string) => Promise<AxiosResponse<HandlersHttpResponseModelsFileMetadataAny>>;
 };
@@ -84,6 +85,7 @@ export function getApi(c: OrgNotePublishedConfig): Api {
       ...baseSync,
       uploadFile,
       downloadFile,
+      fetchRevision: revisionReader(axiosInstance),
       deleteFile,
     },
   };

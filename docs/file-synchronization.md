@@ -639,9 +639,17 @@ Cooperating sync writers serialize local mutations per path. The client stages r
 
 On an upload `409`, identical remote bytes can confirm the revision. For eligible files with a verified common base, sync tries a three-way merge and conditionally uploads a clean result. Ambiguous insertions and replacement boundaries are not safe automatic merges. A second version race requires replanning.
 
-If the edits cannot be merged, sync leaves the original local path untouched and writes the remote alternative to a generated `.sync-conflict-*` file. A local deletion stays absent with the remote edit saved separately. For a remote deletion, sync keeps the local edit and saves a local conflict copy.
+The merge base must match the path, confirmed version, hash and generation. A pre-upgrade cache entry without a generation may still be used if its version and bytes match confirmed state. If the cache is missing, only a known base in the pinned generation can be fetched from `GET /sync/history/download`. A missing revision is not permission to guess a base. Sync excludes binary, invalid UTF-8, BOM, armored OpenPGP and oversized inputs on all three sides. The text merger is still `diff-match-patch`: in a comparison on synthetic notes, `node-diff3` 4.0.0 treated independent changes to two adjacent Org headings as a conflict. TOML still uses the config merger.
 
-Sync records the conflict path, revision and reason. These are not successful uploads. A missing or regressed version on an upload conflict also requires review: the server may have already purged an old tombstone. Sync preserves the edit instead of unconditionally recreating the file. A recorded conflict persists across runs. Editing a copy alone does not clear it. Deletion review does not resolve edit conflicts.
+### Local conflict recovery
+
+An ambiguous edit leaves the live path untouched. Sync pins the raw bytes of each surviving alternative and a manifest before marking the file conflicted. A deletion, an unknown remote lineage and a zero-byte file are distinct. The manifest includes the confirmed base reference when known, not a decrypted copy. If persistence fails, the operation fails. Recovery rebuilds missing conflict flags before planning. It can quarantine a known path with damaged bytes; if a broken manifest has no matching state entry and the path is unknowable, the CLI stops rather than guessing which note is safe to change.
+
+- CLI: interactive `Review:` lines point to `~/.config/orgnote/conflicts/<binding>/<id>/`. Inspect `manifest.json` and the available `local.bin` and `remote.bin` in an external editor. Do not edit snapshots in place. Keep the configuration directory outside the vault. Changing the token or root changes the binding.
+- Client: use **Export sync conflict snapshot** to choose a note and side from the current profile’s IndexedDB records. Export preserves the original bytes, including ciphertext. Native export requires file sharing support. Back up alternatives before deleting browser or app storage.
+- Existing `.sync-conflict-*` files remain untouched and excluded from sync. Legacy conflict paths remain visible in state. They do not prove ancestry.
+
+These snapshots are **local**, not a second-device backup. Server history alone cannot recover unsent edits. No automatic cleanup, cross-device conflict replication or resolution command yet. Exporting a snapshot or reviewing deletions does not clear a conflict.
 
 ---
 

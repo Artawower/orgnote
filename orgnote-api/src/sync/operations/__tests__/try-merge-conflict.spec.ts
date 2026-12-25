@@ -46,3 +46,40 @@ test('tryMergeConflict refuses a base with mismatched path, stored hash or bytes
     expect(await tryMergeConflict(file, remote, ctx)).toBeUndefined();
   }
 });
+
+test('tryMergeConflict fetches only a known missing base from the pinned generation', async () => {
+  const { ctx, file } = await prepare();
+  ctx.state.pinGeneration('current');
+  await ctx.baseStore.remove(path);
+  const stored = (await ctx.state.getFile(path))!;
+  const requests: string[] = [];
+  const executor = {
+    ...ctx.executor,
+    fetchRevision: async () => {
+      requests.push('read');
+      return bytes(base);
+    },
+  };
+  const merge = () => tryMergeConflict(file, remote, { ...ctx, executor });
+  for (const baseGeneration of [undefined, 'previous']) {
+    await ctx.state.setFile(path, { ...stored, baseGeneration });
+    expect(await merge()).toBeUndefined();
+  }
+  expect(requests).toHaveLength(0);
+  await ctx.state.setFile(path, { ...stored, baseGeneration: 'current' });
+  expect(await merge()).toEqual(bytes('FIRST\nmiddle\nLAST'));
+  expect(requests).toHaveLength(1);
+  executor.fetchRevision = async () => bytes('wrong');
+  expect(await merge()).toBeUndefined();
+});
+
+test('tryMergeConflict preserves verified pre-upgrade cached bases but not mismatched generations', async () => {
+  const { ctx, file } = await prepare();
+  ctx.state.pinGeneration('generation');
+  expect(await tryMergeConflict(file, remote, ctx)).toEqual(
+    bytes('FIRST\nmiddle\nLAST')
+  );
+  const stored = (await ctx.state.getFile(path))!;
+  await ctx.state.setFile(path, { ...stored, baseGeneration: 'other' });
+  expect(await tryMergeConflict(file, remote, ctx)).toBeUndefined();
+});

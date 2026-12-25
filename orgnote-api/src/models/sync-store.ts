@@ -1,3 +1,4 @@
+import type { ConflictStore } from '../sync/conflict-store';
 import type { Ref } from 'vue';
 import type { StoreDefinition } from './store';
 import type { SyncPlan, SyncState, SyncStateData } from '../sync/types';
@@ -8,10 +9,12 @@ export interface SyncBinding {
   epoch: string;
   fs: FileSystem;
   state: SyncState;
+  conflicts?: ConflictStore;
   isCurrent: () => boolean;
 }
 
 export interface SyncStore {
+  getConflictStore: () => Promise<ConflictStore | undefined>;
   getBinding: (planId: string) => SyncBinding | undefined;
   currentPlan: Ref<SyncPlan | null>;
   stateData: Ref<SyncStateData | null>;
