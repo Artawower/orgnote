@@ -9,7 +9,6 @@ import type {
   FileSystem,
   BaseContentStore,
 } from 'orgnote-api';
-import type { VersionConflictResponse } from 'orgnote-api/remote-api';
 import {
   captureSyncReplay,
   createSyncPlan,
@@ -18,6 +17,7 @@ import {
   processDeleteLocal,
   processDeleteRemote,
   recoverState,
+  resolveSyncWriteError,
   reviewHeldDeletions,
   toRelativePath,
   validateSyncFileResponse,
@@ -31,7 +31,6 @@ import { getApi, type Api } from './sdk.js';
 import { getLogger } from '../logger.js';
 import { getSyncBinding } from '../tools/paths.js';
 import FormData from 'form-data';
-import axios, { type AxiosError } from 'axios';
 import pMap from 'p-map';
 import { readGitignorePatterns } from '../tools/gitignore.js';
 
@@ -46,19 +45,6 @@ const createFormData = (file: UploadSnapshot): FormData => {
     contentType: 'application/octet-stream',
   });
   return formData;
-};
-
-const isConflictError = (
-  error: unknown
-): error is AxiosError<VersionConflictResponse> =>
-  axios.isAxiosError(error) && error.response?.status === 409;
-
-const extractConflictVersion = (
-  error: AxiosError<VersionConflictResponse>
-): number => {
-  const version = error.response?.data?.serverVersion;
-  if (!version) throw new Error('Sync rejected. Review required.');
-  return version;
 };
 
 const uploadFile =
@@ -83,14 +69,7 @@ const uploadFile =
       return { status: 'ok', version: result.value.data.data.version };
     }
 
-    if (isConflictError(result.error)) {
-      return {
-        status: 'conflict',
-        serverVersion: extractConflictVersion(result.error),
-        deleted: result.error.response?.data?.deleted,
-      };
-    }
-    throw result.error;
+    return resolveSyncWriteError(result.error, 'upload');
   };
 
 const fetchFileContent =
@@ -106,13 +85,7 @@ const deleteRemoteFile =
     const result = await to(() => api.sync.deleteFile(path, expectedVersion, generation))();
     if (result.isOk())
       return { status: 'ok', version: result.value.data.data?.version ?? 0 };
-    if (isConflictError(result.error)) {
-      return {
-        status: 'conflict',
-        serverVersion: extractConflictVersion(result.error),
-      };
-    }
-    throw result.error;
+    return resolveSyncWriteError(result.error, 'delete');
   };
 
 export const createExecutor = (api: Api, generation?: string): SyncExecutor => ({

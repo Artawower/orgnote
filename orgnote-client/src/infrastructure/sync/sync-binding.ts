@@ -1,4 +1,4 @@
-import { hasConflict } from 'orgnote-api';
+import { getSyncCheckpoint, hasConflict, SyncReviewRequiredError } from 'orgnote-api';
 import type { BaseContentStore, FileSystemSession, SyncStateData } from 'orgnote-api';
 import { hasWindow } from 'src/utils/platform-specific';
 import { createSyncState } from 'src/utils/sync-state';
@@ -50,14 +50,14 @@ export const bindSyncPlan = (
 ) => {
   const { identity, session } = profile;
   if (data.value?.identity && data.value.identity !== identity)
-    throw new Error('Sync profile changed. Review and reset the local sync cache.');
+    throw new SyncReviewRequiredError('profile');
   const epoch =
     data.value?.epoch && data.value.epoch === readEpoch() ? data.value.epoch : rotateSyncEpoch();
   if (data.value?.epoch !== epoch || !data.value.identity) {
     const generation = data.value?.identity ? data.value.generation : undefined;
     data.value = { ...resetSyncData(data.value, epoch), identity, generation };
   }
-  const checkpoint = data.value.replay?.checkpoint ?? data.value.checkpoint;
+  const checkpoint = getSyncCheckpoint(data.value);
 
   const isCurrent = (): boolean => {
     const current = currentProfile();

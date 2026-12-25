@@ -11,11 +11,10 @@ import (
 	"go.mongodb.org/mongo-driver/bson/primitive"
 )
 
-var ErrStaleSyncGeneration = repositories.ErrStaleSyncGeneration
-
 func (s *SyncService) EnableHistory(history *repositories.FileMetadataRepository) {
 	s.history = history
 }
+
 func (s *SyncService) ResetEnabled() bool { return s.history != nil && s.resetEnabled }
 
 func (s *SyncService) HistoryEnabled() bool { return s.history != nil }
@@ -39,16 +38,21 @@ func (s *SyncService) publishUpload(change repositories.SyncMutation, content []
 	if err := s.preflightUpload(change, delta); err != nil {
 		return nil, err
 	}
-	// Stage verified bytes outside the retryable transaction. An aborted publication
-	// may leave an orphan, but readers cannot see a reference before storage succeeds.
-	if err := s.blobStorage.Upload(change.Owner.Hex(), change.Hash, content); err != nil {
-		return nil, errors.New("could not stage sync blob")
+	if err := s.stageSyncBlob(change, content); err != nil {
+		return nil, err
 	}
-	file, err := s.publish(change, socket)
+	file, err := s.commitAndNotify(change, socket)
 	if err != nil {
 		return nil, err
 	}
 	return &UploadResult{Metadata: file, Uploaded: true}, nil
+}
+
+func (s *SyncService) stageSyncBlob(change repositories.SyncMutation, content []byte) error {
+	if err := s.blobStorage.Upload(change.Owner.Hex(), change.Hash, content); err != nil {
+		return errors.New("could not stage sync blob")
+	}
+	return nil
 }
 
 func (s *SyncService) preflightUpload(change repositories.SyncMutation, delta int64) error {
@@ -64,18 +68,11 @@ func (s *SyncService) preflightUpload(change repositories.SyncMutation, delta in
 	if err = s.ensureStorageCounter(change.Owner); err != nil {
 		return err
 	}
-	err = s.history.CheckCapacity(ctx, change, delta)
-	if errors.Is(err, repositories.ErrSyncQuota) {
-		return ErrStorageQuotaExceeded
-	}
-	return err
+	return s.history.CheckCapacity(ctx, change, delta)
 }
 
-func (s *SyncService) publish(change repositories.SyncMutation, socket string) (*models.FileMetadata, error) {
+func (s *SyncService) commitAndNotify(change repositories.SyncMutation, socket string) (*models.FileMetadata, error) {
 	file, err := s.history.CommitSync(change)
-	if errors.Is(err, repositories.ErrSyncQuota) {
-		return nil, ErrStorageQuotaExceeded
-	}
 	if err != nil {
 		return nil, err
 	}
@@ -118,15 +115,21 @@ func (s *SyncService) legacyChanges(owner primitive.ObjectID, since time.Time, l
 	if err != nil {
 		return nil, err
 	}
-	// Check after the query so an older client cannot apply a remote reset as local deletes.
+	if err := s.rejectLegacyReadAfterReset(owner); err != nil {
+		return nil, err
+	}
+	return result, nil
+}
+
+func (s *SyncService) rejectLegacyReadAfterReset(owner primitive.ObjectID) error {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	head, err := s.history.SyncHead(ctx, owner)
 	if err != nil {
-		return nil, err
+		return err
 	}
 	if head.Enforce {
-		return nil, ErrStaleSyncGeneration
+		return ErrStaleSyncGeneration
 	}
-	return result, nil
+	return nil
 }

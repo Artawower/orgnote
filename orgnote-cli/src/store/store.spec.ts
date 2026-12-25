@@ -93,18 +93,20 @@ test('state writes replace the store without leaving temporary files', async () 
 
 
 test('createSyncState persists a generation before success and rejects rebinding after restart', async () => {
+  const { SyncReviewRequiredError } = await import('orgnote-api');
   const { createSyncState } = await import('../adapters/sync-state.js');
   createSyncState('fake').pinGeneration('gen');
   const resumed = createSyncState('fake');
   expect((await resumed.get()).generation).toBe('gen');
   expect((await resumed.get()).checkpoint).toBeUndefined();
   await resumed.setCheckpoint?.('first', 'gen');
-  expect(() => resumed.pinGeneration('other')).toThrow(/review/i);
-  await expect(resumed.setCheckpoint?.('second', 'other')).rejects.toThrow(/review/i);
+  expect(() => resumed.pinGeneration('other')).toThrow(SyncReviewRequiredError);
+  await expect(resumed.setCheckpoint?.('second', 'other')).rejects.toThrow(SyncReviewRequiredError);
   expect(await createSyncState('fake').get()).toMatchObject({ checkpoint: 'first', generation: 'gen' });
 });
 
 test('createSyncState rescans changed ignore rules without forgetting reset protection', async () => {
+  const { SyncReviewRequiredError } = await import('orgnote-api');
   const { createSyncState } = await import('../adapters/sync-state.js');
   const filtered = createSyncState('fake', ['drafts']);
   filtered.pinGeneration('gen');
@@ -112,6 +114,6 @@ test('createSyncState rescans changed ignore rules without forgetting reset prot
   await filtered.saveReplay?.({ checkpoint: 'later', files: [] }, 'gen');
   const expanded = createSyncState('fake');
   expect(await expanded.get()).toEqual({ generation: 'gen', files: {} });
-  expect(() => expanded.pinGeneration('other')).toThrow(/review/i);
+  expect(() => expanded.pinGeneration('other')).toThrow(SyncReviewRequiredError);
   expect((await filtered.get()).replay?.checkpoint).toBe('later');
 });

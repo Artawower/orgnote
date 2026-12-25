@@ -1,3 +1,10 @@
+export { SyncReviewRequiredError } from './review-required-error';
+export {
+  getSyncCheckpoint,
+  requireSyncGeneration,
+  syncGenerationHeaders,
+} from './position';
+export { resolveSyncWriteError } from './write-response';
 export { captureSyncReplay } from './replay';
 export { createSyncPlan } from './create-sync-plan';
 export { createPlan } from './plan';
@@ -10,11 +17,12 @@ export {
 export { isSyncConflictPath } from './conflict-path';
 export { InvalidSyncResponseError } from './invalid-response-error';
 export type { InvalidSyncResponseDetails } from './invalid-response-error';
-export { fetchRemoteChanges, InvalidSyncChangesResponseError } from './fetch';
+export { fetchRemoteChanges } from './fetch';
+export { InvalidSyncChangesResponseError } from './changes-response';
 export type {
   InvalidSyncChangesResponseDetails,
   InvalidSyncChangesResponseReason,
-} from './fetch';
+} from './changes-response';
 export {
   validateSyncFileResponse,
   InvalidSyncFileResponseError,

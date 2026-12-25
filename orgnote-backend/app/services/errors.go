@@ -8,7 +8,8 @@ import (
 var (
 	ErrInvalidSyncCursor    = repositories.ErrInvalidSyncCursor
 	ErrNoStorageQuota       = errors.New("no storage quota: subscription required")
-	ErrStorageQuotaExceeded = errors.New("storage limit exceeded")
+	ErrStorageQuotaExceeded = repositories.ErrSyncQuota
+	ErrStaleSyncGeneration  = repositories.ErrStaleSyncGeneration
 	ErrFileNotFound         = errors.New("file not found")
 	ErrFileDeleted          = errors.New("file deleted")
 	ErrBlobNotFound         = errors.New("blob not found")

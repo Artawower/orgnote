@@ -46,7 +46,7 @@ func (r *FileMetadataRepository) CommitSync(change SyncMutation) (*models.FileMe
 	}
 	var result *models.FileMetadata
 	err := r.transact(ctx, func(sc mongo.SessionContext) error {
-		head, err := r.advanceSync(sc, change)
+		head, err := r.advanceOwnerSequence(sc, change)
 		if err != nil {
 			return err
 		}
@@ -59,9 +59,8 @@ func (r *FileMetadataRepository) CommitSync(change SyncMutation) (*models.FileMe
 	return result, nil
 }
 
-// Every writer locks the same owner head before reading the prior version. The
-// sequence increment is visible only if history, quota and metadata also commit.
-func (r *FileMetadataRepository) advanceSync(ctx context.Context, change SyncMutation) (*SyncHead, error) {
+// The owner head serializes writes so sequence order matches commit order.
+func (r *FileMetadataRepository) advanceOwnerSequence(ctx context.Context, change SyncMutation) (*SyncHead, error) {
 	filter := bson.M{"_id": change.Owner, "generation": change.Generation}
 	if change.Generation == "" {
 		filter = bson.M{"_id": change.Owner, "enforce": bson.M{"$ne": true}}

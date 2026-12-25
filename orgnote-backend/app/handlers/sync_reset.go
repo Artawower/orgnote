@@ -2,6 +2,7 @@ package handlers
 
 import (
 	"encoding/json"
+	"orgnote/app/models"
 	"orgnote/app/repositories"
 	"orgnote/app/services"
 
@@ -14,18 +15,13 @@ func (h *SyncHandler) registerReset(router fiber.Router) {
 }
 
 func (h *SyncHandler) resetEndpoint(action func(*fiber.Ctx, repositories.SyncReset) error) fiber.Handler {
-	return func(c *fiber.Ctx) error {
-		c.Set("Cache-Control", "no-store")
-		user, ok := getUserFromContext(c)
-		if !ok || user.ID.IsZero() {
-			return c.Status(fiber.StatusUnauthorized).JSON(NewHttpError[any](ErrAuthRequired, nil))
-		}
-		generation := c.Get("X-Sync-Generation")
+	return withSyncUser(func(c *fiber.Ctx, user *models.User) error {
+		generation := c.Get(syncGenerationHeader)
 		if generation == "" {
 			return h.handleError(c, services.ErrStaleSyncGeneration, "sync handler: reset")
 		}
 		return action(c, repositories.SyncReset{Owner: user.ID, Generation: generation})
-	}
+	})
 }
 
 func (h *SyncHandler) previewReset(c *fiber.Ctx, request repositories.SyncReset) error {

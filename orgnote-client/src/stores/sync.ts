@@ -8,6 +8,9 @@ import { ref, shallowRef, toRaw, watch } from 'vue';
 import type { SyncPlan, SyncStore } from 'orgnote-api';
 import {
   captureSyncReplay,
+  getSyncCheckpoint,
+  requireSyncGeneration,
+  SyncReviewRequiredError,
   createSyncPlan,
   hasConflict,
   I18N,
@@ -186,10 +189,9 @@ export const useSyncStore = defineStorageBoundStore<'sync', SyncStore>(
 
     const pinGeneration = (plan: SyncPlan, active: Binding): void => {
       const data = stateData.value;
-      if (!data || (data.replay?.checkpoint ?? data.checkpoint) !== active.checkpoint)
-        throw new Error('Sync checkpoint changed. Review required.');
-      if (data.generation && data.generation !== plan.generation)
-        throw new Error('Sync generation changed. Review required.');
+      if (!data || getSyncCheckpoint(data) !== active.checkpoint)
+        throw new SyncReviewRequiredError('checkpoint');
+      if (data.generation) requireSyncGeneration(data, plan.generation);
       if (plan.generation && !data.generation) {
         const pinned = { ...data, generation: plan.generation };
         persistSyncPosition(pinned);
@@ -222,8 +224,9 @@ export const useSyncStore = defineStorageBoundStore<'sync', SyncStore>(
         result.isErr() &&
         binding === active &&
         active.isCurrent() &&
-        stateData.value?.generation === plan.generation &&
-        (stateData.value?.replay?.checkpoint ?? stateData.value?.checkpoint) === active.checkpoint
+        stateData.value &&
+        stateData.value.generation === plan.generation &&
+        getSyncCheckpoint(stateData.value) === active.checkpoint
       ) {
         const replay = await to(captureSyncReplay)(plan, active.state);
         if (replay.isErr()) handleSyncError(replay.error);

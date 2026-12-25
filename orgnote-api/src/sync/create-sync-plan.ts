@@ -1,3 +1,5 @@
+import { getSyncCheckpoint } from './position';
+import { SyncReviewRequiredError } from './review-required-error';
 import { runWithConcurrency } from '../utils/run-with-concurrency';
 import type { CreateSyncPlanParams, SyncPlan, SyncStateData } from './types';
 import { createSyncPathIgnore, scanSyncTree, findDeletedLocally } from './scan';
@@ -64,11 +66,11 @@ const feedOptions = (
       ([path, file]) =>
         file.attemptedHash && file.status !== 'conflict' && !ignore(path)
     );
-  const { checkpoint, generation } = state;
+  const { generation } = state;
   const legacySince =
     full || generation ? undefined : getOldestSyncedAt(state, ignore);
   return {
-    checkpoint: state.replay?.checkpoint ?? checkpoint,
+    checkpoint: getSyncCheckpoint(state),
     generation,
     full,
     legacySince,
@@ -90,9 +92,7 @@ export async function createSyncPlan(
     !stateData.generation &&
     (localFiles.length || deletedLocally.length || blocked.size)
   )
-    throw new Error(
-      'Remote reset detected. Review local files and reconnect with an empty vault.'
-    );
+    throw new SyncReviewRequiredError('reset');
   const remoteFiles = replayFiles(stateData, files).filter(
     (file) => !ignore(file.path)
   );

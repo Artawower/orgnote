@@ -1,5 +1,5 @@
 import { expect, test, vi } from 'vitest';
-import { hashContent, type RemoteFile } from 'orgnote-api';
+import { hashContent, SyncReviewRequiredError, type RemoteFile } from 'orgnote-api';
 import { createExecutor } from './sync.js';
 import type { Api } from './sdk.js';
 
@@ -73,4 +73,14 @@ test('createExecutor rejects response without content hash before writing locall
   await expect(executor.fetchContent(remoteFile)).rejects.toMatchObject({
     name: 'InvalidSyncFileResponseError',
   });
+});
+
+test('createExecutor distinguishes rejected writes from file version conflicts', async () => {
+  const rejected = Object.assign(new Error(), {
+    isAxiosError: true,
+    response: { status: 409, data: {} },
+  });
+  const deleteFile = vi.fn().mockRejectedValue(rejected);
+  const executor = createExecutor({ sync: { deleteFile } } as unknown as Api);
+  await expect(executor.deleteRemote('/a.org', 1)).rejects.toThrow(SyncReviewRequiredError);
 });

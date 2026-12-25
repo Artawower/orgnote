@@ -3,7 +3,8 @@ import {
   fetchRemoteChanges,
   InvalidSyncChangesResponseError,
   type InvalidSyncChangesResponseReason,
-} from '../fetch';
+  SyncReviewRequiredError,
+} from '../index';
 import { InvalidSyncResponseError } from '../invalid-response-error';
 import type { SyncApi } from '../types';
 
@@ -198,6 +199,7 @@ test.each([
   { ...position, generation: 2 },
   { ...position, checkpoint: 'bad\r\nheader' },
   { ...position, checkpoint: null },
+  { ...position, reviewRequired: 'false' },
 ])(
   'fetchRemoteChanges rejects invalid checkpoint metadata %j',
   async (fields) => {
@@ -223,7 +225,7 @@ test.each([
     .mockResolvedValueOnce(v2Page('next'))
     .mockResolvedValueOnce(v2Page(undefined, fields));
   await expect(fetchRemoteChanges({ syncChangesGet: get })).rejects.toThrow(
-    'Review required'
+    SyncReviewRequiredError
   );
 });
 
@@ -231,7 +233,7 @@ test('fetchRemoteChanges refuses a legacy downgrade even during a full scan', as
   const get = vi.fn().mockResolvedValue(page(validChange.updatedAt));
   await expect(
     fetchRemoteChanges({ syncChangesGet: get }, { ...position, full: true })
-  ).rejects.toThrow('Review required');
+  ).rejects.toThrow(SyncReviewRequiredError);
   expect(get).toHaveBeenCalledTimes(1);
 });
 
@@ -239,16 +241,34 @@ test('fetchRemoteChanges stops on a stale checkpoint without retry or rebind', a
   const get = vi.fn().mockRejectedValue({ response: { status: 409 } });
   await expect(
     fetchRemoteChanges({ syncChangesGet: get }, position)
-  ).rejects.toThrow('Review required');
+  ).rejects.toThrow(SyncReviewRequiredError);
   expect(get).toHaveBeenCalledTimes(1);
 });
 
-test('fetchRemoteChanges refuses an unbound saved checkpoint before requesting changes', async () => {
-  const get = vi.fn();
-  await expect(
-    fetchRemoteChanges({ syncChangesGet: get }, { checkpoint: 'prior' })
-  ).rejects.toThrow('Review required');
-  expect(get).not.toHaveBeenCalled();
+test.each([
+  { checkpoint: 'prior' },
+  { generation: '' },
+  { generation: 'epoch', checkpoint: 'bad\r\nheader' },
+])(
+  'fetchRemoteChanges rejects invalid saved position %j before requesting changes',
+  async (options) => {
+    const get = vi.fn();
+    await expect(
+      fetchRemoteChanges({ syncChangesGet: get }, options)
+    ).rejects.toThrow(SyncReviewRequiredError);
+    expect(get).not.toHaveBeenCalled();
+  }
+);
+
+test('fetchRemoteChanges accepts a pinned generation before the first checkpoint', async () => {
+  const get = vi.fn().mockResolvedValue(v2Page());
+  await fetchRemoteChanges(
+    { syncChangesGet: get },
+    { generation: position.generation }
+  );
+  expect(get).toHaveBeenCalledWith(undefined, 100, undefined, {
+    headers: { 'X-Sync-Protocol': '2' },
+  });
 });
 
 test('fetchRemoteChanges never follows the durable checkpoint as a page cursor', async () => {
@@ -267,6 +287,12 @@ test('fetchRemoteChanges rejects a protocol switch after a legacy first page', a
     .mockResolvedValueOnce(page(validChange.updatedAt, 'second'))
     .mockResolvedValueOnce(v2Page());
   await expect(fetchRemoteChanges({ syncChangesGet: get })).rejects.toThrow(
-    'Review required'
+    SyncReviewRequiredError
   );
+});
+
+test('fetchRemoteChanges rejects a resolved 409 with the same typed position error', async () => {
+  const request = fetchRemoteChanges(createApi({ status: 409 }), position);
+  await expect(request).rejects.toBeInstanceOf(SyncReviewRequiredError);
+  await expect(request).rejects.toMatchObject({ reason: 'position' });
 });

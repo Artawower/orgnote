@@ -1,3 +1,4 @@
+import { requireSyncGeneration } from './position';
 import { withDeletionHolds } from './recovery';
 import type { SyncState, SyncStateData } from './types';
 
@@ -27,20 +28,17 @@ export function createMemorySyncState(
     },
 
     pinGeneration(generation) {
-      if (data.generation && data.generation !== generation)
-        throw new Error('Sync generation changed. Review required.');
+      if (data.generation) requireSyncGeneration(data, generation);
       if (generation) data.generation = generation;
     },
 
     async saveReplay(replay, generation) {
-      if (data.generation !== generation)
-        throw new Error('Sync generation changed. Review required.');
+      requireSyncGeneration(data, generation);
       data.replay = replay;
     },
 
     async setCheckpoint(checkpoint, generation) {
-      if (data.generation && generation !== data.generation)
-        throw new Error('Sync generation changed. Review required.');
+      if (data.generation) requireSyncGeneration(data, generation);
       delete data.replay;
       Object.assign(data, { checkpoint, generation });
     },
