@@ -66,6 +66,7 @@ export enum i18n {
   NO_SYNC_SNAPSHOTS = 'No conflict snapshots for this profile',
   SYNC_LOCAL_SNAPSHOT = 'Local snapshot',
   SYNC_REMOTE_SNAPSHOT = 'Server snapshot',
+  SYNC_REPLICATION_FAILED = 'Some conflict snapshots could not be copied. Check storage and retry sync.',
   SYNC_CONFLICT_REVIEW = 'Sync conflict. Use “Export sync conflict snapshot” to inspect the alternatives.',
   SYNC_INVALID_API_RESPONSE = 'sync invalid API response',
   GENERATE_GPG_KEYS = 'generate new GPG keys',

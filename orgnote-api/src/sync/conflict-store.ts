@@ -9,6 +9,7 @@ export type ConflictSnapshot = { hash: string } | 'deleted' | 'unknown';
 export interface ConflictManifest {
   id: string;
   binding: string;
+  replica?: true;
   path: string;
   generation?: string;
   reason: 'edit-edit' | 'edit-delete' | 'delete-edit' | 'unknown-lineage';
@@ -112,6 +113,7 @@ export const recoverConflicts = async (
   for (const manifest of await store.list(indexed)) {
     const { path, status, binding, id } = manifest;
     if (binding !== store.binding) throw new ConflictStorageError();
+    if (manifest.replica) continue;
     if (status !== 'open' || files[path]?.status === 'conflict') continue;
     if ((await conflictId(manifest)) !== id) throw new ConflictStorageError();
     const snapshot = await to(store.read)(id);

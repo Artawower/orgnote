@@ -108,7 +108,9 @@ vi.mock('src/boot/report', () => ({
   reporter: { reportError: mockReportError },
 }));
 
+const getSnapshot = vi.fn();
 vi.mock('src/boot/axios', () => ({
+  api: { get: getSnapshot },
   sdk: { sync: {} },
 }));
 
@@ -595,4 +597,20 @@ test('sync rejects generation changes and downgrade after reauthentication', asy
   await store.sync();
   expect(store.stateData).toMatchObject({ generation: 'gen', checkpoint: 'one' });
   expect(mockEnqueuePlanOperations).not.toHaveBeenCalled();
+});
+
+test('sync warns about an unavailable snapshot without failing file sync or blocking its path', async () => {
+  const { useSyncStore } = await import('./sync');
+  const store = useSyncStore();
+  const conflicts = [{ id: 'a'.repeat(64), path: '/test.org' }];
+  mockCreateSyncPlan.mockResolvedValue({ ...createEmptyPlan(), conflicts, generation: 'g', checkpoint: 'next' });
+  mockIsPlanEmpty.mockReturnValue(true);
+  getSnapshot.mockRejectedValue(new Error('offline'));
+  await store.createPlan();
+  expect(getSnapshot).not.toHaveBeenCalled();
+  await store.sync();
+  expect(getSnapshot).toHaveBeenCalledOnce();
+  expect(mockNotify).toHaveBeenCalledWith(expect.objectContaining({ id: 'sync-replication-failed' }));
+  expect(store.stateData?.checkpoint).toBe('next');
+  expect(store.stateData?.files).toEqual({});
 });

@@ -20,10 +20,11 @@ import {
   InvalidSyncResponseError,
   recoverState,
   recoverConflicts,
+  replicateConflicts,
   hashContent,
 } from 'orgnote-api';
 import { reporter } from 'src/boot/report';
-import { sdk } from 'src/boot/axios';
+import { api as http, sdk } from 'src/boot/axios';
 import { getApiBaseUrl } from 'src/utils/server-endpoints';
 import {
   bindSyncPlan,
@@ -222,13 +223,44 @@ export const useSyncStore = defineStorageBoundStore<'sync', SyncStore>(
       }
     };
 
+    const copySnapshots = async (plan: SyncPlan, active: Binding): Promise<void> => {
+      if (!plan.conflicts || !active.conflicts) return;
+      const result = await to(replicateConflicts)(plan, {
+        ...active,
+        conflicts: active.conflicts,
+        api: http,
+      });
+      requireBinding(plan, active);
+      if (result.isOk())
+        notifyPaths(
+          'sync-new-snapshots',
+          i18n.global.t(I18N.SYNC_CONFLICT_REVIEW),
+          result.value.received.map((ref) => ref.path),
+        );
+      if (result.isErr() || result.value.failed)
+        api.core.useNotifications().notify({
+          id: 'sync-replication-failed',
+          level: 'warning',
+          message: i18n.global.t(I18N.SYNC_REPLICATION_FAILED),
+        });
+    };
+
+    const transferFiles = async (plan: SyncPlan, active: Binding): Promise<void> => {
+      const transfers = isPlanEmpty(plan)
+        ? undefined
+        : await to(enqueuePlanOperations)(plan, active.planId);
+      requireBinding(plan, active);
+      await copySnapshots(plan, active);
+      requireBinding(plan, active);
+      if (transfers?.isErr()) throw transfers.error;
+    };
+
     const applyPlan = async (plan: SyncPlan, active: Binding): Promise<void> => {
       pinGeneration(plan, active);
       const held = plan.heldDeletions?.map((file) => file.path);
       if (held?.length) await active.state.holdDeletions(held);
+      await transferFiles(plan, active);
       notifyUnresolvedPaths(plan);
-      if (!isPlanEmpty(plan)) await enqueuePlanOperations(plan, active.planId);
-      requireBinding(plan, active);
       if (plan.blocked?.length || Object.values(stateData.value?.files ?? {}).some(hasConflict))
         return captureSyncReplay(plan, active.state);
       if (plan.unchangedPaths.length) {

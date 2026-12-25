@@ -375,6 +375,8 @@ func RegisterSyncHandler(
 	}
 	group := app.Group("/sync", authMiddleware, accessMiddleware, versionMiddleware)
 	handler.registerHistory(group)
+	group.Put("/conflicts", withSyncUser(handler.uploadConflict))
+	group.Get("/conflicts", withSyncUser(handler.downloadConflict))
 	if syncService.ResetEnabled() {
 		handler.registerReset(group)
 	}

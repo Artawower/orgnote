@@ -62,8 +62,12 @@ registerCommand(
       config,
       reviewDeletions ? confirmDeletions : undefined
     );
-    if (stats.unresolved && process.stdout.isTTY) {
-      stats.unresolved.forEach((path) => {
+    if (process.stdout.isTTY) {
+      stats.snapshots?.forEach(({ path, location }) => {
+        if (stats.recoveryPaths?.[path] === location) return;
+        process.stdout.write(`Snapshot: ${JSON.stringify(path)} → ${JSON.stringify(location)}\n`);
+      });
+      stats.unresolved?.forEach((path) => {
         const recovery = stats.recoveryPaths?.[path];
         const location = recovery ? ` → ${JSON.stringify(recovery)}` : '';
         process.stdout.write(`Review: ${JSON.stringify(path)}${location}\n`);

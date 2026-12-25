@@ -30,15 +30,21 @@ type FileChange struct {
 	Version     int        `json:"version" binding:"required" example:"1"`
 } // @name FileChange
 
+type SyncConflictRef struct {
+	ID   string `json:"id" bson:"id"`
+	Path string `json:"path" bson:"path"`
+}
+
 // @Description Response containing file changes since last sync
 type SyncChangesResponse struct {
-	ReviewRequired bool         `json:"reviewRequired,omitempty"`
-	Generation     string       `json:"generation,omitempty"`
-	Checkpoint     string       `json:"checkpoint,omitempty"`
-	Changes        []FileChange `json:"changes" binding:"required"`
-	Cursor         *string      `json:"cursor,omitempty" example:"507f1f77bcf86cd799439011"`
-	HasMore        bool         `json:"hasMore" binding:"required" example:"false"`
-	ServerTime     time.Time    `json:"serverTime" binding:"required" example:"2024-01-01T00:00:00Z"`
+	Conflicts      *[]SyncConflictRef `json:"conflicts,omitempty"`
+	ReviewRequired bool               `json:"reviewRequired,omitempty"`
+	Generation     string             `json:"generation,omitempty"`
+	Checkpoint     string             `json:"checkpoint,omitempty"`
+	Changes        []FileChange       `json:"changes" binding:"required"`
+	Cursor         *string            `json:"cursor,omitempty" example:"507f1f77bcf86cd799439011"`
+	HasMore        bool               `json:"hasMore" binding:"required" example:"false"`
+	ServerTime     time.Time          `json:"serverTime" binding:"required" example:"2024-01-01T00:00:00Z"`
 } // @name SyncChangesResponse
 
 // @Description Response after successful file upload

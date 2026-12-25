@@ -5,7 +5,8 @@ import { createMemorySyncState, hashContent } from 'orgnote-api';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { syncFiles } from './sync.js';
 
-const { sync, log } = vi.hoisted(() => ({
+const { sync, log, http } = vi.hoisted(() => ({
+  http: { get: vi.fn() },
   sync: {
     syncChangesGet: vi.fn(),
     uploadFile: vi.fn(),
@@ -15,7 +16,7 @@ const { sync, log } = vi.hoisted(() => ({
   log: vi.fn(),
 }));
 
-vi.mock('./sdk.js', () => ({ getApi: () => ({ sync }) }));
+vi.mock('./sdk.js', () => ({ getApi: () => ({ sync, http }) }));
 vi.mock('../logger.js', () => ({
   getLogger: () => ({ info: log, warn: log, error: log }),
 }));
@@ -193,4 +194,18 @@ test('syncFiles rejects a new generation after an interrupted first upload', asy
   await expect(syncFiles(config)).rejects.toThrow(/review/i);
   expect(sync.uploadFile).toHaveBeenCalledOnce();
   expect(sync.deleteFile).not.toHaveBeenCalled();
+});
+
+test('syncFiles retries unavailable snapshots independently of the note checkpoint', async () => {
+  const conflicts = [{ id: 'a'.repeat(64), path: '/stable.org' }];
+  sync.syncChangesGet.mockResolvedValue({ data: { data: { ...feed('next').data.data, conflicts } } });
+  http.get.mockRejectedValue(new Error('offline'));
+  for (const attempt of [1, 2]) {
+    const result = await syncFiles(config);
+    expect(result).toMatchObject({ errors: 0, replicationPending: true });
+    expect(result.snapshots).toBeUndefined();
+    expect(http.get).toHaveBeenCalledTimes(attempt);
+    expect((await state.get()).checkpoint).toBe('next');
+  }
+  expect(JSON.stringify(log.mock.calls)).not.toMatch(/stable.org|up to date/i);
 });

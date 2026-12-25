@@ -20,6 +20,7 @@ import {
   processDeleteRemote,
   recoverState,
   recoverConflicts,
+  replicateConflicts,
   resolveSyncWriteError,
   reviewHeldDeletions,
   toRelativePath,
@@ -118,6 +119,8 @@ export interface SyncStats {
   deletedLocal: number;
   deletedRemote: number;
   errors: number;
+  replicationPending?: boolean;
+  snapshots?: { path: string; location: string }[];
   unresolved?: string[];
   recoveryPaths?: Record<string, string>;
 }
@@ -278,6 +281,24 @@ const reportUnresolved = async (
   }
 };
 
+const replicateSnapshots = async (
+  deps: SyncDependencies,
+  plan: SyncPlan,
+  stats: SyncStats
+): Promise<void> => {
+  const result = await to(replicateConflicts)(plan, { ...deps, api: deps.api.http });
+  if (result.isErr() || result.value.failed) {
+    stats.replicationPending = true;
+    logger.warn('Conflict replication failed. Check recovery storage and retry sync.');
+  }
+  if (result.isErr() || !result.value.available.length) return;
+  const directory = conflictDirectory(deps.conflicts.binding);
+  stats.snapshots = result.value.available.map(({ path, id }) => ({
+    path,
+    location: join(directory, id),
+  }));
+};
+
 const runPlan = async (
   deps: SyncDependencies,
   allowRetry: boolean
@@ -292,13 +313,14 @@ const runPlan = async (
   const ctx = createSyncContext(deps, plan);
   const { stats, stale } = await executePlan(plan, ctx);
   if (stale && allowRetry) return runPlan(deps, false);
+  await replicateSnapshots(deps, plan, stats);
   await reportUnresolved(deps, plan, stats);
   if (stats.errors) await captureSyncReplay(plan, deps.state);
   if (!stats.errors && plan.unchangedPaths.length)
     await deps.state.setSyncedAt(plan.unchangedPaths, serverTime);
   if (!stats.errors && plan.checkpoint && plan.generation)
     await deps.state.setCheckpoint?.(plan.checkpoint, plan.generation);
-  if (!stats.errors && isPlanEmpty(plan))
+  if (!stats.errors && !stats.replicationPending && isPlanEmpty(plan))
     logger.info('Everything is up to date.');
   logStats(stats);
   return stats;

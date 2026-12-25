@@ -15,12 +15,14 @@ import (
 var ErrStaleSyncGeneration = errors.New("stale sync generation")
 
 type SyncHead struct {
-	Generation string `bson:"generation"`
-	Sequence   int64  `bson:"sequence"`
-	Enforce    bool   `bson:"enforce"`
+	Conflicts  []SyncConflict `bson:"conflicts,omitempty"`
+	Generation string         `bson:"generation"`
+	Sequence   int64          `bson:"sequence"`
+	Enforce    bool           `bson:"enforce"`
 }
 
 type FeedPage struct {
+	Conflicts      *[]models.SyncConflictRef
 	ReviewRequired bool
 	Files          []models.FileMetadata
 	NextCursor     *string
@@ -66,6 +68,9 @@ func (r *FileMetadataRepository) ChangesV2(owner primitive.ObjectID, checkpoint,
 		page, err = r.readFeed(sc, round, limit)
 		if err == nil {
 			page.ReviewRequired = head.Enforce
+			if cursor == "" {
+				page.Conflicts = head.openConflicts()
+			}
 		}
 		return err
 	})

@@ -653,3 +653,23 @@ test('createSyncPlan replays edit-delete conflicts but drops untracked absent to
   await captureSyncReplay(plan, state);
   expect((await state.get()).replay?.files).toEqual([edited]);
 });
+
+test('createSyncPlan keeps incoming recovery records independent of local edits', async () => {
+  const conflicts = [{ id: 'f'.repeat(64), path: '/a.org' }];
+  const position = { checkpoint: 'here', generation: 'active', conflicts };
+  const api = createSyncApiMock([], position);
+  const entries = ['a.org', 'b.org'].map((name) => ({
+    path: `/${name}`,
+    name,
+    size: 1,
+    type: 'file' as const,
+    mtime: 1,
+  }));
+  const fs = createFsMock(entries, async () => new Uint8Array([4]));
+  const state = createMemorySyncState();
+  const result = await createSyncPlan({ state, fs, api, rootPath: '/' });
+  expect(result.conflicts).toEqual(conflicts);
+  expect(result.blocked).toBeUndefined();
+  expect(result.toUpload.map((f) => f.path)).toEqual(['/a.org', '/b.org']);
+  expect(await state.get()).toEqual({ files: {} });
+});
