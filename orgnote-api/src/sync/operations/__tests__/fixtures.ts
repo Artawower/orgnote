@@ -106,6 +106,9 @@ export const createContext = () => {
   const records = new Map<string, ConflictRecord>();
   const conflicts: ConflictStore = {
     binding: 'test',
+    close: async (id) => {
+      records.get(id)!.manifest.status = 'resolved';
+    },
     read: async (id) => structuredClone(records.get(id)!),
     list: async () => [...records.values()].map((record) => record.manifest),
     pin: async (record) => {

@@ -5,6 +5,7 @@
 </template>
 
 <script lang="ts" setup>
+import { StateEffect, type Extension } from '@codemirror/state';
 import { onMounted, ref, watch } from 'vue';
 import { to, type BufferViewStateHandle } from 'orgnote-api';
 import { reporter } from 'src/boot/report';
@@ -15,6 +16,7 @@ import type { CodeMirrorViewState } from 'src/utils/editor-view-state';
 
 const props = defineProps<{
   readonly?: boolean;
+  decorations?: Extension;
   language?: string;
   documentKey?: string;
   viewState?: BufferViewStateHandle<CodeMirrorViewState>;
@@ -53,6 +55,7 @@ const { restoreViewState } = useCodeMirrorViewState({
 const initEditor = () => {
   if (!editorRef.value) return;
   const view = initView(editorRef.value, model.value ?? '', props.documentKey);
+  if (props.decorations) view.dispatch({ effects: StateEffect.appendConfig.of(props.decorations) });
   restoreViewState(view);
 };
 

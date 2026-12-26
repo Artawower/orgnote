@@ -50,6 +50,16 @@ async function runConfiguredCommand(
     process.exitCode = EXIT_CODE_FAILURE;
     return;
   }
+  if (command === 'conflicts') {
+    const { runConflictCommand } = await import('./commands/conflicts.js');
+    const result = await to(runConflictCommand)(config, options);
+    if (result.isErr()) {
+      const stale = result.error.name === 'SyncReplanError';
+      process.stderr.write(JSON.stringify({ status: stale ? 'needs-review' : 'failed' }) + '\n');
+      process.exitCode = EXIT_CODE_FAILURE;
+    } else process.stdout.write(JSON.stringify(result.value) + '\n');
+    return;
+  }
   createLogFile(config);
 
   const result = await to(() =>

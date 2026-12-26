@@ -11,7 +11,12 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { join, relative, isAbsolute, sep } from 'node:path';
-import { ConflictStorageError, verifyConflict, conflictId } from 'orgnote-api';
+import {
+  ConflictStorageError,
+  verifyConflict,
+  conflictId,
+  expiredConflict,
+} from 'orgnote-api';
 import type {
   ConflictManifest,
   ConflictRecord,
@@ -95,6 +100,18 @@ export const createFileConflictStore = (
     return verifyConflict(record, binding, id);
   };
 
+  const update = (manifest: ConflictManifest) => {
+    const folder = join(dir, manifest.id);
+    const temp = join(folder, `.status-${crypto.randomUUID()}`);
+    writeFileSync(temp, JSON.stringify(manifest), privateFile);
+    renameSync(temp, join(folder, manifestName));
+  };
+
+  const close = async (id: string) => {
+    const manifest = await manifestFor(id);
+    update({ ...manifest, status: 'resolved', resolvedAt: Date.now() });
+  };
+
   const pin = async (record: ConflictRecord) => {
     const { id } = record.manifest;
     await verifyConflict(record, binding, id);
@@ -103,18 +120,26 @@ export const createFileConflictStore = (
       checkDirectory(folder, root);
     }
     if (!existsSync(join(dir, id))) publish(dir, record);
-    await read(id);
+    const saved = await read(id);
+    if (
+      !record.manifest.replica &&
+      (saved.manifest.replica || saved.manifest.status === 'resolved')
+    )
+      update(record.manifest);
   };
 
   const list = async (indexed?: ReadonlySet<string>) => {
     if (!existsSync(dir)) return [];
     checkDirectory(parent, root);
     checkDirectory(dir, root);
-    return Promise.all(
+    const entries = await Promise.all(
       readdirSync(dir)
         .filter((id) => idPattern.test(id) && !indexed?.has(id))
         .map(manifestFor)
     );
+    const expired = entries.filter(expiredConflict);
+    for (const { id } of expired) rmSync(join(dir, id), { recursive: true });
+    return entries.filter((entry) => !expired.includes(entry));
   };
-  return { binding, list, read, pin };
+  return { binding, list, read, pin, close };
 };

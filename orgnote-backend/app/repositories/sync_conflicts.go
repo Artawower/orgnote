@@ -63,6 +63,14 @@ func (r *FileMetadataRepository) PinConflict(owner primitive.ObjectID, record Sy
 		if err != nil {
 			return err
 		}
+		key := ResolutionKey{owner, record.Generation, record.ID}
+		decision, err := r.Decision(sc, key)
+		if err != nil {
+			return err
+		}
+		if decision != nil {
+			return ErrConflictClosed
+		}
 		added, err = head.CanPin(record)
 		if err != nil || !added {
 			return err

@@ -14,6 +14,7 @@ export const confirmDeletion = async (
     version,
     deleted: true,
     status: 'synced',
+    ...(ctx.resolvedConflictId && {resolvedConflictId:ctx.resolvedConflictId}),
     syncedAt: ctx.serverTime,
   });
   await ctx.baseStore?.remove(path);

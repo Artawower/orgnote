@@ -1,5 +1,5 @@
 import type Dexie from 'dexie';
-import { ConflictStorageError, verifyConflict } from 'orgnote-api';
+import { ConflictStorageError, verifyConflict, expiredConflict } from 'orgnote-api';
 import type { ConflictRecord, ConflictStore, ConflictManifest } from 'orgnote-api';
 import { withDexieRecovery } from '../repositories/dexie-retry';
 import { migrator } from '../repositories/migrator';
@@ -28,21 +28,40 @@ export const CONFLICT_STORES = [
 export const createConflictStore = (db: Dexie, binding: string): ConflictStore => {
   const index = db.table<ConflictManifest>(manifests);
   const records = db.table<ConflictRecord>(snapshots);
-  const list = () => index.where('binding').equals(binding).toArray();
+  const list = () =>
+    db.transaction('rw', index, records, async () => {
+      const entries = await index.where('binding').equals(binding).toArray();
+      const expired = entries.filter(expiredConflict);
+      if (!expired.length) return entries;
+      const keys = expired.map(({ id }) => [binding, id]);
+      await records.bulkDelete(keys);
+      await index.bulkDelete(keys);
+      return entries.filter((entry) => !expired.includes(entry));
+    });
+  const close = async (id: string) => {
+    const changed = await index.update([binding, id], {
+      status: 'resolved',
+      resolvedAt: Date.now(),
+    });
+    if (!changed) throw new ConflictStorageError();
+  };
   const read = async (id: string) => {
     const record = await records.get([binding, id]);
-    if (!record) throw new ConflictStorageError();
+    const manifest = await index.get([binding, id]);
+    if (!record || !manifest) throw new ConflictStorageError();
+    record.manifest = manifest;
     return verifyConflict(record, binding, id);
   };
   const pin = async (record: ConflictRecord) => {
     const { id } = record.manifest;
     await verifyConflict(record, binding, id);
     await db.transaction('rw', index, records, async () => {
-      if (await index.get([binding, id])) return;
-      await records.add(record);
-      await index.add(record.manifest);
+      const saved = await index.get([binding, id]);
+      if (saved && (record.manifest.replica || (!saved.replica && saved.status === 'open'))) return;
+      if (!saved) await records.add(record);
+      await index.put(record.manifest);
     });
     await read(id);
   };
-  return withDexieRecovery(db, { binding, list, read, pin });
+  return withDexieRecovery(db, { binding, list, read, pin, close });
 };

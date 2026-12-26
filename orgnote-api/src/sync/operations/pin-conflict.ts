@@ -18,7 +18,7 @@ const baseReference = (stored: SyncedFile | null, generation?: string) =>
       }
     : undefined;
 
-const makeRecord = async (
+export const makeRecord = async (
   file: RemoteFile,
   sides: Pick<ConflictRecord, 'local' | 'remote'>,
   scope: Pick<ConflictManifest, 'binding' | 'generation' | 'base'>

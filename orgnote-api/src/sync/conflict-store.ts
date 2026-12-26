@@ -18,6 +18,7 @@ export interface ConflictManifest {
   local: ConflictSnapshot;
   remote: ConflictSnapshot;
   status: 'open' | 'resolved';
+  resolvedAt?: number;
 }
 
 export interface ConflictRecord {
@@ -30,8 +31,16 @@ export interface ConflictStore {
   binding: string;
   list(indexed?: ReadonlySet<string>): Promise<ConflictManifest[]>;
   read(id: string): Promise<ConflictRecord>;
+  close(id: string): Promise<void>;
   pin(record: ConflictRecord): Promise<void>;
 }
+
+const retentionDays = 30;
+const dayMs = 86_400_000;
+export const expiredConflict = (m: ConflictManifest) =>
+  m.status === 'resolved' &&
+  !!m.resolvedAt &&
+  m.resolvedAt < Date.now() - retentionDays * dayMs;
 
 export class ConflictStorageError extends Error {
   constructor() {
@@ -113,6 +122,14 @@ export const recoverConflicts = async (
   for (const manifest of await store.list(indexed)) {
     const { path, status, binding, id } = manifest;
     if (binding !== store.binding) throw new ConflictStorageError();
+    if (
+      files[path]?.resolvedConflictId === id &&
+      files[path]?.status === 'synced' &&
+      status === 'open'
+    ) {
+      await store.close(id);
+      continue;
+    }
     if (manifest.replica) continue;
     if (status !== 'open' || files[path]?.status === 'conflict') continue;
     if ((await conflictId(manifest)) !== id) throw new ConflictStorageError();

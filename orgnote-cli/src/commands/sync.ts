@@ -214,17 +214,18 @@ interface SyncDependencies {
   confirmDeletions?: Parameters<typeof reviewHeldDeletions>[1];
 }
 
-const initDependencies = (
+export const initDependencies = (
   config: OrgNotePublishedConfig
 ): SyncDependencies => {
   const binding = getSyncBinding(config);
+  const ignorePatterns = [...readGitignorePatterns(config.rootFolder), ...config.ignorePatterns];
   return {
     api: getApi(config),
     fs: createNodeFileSystem(config.rootFolder),
-    state: createSyncState(binding, config.ignorePatterns),
+    state: createSyncState(binding, ignorePatterns),
     baseStore: createFileBaseContentStore(binding),
     conflicts: createFileConflictStore(binding, config.rootFolder),
-    ignorePatterns: config.ignorePatterns,
+    ignorePatterns,
   };
 };
 
@@ -330,11 +331,7 @@ export const syncFiles = async (
   config: OrgNotePublishedConfig,
   confirmDeletions?: SyncDependencies['confirmDeletions']
 ): Promise<SyncStats> => {
-  const ignorePatterns = [
-    ...readGitignorePatterns(config.rootFolder),
-    ...config.ignorePatterns,
-  ];
-  const deps = initDependencies({ ...config, ignorePatterns });
+  const deps = initDependencies(config);
   await recoverState(deps.state);
   await recoverConflicts(deps.state, deps.conflicts);
   return runPlan({ ...deps, confirmDeletions }, true);

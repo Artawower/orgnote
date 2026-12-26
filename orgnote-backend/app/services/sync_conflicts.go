@@ -32,6 +32,13 @@ func (s *SyncService) UploadConflict(req ConflictUpload, content []byte) error {
 	if err != nil {
 		return err
 	}
+	decision, err := s.history.Decision(ctx, repositories.ResolutionKey{Owner: req.Owner, Generation: record.Generation, ID: record.ID})
+	if err != nil {
+		return err
+	}
+	if decision != nil {
+		return repositories.ErrConflictClosed
+	}
 	if add, err := head.CanPin(record); err != nil || !add {
 		return err
 	}

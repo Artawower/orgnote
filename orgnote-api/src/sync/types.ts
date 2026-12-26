@@ -31,6 +31,7 @@ export interface SyncedFile {
   syncedAt?: string;
   conflictPath?: string;
   conflictId?: string;
+  resolvedConflictId?: string;
   errorMessage?: string;
   deleted?: boolean;
   attemptedHash?: string;
@@ -151,6 +152,7 @@ export interface SyncContext {
   fs: FileSystem;
   serverTime: string;
   deviceName?: string;
+  resolvedConflictId?: string;
   recoverableWrites?: boolean;
   isCurrent?: () => boolean;
   isDirtyFile?: (path: string) => Promise<boolean> | boolean;
