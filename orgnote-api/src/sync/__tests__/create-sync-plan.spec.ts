@@ -751,3 +751,64 @@ test('createSyncPlan with reused hashes still detects deletions from the full li
   expect(plan.toDeleteRemote.map((file) => file.path)).toEqual(['/gone.org']);
   expect(fs.readFile).not.toHaveBeenCalled();
 });
+
+const watchedVault = async (changes: RemoteFile[] = []) => {
+  const path = '/notes/a.org';
+  const other = '/other/b.org';
+  const contentHash = await hashContent(new Uint8Array([1]));
+  const tracked: SyncedFile = { status: 'synced', version: 1, mtime: 1, size: 1, contentHash };
+  const state = createMemorySyncState({ files: { [path]: tracked, [other]: tracked } });
+  const entry = (path: string, type: DiskFile['type']): DiskFile => ({
+    path, type, name: path.split('/').at(-1)!, size: 1, mtime: 1,
+  });
+  const dirs: Record<string, DiskFile[]> = {
+    '/': [entry('/notes', 'directory'), entry('/other', 'directory')],
+    '/notes': [entry(path, 'file')],
+    '/other': [entry(other, 'file')],
+  };
+  const fs = createFsMock([], async () => new Uint8Array([2]));
+  fs.readDir = vi.fn(async (dir: string) => dirs[dir]!);
+  const params = { fs, state, api: createSyncApiMock(changes), rootPath: '/', reuseVerifiedHashes: true, changedPaths: [path] };
+  return { params, dirs, path, other };
+};
+
+test('createSyncPlan rehashes watched same-stat edits without treating skipped paths as deleted', async () => {
+  const { params, path } = await watchedVault();
+  const plan = await createSyncPlan(params);
+  expect(params.fs.readDir).toHaveBeenCalledTimes(2);
+  expect(params.fs.readFile).toHaveBeenCalledTimes(1);
+  expect(plan.toUpload.map(file => file.path)).toEqual([path]);
+  expect(plan.toDeleteRemote).toEqual([]);
+});
+
+test('createSyncPlan confirms a missing watched path with a complete listing', async () => {
+  const { params, dirs, path } = await watchedVault();
+  dirs['/notes'] = [];
+  const plan = await createSyncPlan(params);
+  expect(params.fs.readDir).toHaveBeenCalledWith('/other');
+  expect(plan.toDeleteRemote).toEqual([{ path, version: 1 }]);
+});
+
+test('createSyncPlan expands watched scans on remote changes and retains same-stat hints', async () => {
+  const { params, path, other } = await watchedVault([{
+    path: '/other/b.org', version: 2, deleted: true, updatedAt: '2024-01-01T00:00:00Z',
+  }]);
+  const plan = await createSyncPlan(params);
+  expect(plan.toUpload.map(file => file.path)).toEqual([path]);
+  expect(plan.toDeleteLocal.map(file => file.path)).toEqual([other]);
+});
+
+test('createSyncPlan full verification repairs missed same-stat events outside the watched subtree', async () => {
+  const { params, other } = await watchedVault();
+  const plan = await createSyncPlan({ ...params, reuseVerifiedHashes: false });
+  expect(plan.toUpload.map(file => file.path)).toContain(other);
+});
+
+test('createSyncPlan refuses aliases beside a watched file instead of narrowing them away', async () => {
+  const { params, dirs, path } = await watchedVault();
+  dirs['/notes']!.push({ ...dirs['/notes']![0]!, path: '/notes/A.org', name: 'A.org' });
+  const plan = await createSyncPlan(params);
+  expect(plan.blocked).toContain(path);
+  expect(plan.toUpload).toEqual([]);
+  expect(plan.toDeleteRemote).toEqual([]);
+});

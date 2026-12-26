@@ -154,7 +154,7 @@ export const useSyncStore = defineStorageBoundStore<'sync', SyncStore>(
       return null;
     };
 
-    const buildPlan = async (active: Binding, retry: boolean): Promise<SyncPlan | null> => {
+    const buildPlan = async (active: Binding, retry: boolean, changedPaths?: readonly string[]): Promise<SyncPlan | null> => {
       const { state, fs } = active;
       const startedAt = Date.now();
       const request = verificationRequested;
@@ -167,6 +167,7 @@ export const useSyncStore = defineStorageBoundStore<'sync', SyncStore>(
         rootPath: rootPath,
         enableContentHashCheck: contentHashCheckEnabled,
         reuseVerifiedHashes: !verifyAll,
+        changedPaths,
       });
       if (planResult.isErr()) {
         if (retry && transientSyncFailure(planResult.error)) throw planResult.error;
@@ -199,7 +200,7 @@ export const useSyncStore = defineStorageBoundStore<'sync', SyncStore>(
       await recoverConflicts(active.state, active.conflicts);
     };
 
-    const createPlanAction = async (retry = false): Promise<SyncPlan | null> => {
+    const createPlanAction = async (retry = false, changedPaths?: readonly string[]): Promise<SyncPlan | null> => {
       auth.value ??= api.core.useAuth();
       const profile = currentProfile();
       if (!profile) return null;
@@ -212,7 +213,7 @@ export const useSyncStore = defineStorageBoundStore<'sync', SyncStore>(
       if (recoverResult.isErr()) return handleSyncError(recoverResult.error);
 
       if (!isCurrent()) return null;
-      return buildPlan(bound.value, retry);
+      return buildPlan(bound.value, retry, changedPaths);
     };
 
     const notifyUnresolvedPaths = (plan: SyncPlan): void => {
@@ -328,10 +329,13 @@ export const useSyncStore = defineStorageBoundStore<'sync', SyncStore>(
           .map(([path]) => path),
       );
 
-    const runSyncIteration = async (): Promise<boolean> => {
+    const runSyncIteration = async (paths?: readonly string[]): Promise<boolean> => {
       const invalidatedBefore = getInvalidatedPaths();
-      const plan = await createPlanAction(true);
-      if (!plan) return false;
+      const plan = await createPlanAction(true, paths);
+      if (!plan) {
+        if (paths?.length) requestFullVerification();
+        return false;
+      }
 
       const active = binding;
       const result = await to(executePlan)(plan);
@@ -342,6 +346,7 @@ export const useSyncStore = defineStorageBoundStore<'sync', SyncStore>(
           requestFullVerification();
           return true;
         }
+        if (paths?.length) requestFullVerification();
         if (isSyncError(result.error, 'SyncConflictError')) return false;
         if (transientSyncFailure(result.error)) throw result.error;
         handleSyncError(result.error);
@@ -350,8 +355,8 @@ export const useSyncStore = defineStorageBoundStore<'sync', SyncStore>(
       return [...getInvalidatedPaths()].some((path) => !invalidatedBefore.has(path));
     };
 
-    const runSyncCycle = async (): Promise<void> => {
-      if (await runSyncIteration()) await runSyncIteration();
+    const runSyncCycle = async (paths?: readonly string[]): Promise<void> => {
+      if (await runSyncIteration(paths)) await runSyncIteration();
     };
 
     const runAsWriter = async <T>(run: () => Promise<T>): Promise<T> =>
@@ -382,10 +387,24 @@ export const useSyncStore = defineStorageBoundStore<'sync', SyncStore>(
       };
     };
 
-    const sync = withCoalescing(async () => {
-      const result = await to(retrySyncCycle)(() => runAsWriter(runSyncCycle));
-      if (result.isErr()) handleSyncError(result.error);
+    const pending = new Set<string>();
+    let listAll = false;
+    const drain = withCoalescing(async () => {
+      if (listAll && pending.size) requestFullVerification();
+      const paths = listAll ? undefined : [...pending];
+      pending.clear();
+      listAll = false;
+      const result = await to(retrySyncCycle)(() => runAsWriter(() => runSyncCycle(paths)));
+      if (result.isOk()) return;
+      if (paths?.length) requestFullVerification();
+      handleSyncError(result.error);
     });
+
+    const sync: SyncStore['sync'] = (paths) => {
+      if (!paths?.length) listAll = true;
+      paths?.forEach((path) => pending.add(path));
+      return drain();
+    };
 
     const reset = async (): Promise<void> => {
       const epoch = rotateSyncEpoch();

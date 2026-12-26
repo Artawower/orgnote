@@ -391,3 +391,22 @@ test('electron fs never replaces or removes a symlink target through its alias',
   expect(await fs.readFile(note, 'utf8')).toBe('old');
   expect(await fs.readlink(path.join(vaultPath, 'alias'))).toBe(note);
 });
+
+test('readDir shares the stat budget across concurrent listings', async () => {
+  await invoke(ELECTRON_FS_CHANNELS.mountRoot, vaultPath);
+  const original = fs.lstat;
+  let active = 0;
+  let peak = 0;
+  vi.spyOn(fs, 'lstat').mockImplementation(async (file) => {
+    active++;
+    peak = Math.max(active, peak);
+    const stat = await original(file);
+    active--;
+    return stat;
+  });
+  const listings = await Promise.all(['/dir-0', '/dir-1'].map((dir) =>
+    invoke(ELECTRON_FS_CHANNELS.readDir, dir),
+  ));
+  listings.forEach((entries) => expect(entries).toHaveLength(FILES_PER_DIRECTORY));
+  expect(peak).toBeLessThanOrEqual(16);
+});

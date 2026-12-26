@@ -55,3 +55,13 @@ test('ignores excluded state paths', () => {
     '2024-01-02T00:00:00Z'
   );
 });
+
+test('getOldestSyncedAt requests a full feed for an invalid tracked time but not an ignored one', () => {
+  const state = { files: {
+    '/a.org': createFile('2024-01-02T00:00:00Z'),
+    '/ignored.org': createFile('invalid'),
+    '/b.org': createFile('2024-01-01T01:00:00+02:00'),
+  } };
+  expect(getOldestSyncedAt(state)).toBeUndefined();
+  expect(getOldestSyncedAt(state, (path) => path === '/ignored.org')).toBe('2024-01-01T01:00:00+02:00');
+});

@@ -3,6 +3,7 @@ import { computed, reactive, ref, watch } from 'vue';
 import { debounce } from 'src/utils/debounce';
 import {
   isOrgFile,
+  toAbsolutePath,
   withSyncPathLock,
   i18n,
   parseBufferUri,
@@ -61,9 +62,12 @@ export const useBufferStore = defineStore<string, BufferStore>('buffers', (): Bu
   const providerStore = api.core.useBufferProviders();
   const config = api.core.useConfig();
 
+  const savedPaths = new Set<string>();
   const syncAfterBufferSave = debounce(async () => {
     const syncStore = api.core.useSync();
-    const result = await to(() => syncStore.sync(), 'Failed to sync after buffer save')();
+    const paths = [...savedPaths];
+    savedPaths.clear();
+    const result = await to(() => syncStore.sync(paths), 'Failed to sync after buffer save')();
     if (result.isErr()) {
       reporter.reportWarning(result.error);
     }
@@ -88,7 +92,9 @@ export const useBufferStore = defineStore<string, BufferStore>('buffers', (): Bu
       await write(buffer.path, content);
       buffer.metadata.originalRawContent = new Uint8Array(content);
       buffer.metadata.lastSavedAt = Date.now();
-      if (isFile) syncAfterBufferSave();
+      if (!isFile) return;
+      savedPaths.add(toAbsolutePath(buffer.path));
+      syncAfterBufferSave();
     });
     buffer.isSaving = false;
     if (result.isErr()) reporter.reportError(result.error);

@@ -25,6 +25,7 @@ class ErrorDirectoryAlreadyExist extends Error {
   }
 }
 
+const LIST_BATCH_SIZE = 64;
 export const SIMPLE_FS_NAME = 'simple-fs';
 
 const isConstraintError = (error: unknown): error is Error =>
@@ -192,23 +193,25 @@ export const useSimpleFs = (): FileSystem => {
     emitDelete(path);
   };
 
-  const readDir: FileSystem['readDir'] = async (path: string) => {
-    path = toAbsolutePath(path);
-
-    const fileInfos: DiskFile[] = [];
-    const prefix = path === '/' ? '' : path;
-    const pattern = new RegExp(`^${prefix}/[^/]+$`);
-
-    await fs.each((f) => {
-      if (!pattern.test(f.path)) {
-        return;
+  const readDir: FileSystem['readDir'] = async (path) => {
+    const dir = toAbsolutePath(path);
+    const parent = dir === '/' ? '' : dir;
+    return db.transaction('r', fs, async () => {
+      // '0' follows '/' in key order; include even names beginning with U+FFFF.
+      const keys = await fs.where('path').between(`${parent}/`, `${parent}0`).primaryKeys();
+      const children = keys.filter((key) => key !== '/' && getFileDirPath(key) === dir);
+      const entries: DiskFile[] = [];
+      for (let offset = 0; offset < children.length; offset += LIST_BATCH_SIZE) {
+        const rows = await fs.bulkGet(children.slice(offset, offset + LIST_BATCH_SIZE));
+        rows.forEach((row) => {
+          if (!row) throw new Error('Missing directory entry');
+          const { content, ...info } = row;
+          void content;
+          entries.push(info);
+        });
       }
-      const { content: _, ...fileInfo } = f;
-      void _;
-      fileInfos.push(fileInfo);
+      return entries;
     });
-
-    return fileInfos;
   };
 
   const rmdir: FileSystem['rmdir'] = async (path: string) => {

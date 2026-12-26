@@ -101,23 +101,33 @@ export const quarantinePaths = (
 };
 
 const DIRECTORY_CONCURRENCY = 8;
+const SCAN_BATCH_SIZE = 512;
 
 interface ScanContext {
   fs: FileSystem;
   limit: ReturnType<typeof limitConcurrency>;
+  selected?: Set<string>;
   ignore: ShouldIgnorePath;
   blocked: Set<string>;
   directories: string[];
+  scanned: number;
 }
 
-const safeEntries = (
+const safeEntries = async (
+  context: ScanContext,
   entries: DiskFile[],
-  dirPath: string,
-  blocked: Set<string>
-): DiskFile[] => {
+  dirPath: string
+): Promise<DiskFile[]> => {
+  const { blocked, selected } = context;
+  const candidates: DiskFile[] = [];
   const known = new Map<string, string>();
   const parent = toRelativePath(dirPath).replace(/\/$/, '');
-  entries.forEach((entry) => {
+  for (const entry of entries) {
+    if (++context.scanned >= SCAN_BATCH_SIZE) {
+      context.scanned = 0;
+      await new Promise<void>((resolve) => setTimeout(resolve, 0));
+    }
+    if (context.ignore(entry.path)) continue;
     const path = toAbsolutePath(entry.path);
     const parts = syncPathParts(path);
     if (parts.slice(0, -1).join('/') !== parent)
@@ -127,8 +137,9 @@ const safeEntries = (
     if (previous) blocked.add(previous);
     if (previous || parts.some(invalidPart)) blocked.add(path);
     known.set(key, path);
-  });
-  return entries.filter((entry) => !blocked.has(toAbsolutePath(entry.path)));
+    if (!selected || selected.has(path)) candidates.push(entry);
+  }
+  return candidates.filter((entry) => !blocked.has(toAbsolutePath(entry.path)));
 };
 
 export async function scanLocalFiles(
@@ -136,7 +147,9 @@ export async function scanLocalFiles(
   rootPath: string,
   ignorePatterns: string[] = []
 ): Promise<LocalFile[]> {
-  const { files, blocked } = await scanSyncTree(fs, rootPath, ignorePatterns);
+  const { files, blocked } = await scanSyncTree(fs, rootPath, {
+    ignorePatterns,
+  });
   if (blocked.size) throw new Error('Ambiguous or invalid sync paths');
   return files;
 }
@@ -144,13 +157,15 @@ export async function scanLocalFiles(
 export async function scanSyncTree(
   fs: FileSystem,
   rootPath: string,
-  ignorePatterns: string[] = []
+  options: { ignorePatterns?: string[]; selected?: Set<string> } = {}
 ) {
   const context: ScanContext = {
     fs,
-    ignore: createSyncPathIgnore(ignorePatterns),
+    ignore: createSyncPathIgnore(options.ignorePatterns),
+    selected: options.selected,
     blocked: new Set(),
     directories: [],
+    scanned: 0,
     limit: limitConcurrency(DIRECTORY_CONCURRENCY),
   };
   const files = await scanDir(context, rootPath);
@@ -162,10 +177,9 @@ async function scanDir(
   dirPath: string
 ): Promise<LocalFile[]> {
   const entries = await context.limit(() => context.fs.readDir(dirPath));
-  const filtered = entries.filter((entry) => !context.ignore(entry.path));
-  const safe = safeEntries(filtered, dirPath, context.blocked);
+  const children = await safeEntries(context, entries, dirPath);
   const nested = await Promise.all(
-    safe.map((entry) => processEntry(context, entry))
+    children.map((entry) => processEntry(context, entry))
   );
   return nested.flat();
 }

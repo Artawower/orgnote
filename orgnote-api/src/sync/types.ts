@@ -145,6 +145,7 @@ export interface CreateSyncPlanParams {
   ignorePatterns?: string[];
   enableContentHashCheck?: boolean;
   reuseVerifiedHashes?: boolean;
+  changedPaths?: readonly string[];
 }
 
 export interface SyncContext {
