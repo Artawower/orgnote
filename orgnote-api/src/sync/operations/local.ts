@@ -49,6 +49,21 @@ export const checkLocal = async (
   return bytes;
 };
 
+// Trust a written file's mtime only if no write landed around the read that verified it.
+export const stableMtime = async (
+  path: string,
+  expected: string,
+  ctx: SyncContext
+): Promise<number> => {
+  const before = await ctx.fs.fileInfo(path);
+  const bytes = await readLocal(path, ctx);
+  const after = await ctx.fs.fileInfo(path);
+  const unchanged =
+    before && after && before.mtime === after.mtime && before.size === after.size;
+  if (!unchanged || !bytes) return 0;
+  return (await hashContent(bytes)) === expected ? before.mtime : 0;
+};
+
 const artifact = (path: string, kind: string) =>
   `${path}.sync-${kind}-${crypto.randomUUID()}`;
 

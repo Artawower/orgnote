@@ -614,3 +614,85 @@ test('sync warns about an unavailable snapshot without failing file sync or bloc
   expect(store.stateData?.checkpoint).toBe('next');
   expect(store.stateData?.files).toEqual({});
 });
+
+test('sync hashes the whole vault until a full pass succeeds, then trusts unchanged stats', async () => {
+  const { useSyncStore } = await import('./sync');
+  const store = useSyncStore();
+  const reuse = () => mockCreateSyncPlan.mock.calls.map(([params]) => params.reuseVerifiedHashes);
+  mockCreateSyncPlan.mockImplementation(async () => createNonEmptyPlan());
+  mockIsPlanEmpty.mockReturnValue(false);
+  mockEnqueuePlanOperations.mockRejectedValueOnce(new Error('queue failed'));
+
+  await store.sync();
+  await store.sync();
+  await store.sync();
+
+  expect(reuse()).toEqual([false, false, true]);
+  await store.reset();
+  await store.sync();
+  expect(reuse().at(-1)).toBe(false);
+});
+
+test('sync rehashes after the interval expires and on a stale replan', async () => {
+  const { FULL_VERIFICATION_INTERVAL_MS } = await vi.importActual<{ FULL_VERIFICATION_INTERVAL_MS: number }>(
+    'orgnote-api',
+  );
+  vi.useFakeTimers();
+  const { useSyncStore } = await import('./sync');
+  const store = useSyncStore();
+  const reuse = () => mockCreateSyncPlan.mock.calls.map(([params]) => params.reuseVerifiedHashes);
+  mockCreateSyncPlan.mockImplementation(async () => createNonEmptyPlan());
+  mockIsPlanEmpty.mockReturnValue(false);
+
+  await store.sync();
+  await store.sync();
+  vi.advanceTimersByTime(FULL_VERIFICATION_INTERVAL_MS);
+  await store.sync();
+  const stale = Object.assign(new Error(), { name: 'SyncReplanError' });
+  mockEnqueuePlanOperations.mockRejectedValueOnce(new Error('Task failed', { cause: stale }));
+  await store.sync();
+  vi.useRealTimers();
+
+  expect(reuse()).toEqual([false, true, false, true, false]);
+});
+
+test('sync forces a full pass on request even inside the trust window, until one succeeds', async () => {
+  vi.useFakeTimers();
+  const { useSyncStore } = await import('./sync');
+  const store = useSyncStore();
+  const reuse = () => mockCreateSyncPlan.mock.calls.map(([params]) => params.reuseVerifiedHashes);
+  mockCreateSyncPlan.mockImplementation(async () => createNonEmptyPlan());
+  mockIsPlanEmpty.mockReturnValue(false);
+
+  await store.sync();
+  vi.advanceTimersByTime(10_000);
+  store.requestFullVerification();
+  mockEnqueuePlanOperations.mockRejectedValueOnce(new Error('queue failed'));
+  await store.sync();
+  await store.sync();
+  await store.sync();
+  vi.useRealTimers();
+
+  expect(reuse()).toEqual([false, false, false, true]);
+});
+
+test('sync keeps a full-pass request made while an older full pass is still transferring', async () => {
+  const { useSyncStore } = await import('./sync');
+  const store = useSyncStore();
+  const reuse = () => mockCreateSyncPlan.mock.calls.map(([params]) => params.reuseVerifiedHashes);
+  mockCreateSyncPlan.mockImplementation(async () => createNonEmptyPlan());
+  mockIsPlanEmpty.mockReturnValue(false);
+  let release!: () => void;
+  mockEnqueuePlanOperations.mockImplementationOnce(
+    () => new Promise<void>((resolve) => (release = resolve)),
+  );
+
+  const first = store.sync();
+  await vi.waitFor(() => expect(mockEnqueuePlanOperations).toHaveBeenCalledTimes(1));
+  store.requestFullVerification();
+  const second = store.sync();
+  release();
+  await Promise.all([first, second]);
+
+  expect(reuse()).toEqual([false, false]);
+});

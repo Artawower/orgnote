@@ -32,6 +32,10 @@ export {
   scanLocalFiles,
   findDeletedLocally,
 } from './scan';
+export {
+  FULL_VERIFICATION_INTERVAL_MS,
+  needsFullVerification,
+} from './verified-hash';
 export { isSyncConflictPath } from './conflict-path';
 export { InvalidSyncResponseError } from './invalid-response-error';
 export type { InvalidSyncResponseDetails } from './invalid-response-error';

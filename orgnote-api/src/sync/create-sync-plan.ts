@@ -1,7 +1,13 @@
 import { getSyncCheckpoint } from './position';
 import { SyncReviewRequiredError } from './review-required-error';
 import { runWithConcurrency } from '../utils/run-with-concurrency';
-import type { CreateSyncPlanParams, SyncPlan, SyncStateData } from './types';
+import type {
+  CreateSyncPlanParams,
+  LocalFile,
+  SyncPlan,
+  SyncStateData,
+} from './types';
+import { verifiedHash } from './verified-hash';
 import { createSyncPathIgnore, scanSyncTree, findDeletedLocally } from './scan';
 import { fetchRemoteChanges } from './fetch';
 import { replayFiles } from './replay';
@@ -12,20 +18,28 @@ import { hashContent } from './utils/content-hash';
 const HASH_CONCURRENCY = 4;
 const BULK_DELETE_COUNT = 10;
 
-const scan = async ({ fs, rootPath, ignorePatterns }: CreateSyncPlanParams) => {
+const readHash = async (fs: CreateSyncPlanParams['fs'], file: LocalFile) => {
+  const content = await fs.readFile(file.path, 'binary');
+  if (!(content instanceof Uint8Array))
+    throw new Error('Invalid binary sync read');
+  return hashContent(content);
+};
+
+const scan = async (params: CreateSyncPlanParams, state: SyncStateData) => {
+  const { fs, rootPath, ignorePatterns, reuseVerifiedHashes } = params;
   const { files, blocked, directories } = await scanSyncTree(
     fs,
     rootPath,
     ignorePatterns
   );
+  const now = Date.now();
   const localFiles = await runWithConcurrency(
     files,
     HASH_CONCURRENCY,
     async (file) => {
-      const content = await fs.readFile(file.path, 'binary');
-      if (!(content instanceof Uint8Array))
-        throw new Error('Invalid binary sync read');
-      return { ...file, contentHash: await hashContent(content) };
+      const known =
+        reuseVerifiedHashes && verifiedHash(file, state.files[file.path], now);
+      return { ...file, contentHash: known || (await readHash(fs, file)) };
     }
   );
   return { localFiles, blocked, directories };
@@ -83,7 +97,7 @@ export async function createSyncPlan(
   const { api, state, ignorePatterns } = params;
   const stateData = await state.get();
   const ignore = createSyncPathIgnore(ignorePatterns);
-  const { localFiles, blocked, directories } = await scan(params);
+  const { localFiles, blocked, directories } = await scan(params, stateData);
   const deletedLocally = findDeletedLocally(localFiles, stateData, ignore);
   const {
     files,

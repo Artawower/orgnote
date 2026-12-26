@@ -1,4 +1,5 @@
 import { beforeEach, expect, test, vi } from 'vitest';
+import { FULL_VERIFICATION_INTERVAL_MS } from 'orgnote-api';
 import boot from './fs-sync-bridge';
 
 type ActionAfter = (callback: (result: unknown) => void) => void;
@@ -16,6 +17,7 @@ const mocks = vi.hoisted(() => ({
   actionListener: undefined as ActionListener | undefined,
   reportWarning: vi.fn(),
   sync: vi.fn(),
+  requestFullVerification: vi.fn(),
 }));
 
 vi.mock('src/stores/file-system', () => ({
@@ -28,7 +30,10 @@ vi.mock('src/stores/file-system', () => ({
 }));
 
 vi.mock('src/stores/sync', () => ({
-  useSyncStore: vi.fn(() => ({ sync: mocks.sync })),
+  useSyncStore: vi.fn(() => ({
+    sync: mocks.sync,
+    requestFullVerification: mocks.requestFullVerification,
+  })),
 }));
 
 vi.mock('src/utils/debounce', () => ({
@@ -121,4 +126,16 @@ test('filesystem syncFile action does not schedule another sync', () => {
   dispatchAction('syncFile', ['/notes/remote.org', 'content', 100]);
 
   expect(mocks.sync).not.toHaveBeenCalled();
+});
+
+test('fs sync bridge reconciles an idle client every full verification interval', async () => {
+  vi.useFakeTimers();
+  await boot({ store: {} } as never);
+  mocks.sync.mockClear();
+  await vi.advanceTimersByTimeAsync(FULL_VERIFICATION_INTERVAL_MS);
+  expect(mocks.requestFullVerification).toHaveBeenCalledTimes(1);
+  expect(mocks.requestFullVerification.mock.invocationCallOrder[0]).toBeLessThan(
+    mocks.sync.mock.invocationCallOrder[0]!,
+  );
+  vi.useRealTimers();
 });

@@ -48,12 +48,21 @@ const config = {
 };
 const write = (name: string, content: string) =>
   writeFileSync(join(config.rootFolder, name), content);
-let state: ReturnType<typeof createMemorySyncState>;
+const createCliState = () => {
+  let verifiedAt: number | undefined;
+  return Object.assign(createMemorySyncState(), {
+    verifiedAt: () => verifiedAt,
+    markVerified: vi.fn((at: number) => {
+      verifiedAt = at;
+    }),
+  });
+};
+let state: ReturnType<typeof createCliState>;
 
 beforeEach(async () => {
   vi.resetAllMocks();
   config.rootFolder = mkdtempSync(join(tmpdir(), 'orgnote-cli-sync-'));
-  state = createMemorySyncState();
+  state = createCliState();
   vi.spyOn(state, 'setSyncedAt');
   write('stable.org', 'A');
   await state.setFile('/stable.org', {
@@ -219,4 +228,44 @@ test('syncFiles warns about conflict markers without leaking paths or blocking u
   const messages = JSON.stringify(log.mock.calls);
   expect(messages).toMatch(/unresolved merge markers/i);
   expect(messages).not.toContain('private');
+});
+
+test('syncFiles trusts unchanged stats only after a fully verified run', async () => {
+  const { statSync, utimesSync } = await import('node:fs');
+  sync.syncChangesGet.mockResolvedValue(changes());
+  const file = join(config.rootFolder, 'stable.org');
+  const old = new Date(Date.now() - 60_000);
+  utimesSync(file, old, old);
+  const { mtimeMs, size } = statSync(file);
+  const stale = { ...tracked, mtime: mtimeMs, size, contentHash: await hashContent(Buffer.from('B')) };
+  await state.setFile('/stable.org', stale);
+  state.markVerified(Date.now());
+  state.markVerified.mockClear();
+
+  await syncFiles(config);
+  expect(sync.uploadFile).not.toHaveBeenCalled();
+  expect(state.markVerified).not.toHaveBeenCalled();
+
+  vi.spyOn(state, 'verifiedAt').mockReturnValue(undefined);
+  sync.uploadFile.mockResolvedValueOnce(acknowledged(2));
+  await syncFiles(config);
+  expect(sync.uploadFile).toHaveBeenCalledTimes(1);
+  expect(state.markVerified).toHaveBeenCalledTimes(1);
+});
+
+test('syncFiles rehashes the whole vault on a stale retry even inside the trust window', async () => {
+  state.markVerified(Date.now());
+  state.markVerified.mockClear();
+  sync.syncChangesGet.mockResolvedValue(changes());
+  write('edit.org', 'B');
+  sync.uploadFile
+    .mockImplementationOnce(async () => {
+      write('edit.org', 'C');
+      return acknowledged(1);
+    })
+    .mockResolvedValue(acknowledged(2));
+
+  expect(await syncFiles(config)).toMatchObject({ errors: 0 });
+  expect(sync.syncChangesGet).toHaveBeenCalledTimes(2);
+  expect(state.markVerified).toHaveBeenCalledTimes(1);
 });

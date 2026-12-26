@@ -7,6 +7,8 @@ const logger = getLogger();
 
 type PersistentSyncState = SyncState & {
   pinGeneration: (generation?: string) => void;
+  verifiedAt: () => number | undefined;
+  markVerified: (at: number) => void;
 };
 
 export const createSyncState = (
@@ -38,6 +40,13 @@ export const createSyncState = (
 
   return {
     get: async () => getData(),
+
+    verifiedAt: () => {
+      const at: unknown = get('verifiedAt');
+      return typeof at === 'number' ? at : undefined;
+    },
+
+    markVerified: (at) => set('verifiedAt', at),
 
     pinGeneration: (generation) => {
       const feed = get('feed');
