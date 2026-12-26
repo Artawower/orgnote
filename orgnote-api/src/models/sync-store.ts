@@ -26,6 +26,7 @@ export interface SyncStore {
   createPlan: () => Promise<SyncPlan | null>;
   executePlan: (plan: SyncPlan) => Promise<void>;
   sync: () => Promise<void>;
+  requestFullVerification: () => void;
   reset: () => Promise<void>;
 }
 

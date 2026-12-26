@@ -1,5 +1,6 @@
 import { defineBoot } from '#q-app/wrappers';
 import {
+  FULL_VERIFICATION_INTERVAL_MS,
   getExtensionRuntimeRootPath,
   hookStoreActions,
   isSyncConflictPath,
@@ -65,4 +66,9 @@ export default defineBoot(({ store }) => {
   };
 
   hookStoreActions(fileSystemStore, createFileSyncHooks(scheduleSync));
+  // Idle clients still rehash hourly, so a missed file event is repaired by a full pass.
+  setInterval(() => {
+    syncStore.requestFullVerification();
+    runDebouncedSync();
+  }, FULL_VERIFICATION_INTERVAL_MS);
 });

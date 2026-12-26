@@ -13,6 +13,7 @@ import { getStorePath } from '../tools/paths.js';
 interface Store {
   feed?: { scope?: string; generation: string; checkpoint?: string; replay?: SyncReplay };
   files?: Record<string, SyncedFile>;
+  verifiedAt?: number;
 }
 
 const getDefaultStore = (): Store => ({ files: {} });

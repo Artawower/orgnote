@@ -563,6 +563,14 @@ The planner needs:
 
 New, recreated and pending files are candidates for upload. Otherwise the planner compares hashes, falling back to size and modification time if hashes are unavailable. An error alone is not evidence of an edit.
 
+Every plan lists the whole vault, so a missing file is still detected as a deletion. Listings run at most eight directories at a time, and files are hashed four at a time. With `reuseVerifiedHashes`, the planner skips reading a file whose size and mtime equal its confirmed synced entry, and reuses that entry's hash. A file is always reread if it was modified in the last five seconds, if it has a pending upload attempt, or if the adapter reports no mtime.
+
+An edit that keeps the same size and mtime is invisible to that shortcut. A full verification therefore rehashes everything at startup, after a reset or account change, on the retry after a stale observation (`SyncReplanError`), and when the last successful full pass is an hour old (`FULL_VERIFICATION_INTERVAL_MS`). A missing, non-finite or future time (clock rollback) also forces one. Only a full pass that both planned and executed without error resets that clock. The client keeps the time in memory, and every interval it requests a full pass and starts a sync, even when idle. The request stays pending until a full pass succeeds; the CLI stores `verifiedAt` in its state file, so each run follows the same rule but nothing runs between invocations.
+
+Recovering a lost upload reply confirms remote bytes without writing them, so it records mtime 0 and the next plan rereads the file. A normal download records the mtime only if stat, read and stat agree and the bytes match; an edit landing in between records mtime 0, and an edit after it changes the mtime, so either way the next plan rereads.
+
+`bun scripts/benchmark-sync-scan.ts` in `orgnote-api` compares full and incremental planning on synthetic in-memory vaults.
+
 ### Remote file change detection
 
 The planner keeps the highest revision per path. Invalid versions, regressions against stored versions and contradictory metadata for the same revision put the affected path in `plan.blocked`. It is held for review without preventing unrelated paths from syncing.

@@ -14,6 +14,7 @@ import type {
 import {
   captureSyncReplay,
   createSyncPlan,
+  needsFullVerification,
   processUpload,
   processDownload,
   processDeleteLocal,
@@ -230,8 +231,12 @@ export const initDependencies = (
 };
 
 const buildSyncPlan = async (
-  deps: SyncDependencies
-): Promise<{ plan: SyncPlan; serverTime: string }> => {
+  deps: SyncDependencies,
+  force: boolean
+): Promise<{ plan: SyncPlan; serverTime: string; verifiedAt?: number }> => {
+  const startedAt = Date.now();
+  const verifyAll =
+    force || needsFullVerification(deps.state.verifiedAt(), startedAt);
   const plan = await createSyncPlan({
     fs: deps.fs,
     api: deps.api.sync,
@@ -239,9 +244,14 @@ const buildSyncPlan = async (
     rootPath: '/',
     ignorePatterns: deps.ignorePatterns,
     enableContentHashCheck: true,
+    reuseVerifiedHashes: !verifyAll,
   });
 
-  return { plan, serverTime: plan.serverTime };
+  return {
+    plan,
+    serverTime: plan.serverTime,
+    ...(verifyAll && { verifiedAt: startedAt }),
+  };
 };
 
 const createSyncContext = (
@@ -309,7 +319,8 @@ const runPlan = async (
   deps: SyncDependencies,
   allowRetry: boolean
 ): Promise<SyncStats> => {
-  const { plan, serverTime } = await buildSyncPlan(deps);
+  // A stale retry rehashes everything: the stat shortcut may be what went stale.
+  const { plan, serverTime, verifiedAt } = await buildSyncPlan(deps, !allowRetry);
   if (plan.heldDeletions?.length) {
     await deps.state.holdDeletions(plan.heldDeletions.map((file) => file.path));
     if (deps.confirmDeletions) await reviewHeldDeletions(plan, deps.confirmDeletions);
@@ -326,6 +337,8 @@ const runPlan = async (
     await deps.state.setSyncedAt(plan.unchangedPaths, serverTime);
   if (!stats.errors && plan.checkpoint && plan.generation)
     await deps.state.setCheckpoint?.(plan.checkpoint, plan.generation);
+  // Unwatched runs trust unchanged stats only after a fully hashed run succeeded.
+  if (!stats.errors && verifiedAt) deps.state.markVerified(verifiedAt);
   if (!stats.errors && !stats.replicationPending && isPlanEmpty(plan))
     logger.info('Everything is up to date.');
   logStats(stats);

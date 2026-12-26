@@ -1,7 +1,10 @@
-import { expect, test } from 'vitest';
+import { expect, test, vi } from 'vitest';
+import { uint8ArrayToText } from '../../../utils/binary';
 import { SyncConflictError, SyncReplanError } from '../../guard';
 import { processDownload } from '../download';
-import { bytes, createContext, path, remoteFile } from './fixtures';
+import { verifiedHash } from '../../verified-hash';
+import type { LocalFile } from '../../types';
+import { bytes, createContext, hash, path, remoteFile } from './fixtures';
 
 test('processDownload validates and installs a new file, then adopts identical bytes without touching mtime', async () => {
   const ctx = createContext();
@@ -20,6 +23,21 @@ test('processDownload validates and installs a new file, then adopts identical b
     version: 3,
     content: bytes('B'),
   });
+});
+
+test('processDownload recovery of a lost reply never lets the next plan skip a newer edit', async () => {
+  const ctx = createContext();
+  const previous = await ctx.track('A');
+  await ctx.state.setFile(path, { ...previous, attemptedHash: await hash('B') });
+  const edited = await ctx.save('C');
+  const remote = { ...(await remoteFile('B', edited.contentHash)), intent: 'recover' as const };
+  ctx.executor.fetchContent.mockResolvedValue(bytes('B'));
+  await expect(processDownload(remote, ctx)).rejects.toThrow(SyncReplanError);
+  const stored = await ctx.state.getFile(path);
+  expect(stored).toMatchObject({ contentHash: remote.contentHash, mtime: 0 });
+  expect(await ctx.fs.readFile(path)).toBe('C');
+  const later = edited.mtime + 60_000;
+  expect(verifiedHash(edited, stored ?? undefined, later)).toBeUndefined();
 });
 
 test('processDownload refuses a different revision before staging', async () => {
@@ -78,3 +96,45 @@ test.each(['edit-delete', 'delete-edit'] as const)(
     expect(Boolean(await ctx.fs.fileInfo(path))).toBe(deleted);
   }
 );
+
+test.each([0, 1, 2])(
+  'processDownload never trusts its mtime when an edit lands at stat %i after the bytes are written',
+  async (editAt) => {
+    const ctx = createContext();
+    await ctx.track('A');
+    await ctx.save('A');
+    ctx.executor.fetchContent.mockResolvedValue(bytes('B'));
+    const readFile = vi.mocked(ctx.fs.readFile).getMockImplementation()!;
+    const fileInfo = vi.mocked(ctx.fs.fileInfo).getMockImplementation()!;
+    let statsAfterWrite: number | undefined;
+    let edited: LocalFile | undefined;
+    vi.mocked(ctx.fs.readFile).mockImplementation(async (name, encoding) => {
+      const content = await readFile(name, encoding);
+      const isB = uint8ArrayToText(content as Uint8Array) === 'B';
+      if (name === path && isB && statsAfterWrite === undefined) statsAfterWrite = 0;
+      return content;
+    });
+    vi.mocked(ctx.fs.fileInfo).mockImplementation(async (name) => {
+      if (name === path && statsAfterWrite !== undefined && !edited)
+        if (statsAfterWrite++ === editAt) edited = await ctx.save('C');
+      return fileInfo(name);
+    });
+    await processDownload(await remoteFile('B', await hash('A')), ctx);
+    const stored = (await ctx.state.getFile(path)) ?? undefined;
+    expect(edited).toBeDefined();
+    expect(verifiedHash(edited!, stored, edited!.mtime + 60_000)).toBeUndefined();
+  }
+);
+
+test('processDownload records the mtime of a download nobody touched afterwards', async () => {
+  const ctx = createContext();
+  const remote = await remoteFile('B');
+  ctx.executor.fetchContent.mockResolvedValue(bytes('B'));
+  await processDownload(remote, ctx);
+  const info = await ctx.fs.fileInfo(path);
+  const stored = (await ctx.state.getFile(path)) ?? undefined;
+  expect(stored?.mtime).toBe(info?.mtime);
+  expect(info?.mtime).toBeGreaterThan(0);
+  const later = await ctx.save('C');
+  expect(verifiedHash(later, stored, later.mtime + 60_000)).toBeUndefined();
+});

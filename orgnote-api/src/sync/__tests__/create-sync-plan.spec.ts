@@ -673,3 +673,81 @@ test('createSyncPlan keeps incoming recovery records independent of local edits'
   expect(result.toUpload.map((f) => f.path)).toEqual(['/a.org', '/b.org']);
   expect(await state.get()).toEqual({ files: {} });
 });
+
+const OLD_MTIME = Date.now() - 86_400_000;
+
+const syncedEntry = async (bytes: Uint8Array): Promise<SyncedFile> => ({
+  mtime: OLD_MTIME,
+  size: bytes.length,
+  contentHash: await hashContent(bytes),
+  version: 1,
+  status: 'synced',
+  syncedAt: '2024-01-01T00:00:00Z',
+});
+
+const diskEntry = (path: string, size: number, mtime = OLD_MTIME): DiskFile => ({
+  name: path.slice(1),
+  path,
+  type: 'file',
+  size,
+  mtime,
+});
+
+test('createSyncPlan reuses verified hashes and reads only files whose stat changed', async () => {
+  const kept = new TextEncoder().encode('kept');
+  const saved = new TextEncoder().encode('saved');
+  const fs = createFsMock(
+    [diskEntry('/kept.org', kept.length), diskEntry('/saved.org', saved.length, OLD_MTIME + 1)],
+    async (path) => (path === '/kept.org' ? kept : new TextEncoder().encode('saved!'))
+  );
+  const state = createMemorySyncState({
+    files: { '/kept.org': await syncedEntry(kept), '/saved.org': await syncedEntry(saved) },
+  });
+  const plan = await createSyncPlan({
+    fs,
+    api: createSyncApiMock(),
+    state,
+    rootPath: '/',
+    reuseVerifiedHashes: true,
+  });
+  expect(fs.readFile).toHaveBeenCalledTimes(1);
+  expect(fs.readFile).toHaveBeenCalledWith('/saved.org', 'binary');
+  expect(plan.toUpload.map((file) => file.path)).toEqual(['/saved.org']);
+  expect(plan.unchangedPaths).toEqual(['/kept.org']);
+});
+
+test('createSyncPlan full verification catches a same-size same-mtime edit that reuse misses', async () => {
+  const original = new TextEncoder().encode('aaaa');
+  const edited = new TextEncoder().encode('bbbb');
+  const fs = createFsMock([diskEntry('/a.org', 4)], async () => edited);
+  const files = { '/a.org': await syncedEntry(original) };
+  const options = { fs, api: createSyncApiMock(), rootPath: '/' };
+  const reused = await createSyncPlan({
+    ...options,
+    state: createMemorySyncState({ files }),
+    reuseVerifiedHashes: true,
+  });
+  expect(reused.toUpload).toEqual([]);
+  const verified = await createSyncPlan({ ...options, state: createMemorySyncState({ files }) });
+  expect(verified.toUpload.map((file) => file.path)).toEqual(['/a.org']);
+});
+
+test('createSyncPlan with reused hashes still detects deletions from the full listing', async () => {
+  const bytes = new TextEncoder().encode('gone');
+  const fs = createFsMock([diskEntry('/kept.org', bytes.length)], async () => bytes);
+  const state = createMemorySyncState({
+    files: {
+      '/gone.org': await syncedEntry(bytes),
+      '/kept.org': await syncedEntry(bytes),
+    },
+  });
+  const plan = await createSyncPlan({
+    fs,
+    api: createSyncApiMock(),
+    state,
+    rootPath: '/',
+    reuseVerifiedHashes: true,
+  });
+  expect(plan.toDeleteRemote.map((file) => file.path)).toEqual(['/gone.org']);
+  expect(fs.readFile).not.toHaveBeenCalled();
+});

@@ -21,6 +21,7 @@ import {
   requireSyncGeneration,
   SyncReviewRequiredError,
   createSyncPlan,
+  needsFullVerification,
   hasConflict,
   I18N,
   InvalidSyncResponseError,
@@ -83,12 +84,22 @@ export const useSyncStore = defineStorageBoundStore<'sync', SyncStore>(
     const pinia = getActivePinia();
     let binding: Binding | undefined;
     let authGeneration = 0;
+    // Startup, resets and account changes rehash the vault; other plans trust unchanged stats.
+    let lastVerifiedAt = 0;
+    let verification: { plan: SyncPlan; startedAt: number; request: number } | undefined;
+    // Forced full passes are numbered so a pass only settles the requests it saw start.
+    let verificationRequested = 0;
+    let verificationSettled = 0;
+    const requestFullVerification = (): void => {
+      verificationRequested++;
+    };
     // Storage resets can instantiate this store before the API is bootstrapped.
     const auth = shallowRef<ReturnType<typeof api.core.useAuth>>();
     watch(
       [() => auth.value?.user?.id, () => auth.value?.token],
       () => {
         authGeneration++;
+        lastVerifiedAt = 0;
         binding = undefined;
         currentPlan.value = null;
       },
@@ -145,12 +156,17 @@ export const useSyncStore = defineStorageBoundStore<'sync', SyncStore>(
 
     const buildPlan = async (active: Binding, retry: boolean): Promise<SyncPlan | null> => {
       const { state, fs } = active;
+      const startedAt = Date.now();
+      const request = verificationRequested;
+      const verifyAll =
+        request > verificationSettled || needsFullVerification(lastVerifiedAt, startedAt);
       const planResult = await to(createSyncPlan)({
         fs,
         api: sdk.sync,
         state,
         rootPath: rootPath,
         enableContentHashCheck: contentHashCheckEnabled,
+        reuseVerifiedHashes: !verifyAll,
       });
       if (planResult.isErr()) {
         if (retry && transientSyncFailure(planResult.error)) throw planResult.error;
@@ -160,6 +176,7 @@ export const useSyncStore = defineStorageBoundStore<'sync', SyncStore>(
       if (!active.isCurrent()) return null;
       binding = active;
       recordConfigPlanEvent(planResult.value);
+      verification = verifyAll ? { plan: planResult.value, startedAt, request } : undefined;
       currentPlan.value = planResult.value;
       return planResult.value;
     };
@@ -298,6 +315,10 @@ export const useSyncStore = defineStorageBoundStore<'sync', SyncStore>(
         currentPlan.value = null;
       }
       if (result.isErr()) throw result.error;
+      // A failed full pass must not let a later plan trust stats it never confirmed.
+      if (verification?.plan !== plan) return;
+      lastVerifiedAt = verification.startedAt;
+      verificationSettled = Math.max(verificationSettled, verification.request);
     };
 
     const getInvalidatedPaths = (): Set<string> =>
@@ -316,7 +337,11 @@ export const useSyncStore = defineStorageBoundStore<'sync', SyncStore>(
       const result = await to(executePlan)(plan);
       if (!active?.isCurrent()) return false;
       if (result.isErr()) {
-        if (isSyncError(result.error, 'SyncReplanError')) return true;
+        if (isSyncError(result.error, 'SyncReplanError')) {
+          // A replan after a stale observation must not trust the stats that went stale.
+          requestFullVerification();
+          return true;
+        }
         if (isSyncError(result.error, 'SyncConflictError')) return false;
         if (transientSyncFailure(result.error)) throw result.error;
         handleSyncError(result.error);
@@ -364,6 +389,7 @@ export const useSyncStore = defineStorageBoundStore<'sync', SyncStore>(
 
     const reset = async (): Promise<void> => {
       const epoch = rotateSyncEpoch();
+      lastVerifiedAt = 0;
       binding = undefined;
       stateData.value = resetSyncData(stateData.value, epoch);
       currentPlan.value = null;
@@ -383,6 +409,7 @@ export const useSyncStore = defineStorageBoundStore<'sync', SyncStore>(
       createPlan: () => runAsWriter(() => createPlanAction()),
       executePlan: (plan) => runAsWriter(() => executePlan(plan)),
       sync,
+      requestFullVerification,
       reset,
       $resetStorage: reset,
     };

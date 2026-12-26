@@ -2,6 +2,7 @@ import type { FileSystem, DiskFile } from '../models/file-system';
 import type { LocalFile, SyncStateData } from './types';
 import { toAbsolutePath, toRelativePath } from '../utils/to-absolute-path';
 import picomatch from 'picomatch';
+import { limitConcurrency } from '../utils/limit-concurrency';
 import { isSyncConflictPath } from './conflict-path';
 
 const DEFAULT_IGNORE_PATTERNS = [
@@ -99,8 +100,11 @@ export const quarantinePaths = (
   });
 };
 
+const DIRECTORY_CONCURRENCY = 8;
+
 interface ScanContext {
   fs: FileSystem;
+  limit: ReturnType<typeof limitConcurrency>;
   ignore: ShouldIgnorePath;
   blocked: Set<string>;
   directories: string[];
@@ -147,6 +151,7 @@ export async function scanSyncTree(
     ignore: createSyncPathIgnore(ignorePatterns),
     blocked: new Set(),
     directories: [],
+    limit: limitConcurrency(DIRECTORY_CONCURRENCY),
   };
   const files = await scanDir(context, rootPath);
   return { files, blocked: context.blocked, directories: context.directories };
@@ -156,7 +161,7 @@ async function scanDir(
   context: ScanContext,
   dirPath: string
 ): Promise<LocalFile[]> {
-  const entries = await context.fs.readDir(dirPath);
+  const entries = await context.limit(() => context.fs.readDir(dirPath));
   const filtered = entries.filter((entry) => !context.ignore(entry.path));
   const safe = safeEntries(filtered, dirPath, context.blocked);
   const nested = await Promise.all(

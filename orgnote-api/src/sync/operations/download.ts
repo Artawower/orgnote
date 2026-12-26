@@ -1,6 +1,6 @@
 import type { RemoteFile, SyncContext } from '../types';
 import { SyncReplanError, withSyncPathLock } from '../guard';
-import { assertCurrent, checkLocal, replaceLocal } from './local';
+import { assertCurrent, checkLocal, replaceLocal, stableMtime } from './local';
 import { preserveConflict } from './conflict';
 import { confirm, snapshot } from './snapshot';
 
@@ -29,7 +29,11 @@ export const processDownload = async (
       throw new SyncReplanError();
     if (intent === 'delete-edit') return preserveConflict(file, bytes, ctx);
     if (intent !== 'recover') await replaceLocal(file, bytes, ctx);
-    downloaded.mtime = (await ctx.fs.fileInfo(path))?.mtime ?? 0;
+    // Recovery confirms remote bytes it did not write, so the next plan must reread the disk.
+    downloaded.mtime =
+      intent === 'recover'
+        ? 0
+        : await stableMtime(path, downloaded.contentHash, ctx);
     await confirm(downloaded, version, ctx);
     if (intent === 'recover') throw new SyncReplanError();
   });
