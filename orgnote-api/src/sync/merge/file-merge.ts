@@ -7,6 +7,7 @@ import {
   type MergeResult,
 } from '../types';
 import { isOrgNoteConfigPath } from '../config-path';
+import { hasConflictMarkers } from './conflict-markers';
 import { mergeText } from './text-merge';
 import { mergeToml } from './toml-merge';
 
@@ -21,7 +22,16 @@ export const canMerge = (path: string, bytes: Uint8Array): boolean => {
 };
 
 export const mergeFile = (path: string, inputs: MergeInputs): MergeResult => {
-  if (!Object.values(inputs).every((bytes) => canMerge(path, bytes)))
+  if (
+    Object.values(inputs).some(
+      (bytes) => !canMerge(path, bytes) || hasConflictMarkers(path, bytes)
+    )
+  )
     return { outcome: MergeOutcome.Ambiguous };
-  return isOrgNoteConfigPath(path) ? mergeToml(inputs) : mergeText(inputs);
+  const result = isOrgNoteConfigPath(path)
+    ? mergeToml(inputs)
+    : mergeText(inputs);
+  if (result.mergedContent && hasConflictMarkers(path, result.mergedContent))
+    return { outcome: MergeOutcome.Ambiguous };
+  return result;
 };

@@ -209,3 +209,14 @@ test('syncFiles retries unavailable snapshots independently of the note checkpoi
   }
   expect(JSON.stringify(log.mock.calls)).not.toMatch(/stable.org|up to date/i);
 });
+
+test('syncFiles warns about conflict markers without leaking paths or blocking upload', async () => {
+  const text = '<<<<<<< HEAD\nprivate text\n=======\nother\n>>>>>>> branch';
+  write('private.org', text);
+  sync.uploadFile.mockResolvedValue(acknowledged(1));
+  expect(await syncFiles(config)).toMatchObject({ uploaded: 1, errors: 0 });
+  expect(sync.uploadFile.mock.calls[0][2]).toBe(await hashContent(Buffer.from(text)));
+  const messages = JSON.stringify(log.mock.calls);
+  expect(messages).toMatch(/unresolved merge markers/i);
+  expect(messages).not.toContain('private');
+});

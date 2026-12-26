@@ -153,6 +153,7 @@ export interface SyncContext {
   serverTime: string;
   deviceName?: string;
   resolvedConflictId?: string;
+  onConflictMarkers?: (path: string) => void;
   recoverableWrites?: boolean;
   isCurrent?: () => boolean;
   isDirtyFile?: (path: string) => Promise<boolean> | boolean;

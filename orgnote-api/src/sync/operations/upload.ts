@@ -14,6 +14,7 @@ import {
   replaceLocal,
 } from './local';
 import { preserveConflict, tryMergeConflict } from './conflict';
+import { hasConflictMarkers } from '../merge/conflict-markers';
 import { confirm, snapshot } from './snapshot';
 
 const prepareUpload = async (
@@ -50,6 +51,8 @@ export const processUpload = async (
 ): Promise<void> => {
   const { path, expectedVersion = 0 } = file;
   const sent = await prepareUpload(file, ctx);
+  if (ctx.onConflictMarkers && hasConflictMarkers(path, sent.content))
+    ctx.onConflictMarkers(path);
   const result = await ctx.executor.upload(sent, expectedVersion);
   if (result.status === 'conflict')
     return reconcile({ ...sent, expectedVersion }, result, ctx);

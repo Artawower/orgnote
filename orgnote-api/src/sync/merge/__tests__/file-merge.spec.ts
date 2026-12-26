@@ -12,6 +12,7 @@ test.each(['base', 'local', 'remote'])(
     const unsafe = [
       new Uint8Array([255]),
       bytes('a\0b'),
+      bytes('<<<<<<< HEAD\na\n=======\nb\n>>>>>>> branch'),
       bytes('\uFEFFtext'),
       bytes('* Secret\n  -----BEGIN PGP MESSAGE-----'),
       new Uint8Array(524289).fill(65),

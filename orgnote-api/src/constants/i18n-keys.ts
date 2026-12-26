@@ -62,6 +62,7 @@ export enum i18n {
   DELETE_SYNC_LOCAL = 'Remove local copies from this device',
   DELETE_SYNC_REMOTE = 'Delete from the server and other synced devices',
   SYNC_BLOCKED_PATHS = 'Sync blocked for these paths. Review required.',
+  SYNC_CONFLICT_MARKERS = 'Possible unresolved merge markers. Uploading the file unchanged.',
   REVIEW_CONFLICTS = 'Review sync conflicts',
   SYNC_USE_LOCAL = 'Use local version',
   SYNC_USE_REMOTE = 'Use server version',
