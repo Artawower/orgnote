@@ -1,7 +1,7 @@
 import type { BigIntStats, Dirent } from 'node:fs';
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import { isMissingEntryError } from 'orgnote-api/utils';
+import { isMissingEntryError, limitConcurrency, runWithConcurrency } from 'orgnote-api/utils';
 
 export type VaultEntryKind = 'file' | 'directory';
 
@@ -15,6 +15,8 @@ export type VaultEntryState = { kind: 'missing' } | (VaultEntry & { mtime: numbe
 export type VaultTree = Map<string, VaultEntry>;
 
 const UNKNOWN_INODE = 0n;
+export const VAULT_IO_CONCURRENCY = 16;
+export const limitVaultIO = limitConcurrency(VAULT_IO_CONCURRENCY);
 
 const ignoreMissingEntry = (error: unknown): undefined => {
   if (isMissingEntryError(error)) return undefined;
@@ -39,7 +41,7 @@ const toDirectoryIdentity = (stat: BigIntStats): string | undefined => {
  * Reads an entry without following symlinks into it: a link that resolves
  * outside the vault is reported as missing, any other link is a leaf file.
  */
-export const readEntryState = async (root: string, absolutePath: string): Promise<VaultEntryState> => {
+const inspectEntry = async (root: string, absolutePath: string): Promise<VaultEntryState> => {
   const realPath = await fs.realpath(absolutePath).catch(ignoreMissingEntry);
   if (!realPath || !isPathInsideRoot(root, realPath)) return { kind: 'missing' };
   const stat = await fs.lstat(absolutePath, { bigint: true }).catch(ignoreMissingEntry);
@@ -50,6 +52,9 @@ export const readEntryState = async (root: string, absolutePath: string): Promis
     mtime: Number(stat.mtimeMs),
   };
 };
+
+export const readEntryState = (root: string, absolutePath: string): Promise<VaultEntryState> =>
+  limitVaultIO(() => inspectEntry(root, absolutePath));
 
 const isPlainFile = (entry: Dirent): boolean => !entry.isDirectory() && !entry.isSymbolicLink();
 
@@ -65,8 +70,10 @@ const collectEntry = async (root: string, entryPath: string, entry: Dirent, tree
 };
 
 const collectDirectory = async (root: string, directory: string, tree: VaultTree): Promise<void> => {
-  const entries = (await fs.readdir(directory, { withFileTypes: true }).catch(ignoreMissingEntry)) ?? [];
-  await Promise.all(entries.map((entry) => collectEntry(root, path.join(directory, entry.name), entry, tree)));
+  const entries = await limitVaultIO(() => fs.readdir(directory, { withFileTypes: true }).catch(ignoreMissingEntry));
+  await runWithConcurrency(entries ?? [], VAULT_IO_CONCURRENCY, (entry) =>
+    collectEntry(root, path.join(directory, entry.name), entry, tree),
+  );
 };
 
 /**

@@ -109,7 +109,7 @@ const measureStalls = () => {
 const run = async (
   vault: ReturnType<typeof createVault>,
   files: Record<string, SyncedFile>,
-  reuseVerifiedHashes: boolean
+  options: { reuseVerifiedHashes: boolean; changedPaths?: string[] }
 ) => {
   const c: Counters = { reads: 0, bytes: 0, dirReads: 0, active: 0, peak: 0 };
   const state = createMemorySyncState({ files });
@@ -120,7 +120,7 @@ const run = async (
     api,
     state,
     rootPath: '/',
-    reuseVerifiedHashes,
+    ...options,
   });
   const elapsed = performance.now() - started;
   const stall = stop();
@@ -139,15 +139,17 @@ const benchmark = async (count: number) => {
   const target = vault.keys().next().value!;
   const rows: Record<string, unknown> = {};
   for (const reuse of [false, true]) {
+    const options = { reuseVerifiedHashes: reuse };
     const mode = reuse ? 'incremental' : 'full';
-    rows[`cold/${mode}`] = await run(vault, {}, reuse);
-    rows[`unchanged/${mode}`] = await run(vault, synced, reuse);
+    rows[`cold/${mode}`] = await run(vault, {}, options);
+    rows[`unchanged/${mode}`] = await run(vault, synced, options);
     const saved = createVault(count);
     edit(saved, target, Date.now() - 10_000);
-    rows[`single save/${mode}`] = await run(saved, synced, reuse);
+    rows[`single save/${mode}`] = await run(saved, synced, options);
     const dropped = createVault(count);
     edit(dropped, target, OLD_MTIME);
-    rows[`same-mtime edit/${mode}`] = await run(dropped, synced, reuse);
+    rows[`same-mtime edit/${mode}`] = await run(dropped, synced, options);
+    if (reuse) rows['same-mtime edit/watched'] = await run(dropped, synced, { ...options, changedPaths: [target] });
   }
   console.log(`\n${count} files`);
   console.table(rows);

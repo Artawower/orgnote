@@ -117,3 +117,59 @@ test('createSyncState rescans changed ignore rules without forgetting reset prot
   expect(() => expanded.pinGeneration('other')).toThrow(SyncReviewRequiredError);
   expect((await filtered.get()).replay?.checkpoint).toBe('later');
 });
+
+const journal = () => `${testPaths.storeFile}.journal`;
+const confirmed = { status: 'synced' as const, mtime: 1, size: 1, version: 1 };
+
+test('createSyncState journals individual changes and replays only complete records on restart', async () => {
+  const { createSyncState } = await import('../adapters/sync-state.js');
+  const state = createSyncState('test');
+  state.pinGeneration('g');
+  await state.setFile('/first', confirmed);
+  const before = readFileSync(testPaths.storeFile, 'utf8');
+  await state.setFile('/second', confirmed);
+  await state.removeFile('/first');
+  await state.setFile('/second', { ...confirmed, attemptedHash: 'pending' });
+  expect(readFileSync(testPaths.storeFile, 'utf8')).toBe(before);
+  const log = readFileSync(journal(), 'utf8');
+  expect(log.trim().split('\n')).toHaveLength(4);
+  writeFileSync(journal(), `${log}{"path":"/second"}`);
+  const reopened = createSyncState('test');
+  expect(await reopened.get()).toEqual({ generation: 'g', files: {
+    '/second': { ...confirmed, attemptedHash: 'pending' },
+  } });
+  await reopened.setFile('/third', confirmed);
+  expect(await createSyncState('test').getFile('/third')).toEqual(confirmed);
+});
+
+test('createSyncState ignores an obsolete journal after atomic checkpoint replacement', async () => {
+  const { createSyncState } = await import('../adapters/sync-state.js');
+  const state = createSyncState('test');
+  state.pinGeneration('g');
+  await state.setFile('/file', confirmed);
+  const obsolete = readFileSync(journal());
+  await state.removeFile('/file');
+  await state.setCheckpoint?.('next', 'g');
+  writeFileSync(journal(), obsolete);
+  expect(await createSyncState('test').get()).toEqual({ generation: 'g', checkpoint: 'next', files: {} });
+});
+
+test('createSyncState stops on a missing or malformed committed journal', async () => {
+  const { createSyncState } = await import('../adapters/sync-state.js');
+  await createSyncState('test').setFile('/file', confirmed);
+  writeFileSync(journal(), '{}\n');
+  await expect(createSyncState('test').get()).rejects.toThrow(/journal/);
+  rmSync(journal());
+  await expect(createSyncState('test').get()).rejects.toThrow(/ENOENT/);
+});
+
+test('createSyncState never advances a checkpoint after a failed journal append', async () => {
+  const { createSyncState } = await import('../adapters/sync-state.js');
+  const state = createSyncState('test');
+  state.pinGeneration('g');
+  await state.setFile('/first', confirmed);
+  rmSync(journal());
+  await expect(state.setFile('/second', confirmed)).rejects.toThrow();
+  await expect(state.setCheckpoint?.('next', 'g')).rejects.toThrow();
+  expect(JSON.parse(readFileSync(testPaths.storeFile, 'utf8')).feed.checkpoint).toBeUndefined();
+});

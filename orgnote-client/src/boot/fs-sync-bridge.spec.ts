@@ -17,6 +17,7 @@ const mocks = vi.hoisted(() => ({
   actionListener: undefined as ActionListener | undefined,
   reportWarning: vi.fn(),
   sync: vi.fn(),
+  watch: vi.fn(),
   requestFullVerification: vi.fn(),
 }));
 
@@ -29,6 +30,10 @@ vi.mock('src/stores/file-system', () => ({
   })),
 }));
 
+vi.mock('src/stores/file-watcher', () => ({
+  useFileWatcherStore: () => ({ watch: mocks.watch }),
+}));
+
 vi.mock('src/stores/sync', () => ({
   useSyncStore: vi.fn(() => ({
     sync: mocks.sync,
@@ -37,7 +42,7 @@ vi.mock('src/stores/sync', () => ({
 }));
 
 vi.mock('src/utils/debounce', () => ({
-  debounce: (callback: (...args: unknown[]) => unknown) => callback,
+  debounce: (callback: (...args: unknown[]) => unknown) => Object.assign(callback, { cancel: vi.fn() }),
 }));
 
 vi.mock('src/boot/report', () => ({
@@ -138,4 +143,13 @@ test('fs sync bridge reconciles an idle client every full verification interval'
     mocks.sync.mock.invocationCallOrder[0]!,
   );
   vi.useRealTimers();
+});
+
+test('fs sync bridge forwards both sides of watched moves and ignores staging writes', () => {
+  const [root, listener, options] = mocks.watch.mock.calls[0]!;
+  expect([root, options]).toEqual(['/', { recursive: true }]);
+  listener({ path: '/a.org.sync-stage-1', type: 'create' });
+  expect(mocks.sync).not.toHaveBeenCalled();
+  listener({ previousPath: '/a.org', path: '/b.org', type: 'rename' });
+  expect(mocks.sync).toHaveBeenCalledWith(['/a.org', '/b.org']);
 });

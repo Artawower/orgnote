@@ -696,3 +696,34 @@ test('sync keeps a full-pass request made while an older full pass is still tran
 
   expect(reuse()).toEqual([false, false]);
 });
+
+test('sync combines watched paths queued during a transfer without narrowing a full request', async () => {
+  const { useSyncStore } = await import('./sync');
+  const store = useSyncStore();
+  mockCreateSyncPlan.mockImplementation(async () => createNonEmptyPlan());
+  mockIsPlanEmpty.mockReturnValue(false);
+  const transfer = Promise.withResolvers<void>();
+  mockEnqueuePlanOperations.mockReturnValueOnce(transfer.promise);
+  const first = store.sync();
+  await vi.waitFor(() => expect(mockEnqueuePlanOperations).toHaveBeenCalledOnce());
+  const pending = [store.sync(['/a']), store.sync(['/a', '/b'])];
+  transfer.resolve();
+  await Promise.all([first, ...pending]);
+  expect(mockCreateSyncPlan.mock.calls[1]![0].changedPaths).toEqual(['/a', '/b']);
+  await Promise.all([store.sync(['/a']), store.sync(), store.sync(['/b'])]);
+  expect(mockCreateSyncPlan.mock.calls.at(-1)![0]).toMatchObject({
+    changedPaths: undefined, reuseVerifiedHashes: false,
+  });
+});
+
+test('sync rechecks all files after a watched edit could not be planned', async () => {
+  const { useSyncStore } = await import('./sync');
+  const store = useSyncStore();
+  mockCreateSyncPlan.mockImplementation(async () => createNonEmptyPlan());
+  mockIsPlanEmpty.mockReturnValue(false);
+  await store.sync();
+  mockCreateSyncPlan.mockRejectedValueOnce(new Error('listing failed'));
+  await store.sync(['/a']);
+  await store.sync(['/b']);
+  expect(mockCreateSyncPlan.mock.calls.at(-1)![0].reuseVerifiedHashes).toBe(false);
+});

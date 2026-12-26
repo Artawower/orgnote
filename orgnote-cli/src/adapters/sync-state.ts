@@ -21,7 +21,7 @@ export const createSyncState = (
       'Corrupted sync state was quarantined; rebuilding state with a full sync'
     );
   };
-  const { get, set, clear } = initStore(accountName, onRecovery);
+  const { get, set, clear, updateFile } = initStore(accountName, onRecovery);
 
   const position = () => {
     const feed = get('feed');
@@ -70,9 +70,7 @@ export const createSyncState = (
     },
 
     setFile: async (path: string, file: SyncedFile) => {
-      const data = getData();
-      data.files[path] = file;
-      saveData(data);
+      updateFile(path, file);
     },
 
     holdDeletions: async (paths) => {
@@ -80,7 +78,7 @@ export const createSyncState = (
     },
 
     setSyncedAt: async (paths: readonly string[], syncedAt: string) => {
-      const data = getData();
+      const data = { files: { ...getData().files } };
       paths.forEach((path) => {
         const file = data.files[path];
         if (file) data.files[path] = { ...file, syncedAt };
@@ -89,9 +87,7 @@ export const createSyncState = (
     },
 
     removeFile: async (path: string) => {
-      const data = getData();
-      delete data.files[path];
-      saveData(data);
+      updateFile(path);
     },
 
     clear: async () => clear(),

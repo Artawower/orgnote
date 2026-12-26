@@ -1,3 +1,4 @@
+import { limitConcurrency } from 'orgnote-api/utils';
 import { defineStore } from 'pinia';
 import { ref, shallowRef, watch as watchSource } from 'vue';
 import {
@@ -75,25 +76,20 @@ const addFilesToSnapshot = (snapshot: Snapshot, files: DiskFile[], filter?: Path
   });
 };
 
-const scanDirectory = async (
-  fs: ReturnType<typeof useFileSystemStore>,
-  dirPath: string,
-  snapshot: Snapshot,
-  filter?: PathFilter,
-): Promise<void> => {
-  const files = await fs.readDir(dirPath);
-  addFilesToSnapshot(snapshot, files, filter);
-
-  const directories = getDirectories(files);
-  await Promise.all(directories.map((dir) => scanDirectory(fs, dir.path, snapshot, filter)));
-};
+const DIRECTORY_CONCURRENCY = 8;
 
 const buildSnapshot = async (
   fs: ReturnType<typeof useFileSystemStore>,
   filter?: PathFilter,
 ): Promise<Snapshot> => {
   const snapshot = new Map<string, number>();
-  await scanDirectory(fs, '/', snapshot, filter);
+  const limit = limitConcurrency(DIRECTORY_CONCURRENCY);
+  const scanDirectory = async (path: string): Promise<void> => {
+    const files = await limit(() => fs.readDir(path));
+    addFilesToSnapshot(snapshot, files, filter);
+    await Promise.all(getDirectories(files).map((dir) => scanDirectory(dir.path)));
+  };
+  await scanDirectory('/');
   return snapshot;
 };
 

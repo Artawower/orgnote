@@ -22,7 +22,8 @@ class SyncQueueInsertionError extends Error {
 const createCompletionState = () => ({
   completion: Promise.withResolvers<void>(),
   outcomes: new Map<string, TaskOutcome>(),
-  taskIds: null as Set<string> | null,
+  pending: undefined as Set<string> | undefined,
+  taskIds: [] as string[],
 });
 
 type CompletionState = ReturnType<typeof createCompletionState>;
@@ -52,11 +53,9 @@ const settleCompletion = (
   queue: Queue,
   listeners: TaskListeners
 ): void => {
-  if (!state.taskIds) return;
-  const taskIds = [...state.taskIds];
-  if (!taskIds.every((taskId) => state.outcomes.has(taskId))) return;
+  if (state.pending?.size !== 0) return;
 
-  const failedTaskId = taskIds.find(
+  const failedTaskId = state.taskIds.find(
     (taskId) => state.outcomes.get(taskId)?.status === 'failed'
   );
   if (failedTaskId) {
@@ -82,11 +81,11 @@ const createTaskListeners = (
   const listeners: TaskListeners = {
     onTaskFinish: (taskId) => {
       state.outcomes.set(taskId, { status: 'finished' });
-      settleCompletion(state, queue, listeners);
+      if (state.pending?.delete(taskId)) settleCompletion(state, queue, listeners);
     },
     onTaskFailed: (taskId, error) => {
       state.outcomes.set(taskId, { status: 'failed', error });
-      settleCompletion(state, queue, listeners);
+      if (state.pending?.delete(taskId)) settleCompletion(state, queue, listeners);
     },
   };
   return listeners;
@@ -106,7 +105,8 @@ export const waitForAddedTasks = async (
     removeTaskListeners(queue, listeners);
     throw new SyncQueueInsertionError(added.error);
   }
-  state.taskIds = new Set(added.value);
+  state.taskIds = added.value;
+  state.pending = new Set(added.value.filter((id) => !state.outcomes.has(id)));
   settleCompletion(state, queue, listeners);
   return state.completion.promise;
 };

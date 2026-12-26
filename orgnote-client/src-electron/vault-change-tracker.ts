@@ -1,5 +1,6 @@
 import path from 'node:path';
-import { readEntryState, walkVaultTree, type VaultEntry, type VaultEntryState, type VaultTree } from './vault-tree';
+import { runWithConcurrency } from 'orgnote-api/utils';
+import { readEntryState, VAULT_IO_CONCURRENCY, walkVaultTree, type VaultEntry, type VaultEntryState, type VaultTree } from './vault-tree';
 
 export type VaultChangeType = 'create' | 'modify' | 'delete';
 
@@ -54,7 +55,9 @@ const toDeletedChanges = (removedPaths: string[]): VaultChange[] =>
   removedPaths.map((absolutePath) => ({ absolutePath, type: 'delete' }));
 
 const toStatedChanges = async (root: string, absolutePaths: string[], type: VaultChangeType): Promise<VaultChange[]> => {
-  const states = await Promise.all(absolutePaths.map((absolutePath) => readEntryState(root, absolutePath)));
+  const states = await runWithConcurrency(absolutePaths, VAULT_IO_CONCURRENCY, (absolutePath) =>
+    readEntryState(root, absolutePath),
+  );
   return absolutePaths.flatMap((absolutePath, index) => {
     const state = states[index];
     if (!state || state.kind === 'missing') return [];

@@ -3,11 +3,14 @@ import {
   mkdirSync,
   readFileSync,
   renameSync,
+  rmSync,
+  statSync,
   writeFileSync,
 } from 'fs';
 import { dirname } from 'path';
 import type { SyncedFile, SyncReplay } from 'orgnote-api';
 import { to } from 'orgnote-api/utils';
+import { applyUpdate, createFileJournal } from './file-journal.js';
 import { getStorePath } from '../tools/paths.js';
 
 interface Store {
@@ -29,43 +32,29 @@ export const initStore = (
   onRecovery?: (corruptedFile: string) => void
 ) => {
   const storeFile = getStorePath(accountName);
+  const journalPath = `${storeFile}.journal`;
+  const journal = createFileJournal(journalPath);
   let store: Store | undefined;
+  let recording = false;
+  let failure: Error | undefined;
 
-  const ensureStoreDir = (): void => {
-    const dir = dirname(storeFile);
-    if (!existsSync(dir)) {
-      mkdirSync(dir, { recursive: true });
-    }
-  };
+  const ensureStoreDir = () => mkdirSync(dirname(storeFile), { recursive: true, mode: 0o700 });
 
-  const preserveStore = (next = store ?? getDefaultStore()): void => {
+  const writeSnapshot = (next: Store, active = false): void => {
     ensureStoreDir();
     const temporaryFile = `${storeFile}.tmp-${process.pid}-${Date.now()}`;
-    writeFileSync(temporaryFile, JSON.stringify(next, null, 2));
+    const snapshot = active ? { ...next, journal: 1 } : next;
+    writeFileSync(temporaryFile, JSON.stringify(snapshot), { mode: 0o600, flush: true });
     renameSync(temporaryFile, storeFile);
-  };
-
-  const get = <K extends keyof Store>(key: K): Store[K] => {
-    if (!store) {
-      readStore();
-    }
-    return store[key] ?? getDefaultStore()[key];
-  };
-
-  const set = <K extends keyof Store>(key: K, val: Store[K]): void => {
-    if (!store) {
-      readStore();
-    }
-    const next = { ...store, [key]: val };
-    preserveStore(next);
     store = next;
+    recording = active;
+    if (!active) rmSync(journalPath, { force: true });
   };
 
   const restoreCorruptedStore = (): void => {
     const corruptedFile = `${storeFile}.corrupt-${Date.now()}-${process.pid}`;
     renameSync(storeFile, corruptedFile);
-    store = getDefaultStore();
-    preserveStore();
+    writeSnapshot(getDefaultStore());
     onRecovery?.(corruptedFile);
   };
 
@@ -73,6 +62,8 @@ export const initStore = (
     const readResult = to(() => readFileSync(storeFile, 'utf8'))();
     if (readResult.isErr()) {
       if ((readResult.error as NodeJS.ErrnoException).code === 'ENOENT') {
+        if (existsSync(journalPath) && statSync(journalPath).size)
+          throw new Error('Missing journaled sync state');
         store = getDefaultStore();
         return;
       }
@@ -81,21 +72,50 @@ export const initStore = (
 
     const parseResult = to(JSON.parse)(readResult.value);
     if (parseResult.isErr() || !isStore(parseResult.value)) {
+      if (existsSync(journalPath)) throw new Error('Invalid journaled sync state');
       restoreCorruptedStore();
       return;
     }
-    store = parseResult.value;
+    const snapshot = parseResult.value;
+    if (!('journal' in snapshot)) {
+      store = snapshot;
+      return;
+    }
+    const { journal: version, ...data } = snapshot;
+    if (version !== 1 || !data.files) throw new Error('Invalid sync state journal');
+    journal.replay(data.files);
+    writeSnapshot(data);
   };
 
-  const clear = (): void => {
-    store = getDefaultStore();
-    preserveStore();
+  const current = (): Store => {
+    if (failure) throw failure;
+    if (!store) readStore();
+    return store!;
   };
 
-  return {
-    preserveStore,
-    get,
-    set,
-    clear,
+  const get = <K extends keyof Store>(key: K): Store[K] =>
+    current()[key] ?? getDefaultStore()[key];
+
+  const set = <K extends keyof Store>(key: K, val: Store[K]): void => {
+    writeSnapshot({ ...current(), [key]: val });
   };
+
+  const updateFile = (path: string, file?: SyncedFile): void => {
+    const data = current();
+    const files = data.files ?? {};
+    if (!recording) {
+      ensureStoreDir();
+      journal.start();
+      writeSnapshot({ ...data, files }, true);
+    }
+    const update = { path, file };
+    const result = to(journal.append)(update);
+    if (result.isErr()) {
+      failure = result.error;
+      throw failure;
+    }
+    applyUpdate(files, update);
+  };
+
+  return { get, set, updateFile, clear: () => writeSnapshot(getDefaultStore()) };
 };

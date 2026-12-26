@@ -182,7 +182,17 @@ Each numbered item is independently reviewable. Add the failing behavior test wi
 **5.1 Reduce unnecessary work.** Depends on: 1.2, 2.2. Use `stores/file-watcher.ts`, `boot/fs-sync-bridge.ts` and existing `runWithConcurrency` to collect changed paths and limit I/O. Retain periodic full verification for missed events, coarse mtimes and external editors. Move expensive client work to `api.core.useWorkers()` or yield in chunks. Avoid repeatedly copying plan arrays and rewriting the entire CLI state per file without sacrificing crash durability.
 
 - **Pass:** instrument fake 1k/10k-file vaults. Record reads, peak concurrent reads, bytes, elapsed time and UI responsiveness before/after. Saving one known file does not hash the entire vault; a dropped event is repaired by reconciliation.
-- **Done (hash reuse):** plans reuse a confirmed hash when size and mtime are unchanged, with an hourly full rehash; listings and hashing are bounded (`scripts/benchmark-sync-scan.ts`). Synthetic 10k vault: a single save reads 1 file instead of 10,000, about 1/4 of the planning time, and peak concurrent `readDir` calls drop from 200 to 8. The worst event-loop stall barely moves, but profiling the synchronous planning steps shows ~11 ms for 10k notes and ~57 ms for 50k, so chunking or worker offload is not worth it yet; larger stalls in benchmark runs came from machine load. Still open: watcher-scoped listing, per-entry `lstat`/row fan-out inside the Electron and IndexedDB adapters, and per-file CLI state writes.
+- **Implemented:** `uskvovzk` added verified hash reuse and hourly reconciliation. `qkqnllvz` adds watched-path scans, bounded adapter reads, yielding during traversal, linear queue completion tracking and flushed per-file CLI journal records. Missing or ambiguous paths and incoming file changes expand to full listings. Only a complete listing can establish absence.
+- **Measured:** `bun scripts/benchmark-sync-scan.ts` in `orgnote-api`, synthetic 1 KiB files, 50 per directory, one edit preserving size and mtime, no remote changes. Peak combines directory and file reads. Elapsed time and worst event-loop gap are one local run, not device latency guarantees.
+
+| Files | Planner | File reads | Bytes | Directory reads | Peak | Elapsed | Worst gap |
+|---:|---|---:|---:|---:|---:|---:|---:|
+| 1,000 | Full | 1,000 | 1,024,000 | 21 | 8 | 10 ms | 2 ms |
+| 1,000 | Watched | 1 | 1,024 | 2 | 1 | 1 ms | 1 ms |
+| 10,000 | Full | 10,000 | 10,240,000 | 201 | 8 | 134 ms | 12 ms |
+| 10,000 | Watched | 1 | 1,024 | 2 | 1 | 5 ms | 3 ms |
+
+Both full and watched plans found the edit. The same-stat edit with a dropped event was invisible to hash reuse until full verification. Live native Electron delivery still needs validation on a host with a working recursive watcher.
 
 **6.1 Optional Org and rename rules.** Depends on: 3.2, 4.1 and measured unresolved cases. Reuse the parser and `walkTree` only for unambiguous unique IDs. Apply narrow source-range edits, not whole-document reserialization. Keep rename-plus-edit, duplicate IDs, contradictory TODO states and uncertain heading ownership manual until proved safe. Evaluate explicit move identity separately from text merging.
 

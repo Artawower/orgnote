@@ -200,3 +200,23 @@ test('createVaultChangeTracker reports files of a directory replaced under the s
 
   expect(await resolveSummaries(tracker, 'notes')).toEqual([{ path: 'notes/known.org', type: 'modify' }]);
 });
+
+test('createVaultChangeTracker bounds metadata reads when a directory moves into the vault', async () => {
+  const tracker = await createTracker();
+  const dir = path.join(vaultPath, 'incoming');
+  await fs.mkdir(dir);
+  const files = Array.from({ length: 48 }, (_, i) => path.join(dir, `${i}.org`));
+  await Promise.all(files.map((file) => fs.writeFile(file, '* note')));
+  let active = 0;
+  let peak = 0;
+  interceptStatCalls(async (target, original) => {
+    active++;
+    peak = Math.max(peak, active);
+    const info = await original(target);
+    active--;
+    return info;
+  });
+  const changes = await tracker.resolveChanges(dir);
+  expect(changes).toHaveLength(files.length + 1);
+  expect(peak).toBeLessThanOrEqual(16);
+});

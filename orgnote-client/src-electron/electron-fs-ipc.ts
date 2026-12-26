@@ -3,10 +3,10 @@ import { dialog, ipcMain } from 'electron';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import type { DiskFile, FileSystemChange } from 'orgnote-api';
-import { isMissingEntryError, to } from 'orgnote-api/utils';
+import { isMissingEntryError, runWithConcurrency, to } from 'orgnote-api/utils';
 import { ELECTRON_FS_CHANNELS } from './electron-fs-channels';
 import { createVaultChangeTracker, type VaultChange } from './vault-change-tracker';
-import { isPathInsideRoot } from './vault-tree';
+import { isPathInsideRoot, limitVaultIO, VAULT_IO_CONCURRENCY } from './vault-tree';
 import { createVaultWatcher, type VaultWatcher } from './vault-watcher';
 
 const WATCH_EVENT_FAILURE_MESSAGE = 'Vault watch event failed:';
@@ -150,7 +150,9 @@ const createElectronFsIpcRuntime = (
   const readDir = async (logicalPath: string): Promise<DiskFile[]> => {
     const resolvedPath = await resolveSafePath(logicalPath);
     const entries = await fs.readdir(resolvedPath);
-    return Promise.all(entries.map((entry) => readDirEntry(path.join(resolvedPath, entry))));
+    return runWithConcurrency(entries, VAULT_IO_CONCURRENCY, (entry) =>
+      limitVaultIO(() => readDirEntry(path.join(resolvedPath, entry))),
+    );
   };
 
   const fileInfo = async (logicalPath: string): Promise<DiskFile | undefined> => {

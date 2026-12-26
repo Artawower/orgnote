@@ -302,3 +302,17 @@ test('simple-fs rename moves only directory descendants and never replaces a dir
   expect(await fs.readFile('/notes-old/b.org')).toBe('b');
   expect(await fs.fileInfo('/notes/a.org')).toBeUndefined();
 });
+
+test('simple-fs readDir loads only direct children of literal directory names', async () => {
+  const fs = createFileSystem();
+  await ensureInitialized(fs);
+  await fs.writeFile('/[a]/nested/n.org', 'nested');
+  await fs.writeFile('/[a]/a.org', 'direct');
+  await fs.writeFile('/a/other.org', 'other');
+  const reads = vi.spyOn(IDBObjectStore.prototype, 'get');
+  const entries = await fs.readDir('/[a]');
+  expect(entries.map(({ path }) => path)).toEqual(['/[a]/a.org', '/[a]/nested']);
+  expect(entries[0]).not.toHaveProperty('content');
+  expect(reads.mock.calls.map(([key]) => key)).toEqual(['/[a]/a.org', '/[a]/nested']);
+  expect((await fs.readDir('/')).map(({ path }) => path)).toEqual(['/[a]', '/a']);
+});

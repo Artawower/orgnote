@@ -111,7 +111,7 @@ const changed = (local: LocalFile, stored?: SyncedFile): boolean => {
   return local.size !== stored.size || local.mtime !== stored.mtime;
 };
 
-const confirmedLive = (stored?: SyncedFile): boolean =>
+export const confirmedLive = (stored?: SyncedFile): boolean =>
   stored?.status === 'synced' &&
   !!stored.version &&
   !stored.deleted &&

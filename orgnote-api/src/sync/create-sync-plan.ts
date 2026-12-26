@@ -11,7 +11,7 @@ import { verifiedHash } from './verified-hash';
 import { createSyncPathIgnore, scanSyncTree, findDeletedLocally } from './scan';
 import { fetchRemoteChanges } from './fetch';
 import { replayFiles } from './replay';
-import { createPlan } from './plan';
+import { confirmedLive, createPlan } from './plan';
 import { getOldestSyncedAt } from './utils/oldest-synced-at';
 import { hashContent } from './utils/content-hash';
 
@@ -25,24 +25,57 @@ const readHash = async (fs: CreateSyncPlanParams['fs'], file: LocalFile) => {
   return hashContent(content);
 };
 
-const scan = async (params: CreateSyncPlanParams, state: SyncStateData) => {
-  const { fs, rootPath, ignorePatterns, reuseVerifiedHashes } = params;
-  const { files, blocked, directories } = await scanSyncTree(
-    fs,
-    rootPath,
-    ignorePatterns
-  );
+const hashFiles = (
+  params: CreateSyncPlanParams,
+  state: SyncStateData,
+  files: LocalFile[]
+) => {
+  const changed = new Set(params.changedPaths);
   const now = Date.now();
-  const localFiles = await runWithConcurrency(
-    files,
-    HASH_CONCURRENCY,
-    async (file) => {
-      const known =
-        reuseVerifiedHashes && verifiedHash(file, state.files[file.path], now);
-      return { ...file, contentHash: known || (await readHash(fs, file)) };
+  return runWithConcurrency(files, HASH_CONCURRENCY, async (file) => {
+    const known =
+      params.reuseVerifiedHashes &&
+      !changed.has(file.path) &&
+      verifiedHash(file, state.files[file.path], now);
+    return { ...file, contentHash: known || (await readHash(params.fs, file)) };
+  });
+};
+
+// Traverse ancestors too: each listing still checks sibling aliases and unsafe paths.
+const selectedPaths = (changed: readonly string[]) => {
+  const selected = new Set(changed);
+  changed.forEach((path) => {
+    const parts = path.split('/');
+    while (parts.length > 2) {
+      parts.pop();
+      selected.add(parts.join('/'));
     }
-  );
-  return { localFiles, blocked, directories };
+  });
+  return selected;
+};
+
+const scanLocal = async (
+  params: CreateSyncPlanParams,
+  state: SyncStateData
+) => {
+  const { fs, rootPath, changedPaths, ignorePatterns } = params;
+  const complete = async () => ({
+    ...(await scanSyncTree(fs, rootPath, { ignorePatterns })),
+    scoped: false,
+  });
+  if (!params.reuseVerifiedHashes || !changedPaths?.length || state.replay)
+    return complete();
+  const known = changedPaths.every((path) => {
+    const stored = state.files[path];
+    return confirmedLive(stored) && stored?.contentHash;
+  });
+  if (!known) return complete();
+  const selected = selectedPaths(changedPaths);
+  const tree = await scanSyncTree(fs, rootPath, { ignorePatterns, selected });
+  const found = new Set(tree.files.map((file) => file.path));
+  if (tree.blocked.size || !changedPaths.every((path) => found.has(path)))
+    return complete();
+  return { ...tree, scoped: true };
 };
 
 const guardDeletions = (
@@ -91,40 +124,51 @@ const feedOptions = (
   };
 };
 
+const observations = async (
+  params: CreateSyncPlanParams,
+  state: SyncStateData
+) => {
+  const ignore = createSyncPathIgnore(params.ignorePatterns);
+  const options = feedOptions(state, ignore);
+  const full = { ...params, changedPaths: undefined };
+  const initial = await scanLocal(options.full ? full : params, state);
+  const feed = await fetchRemoteChanges(params.api, options);
+  const remoteFiles = replayFiles(state, feed.files).filter(
+    (file) => !ignore(file.path)
+  );
+  const expand = initial.scoped && (remoteFiles.length || feed.reviewRequired);
+  const tree = expand ? await scanLocal(full, state) : initial;
+  const localFiles = await hashFiles(params, state, tree.files);
+  // A partial listing can never establish absence, even for previously synced paths.
+  const deletedLocally = tree.scoped
+    ? []
+    : findDeletedLocally(localFiles, state, ignore);
+  return {
+    localFiles,
+    blocked: tree.blocked,
+    directories: tree.directories,
+    deletedLocally,
+    remoteFiles,
+    feed,
+    ignore,
+  };
+};
+
 export async function createSyncPlan(
   params: CreateSyncPlanParams
 ): Promise<SyncPlan> {
-  const { api, state, ignorePatterns } = params;
-  const stateData = await state.get();
-  const ignore = createSyncPathIgnore(ignorePatterns);
-  const { localFiles, blocked, directories } = await scan(params, stateData);
-  const deletedLocally = findDeletedLocally(localFiles, stateData, ignore);
-  const {
-    files,
-    conflicts,
-    serverTime,
-    checkpoint,
-    generation,
-    reviewRequired,
-  } = await fetchRemoteChanges(api, feedOptions(stateData, ignore));
+  const stateData = await params.state.get();
+  const { feed, ignore, ...input } = await observations(params, stateData);
+  const { conflicts, serverTime, checkpoint, generation, reviewRequired } =
+    feed;
+  const { localFiles, deletedLocally, blocked, remoteFiles } = input;
   if (
     reviewRequired &&
     !stateData.generation &&
     (localFiles.length || deletedLocally.length || blocked.size)
   )
     throw new SyncReviewRequiredError('reset');
-  const remoteFiles = replayFiles(stateData, files).filter(
-    (file) => !ignore(file.path)
-  );
-  const plan = createPlan({
-    localFiles,
-    deletedLocally,
-    remoteFiles,
-    stateData,
-    serverTime,
-    blocked,
-    directories,
-  });
+  const plan = createPlan({ ...input, stateData, serverTime });
   guardDeletions(plan, !localFiles.length, stateData);
   return generation
     ? {

@@ -194,7 +194,8 @@ Key details:
 The client can start sync from several paths:
 
 - manual command
-- filesystem bridge events
+- debounced buffer saves, filesystem actions, and recursive native or polling watcher events
+- hourly full verification while the client is running
 - app activation or resume
 - post-activation flow
 - remote config bootstrap
@@ -264,9 +265,9 @@ The orchestration entry point is `orgnote-api/src/sync/create-sync-plan.ts`.
 The current sequence is:
 
 1. load stored sync state
-2. scan local files
-3. hash the scanned files and identify missing, non-ignored tracked paths
-4. fetch changes since the oldest sync timestamp, omitting `since` for unresolved upload attempts outside conflict review
+2. list the vault or the ancestors of known edited files
+3. fetch remote changes from the checkpoint or legacy time bound; expand a partial listing if remote files or reset review require it
+4. hash local candidates, inferring missing tracked paths only from a complete listing
 5. validate path identities, compare revisions and apply the deletion safeguards below
 
 #### Decision engine
@@ -516,6 +517,8 @@ The `sync` command path:
 
 The CLI keys state and merge bases by a digest of the server URL, profile name, token, canonical root, device and inode. Changing roots or rotating the token starts fresh rather than inheriting deletion evidence. This is not a stable server-issued account identity. `--force` is disabled; it cannot clear unresolved work or approve deletions.
 
+During transfers the CLI writes a versioned `journal: 1` marker in its JSON snapshot and appends one flushed record to the adjacent `.journal` per file update or removal. The next batch write (including a checkpoint) or restart folds those records into an atomically replaced snapshot **before** removing the journal. An unmarked snapshot ignores leftover records. Only newline-terminated records are committed; a missing required journal, invalid complete record or append error stops sync. Keep both files together when backing up state. Do not downgrade a CLI with an active journal; let the current version compact it first.
+
 #### SDK wrapper
 
 The CLI SDK wraps the generated sync API for:
@@ -538,10 +541,10 @@ The planner is the center of the current architecture.
 ```mermaid
 flowchart TD
   A[Load persisted sync state] --> B[Scan local files]
-  B --> C[Hash local files]
-  C --> D[Find locally deleted files]
-  D --> E[Choose incremental or recovery scan]
-  E --> F[Fetch remote changes]
+  B --> C[Fetch remote changes]
+  C --> D[Expand listing if needed]
+  D --> E[Hash local candidates]
+  E --> F[Check for deletions only on complete listings]
   F --> G[Compare local vs remote vs stored state]
   G --> H[Build SyncPlan]
   H --> I[toUpload]
@@ -563,9 +566,13 @@ The planner needs:
 
 New, recreated and pending files are candidates for upload. Otherwise the planner compares hashes, falling back to size and modification time if hashes are unavailable. An error alone is not evidence of an edit.
 
-Every plan lists the whole vault, so a missing file is still detected as a deletion. Listings run at most eight directories at a time, and files are hashed four at a time. With `reuseVerifiedHashes`, the planner skips reading a file whose size and mtime equal its confirmed synced entry, and reuses that entry's hash. A file is always reread if it was modified in the last five seconds, if it has a pending upload attempt, or if the adapter reports no mtime.
+The client coalesces changed paths, including both sides of a rename. For confirmed live files it lists only their ancestor directories, checks sibling names for aliases and always hashes the named files, even with unchanged metadata. A partial listing never proves a deletion. Unknown, missing or ambiguous entries, pending replay, remote file changes, reset review and full verification require a complete listing. The CLI has no watcher and always lists the whole vault.
 
-An edit that keeps the same size and mtime is invisible to that shortcut. A full verification therefore rehashes everything at startup, after a reset or account change, on the retry after a stale observation (`SyncReplanError`), and when the last successful full pass is an hour old (`FULL_VERIFICATION_INTERVAL_MS`). A missing, non-finite or future time (clock rollback) also forces one. Only a full pass that both planned and executed without error resets that clock. The client keeps the time in memory, and every interval it requests a full pass and starts a sync, even when idle. The request stays pending until a full pass succeeds; the CLI stores `verifiedAt` in its state file, so each run follows the same rule but nothing runs between invocations.
+The planner lists up to eight directories and hashes up to four files concurrently. It yields during long listings. Electron shares a budget of 16 entry reads across directory listings and watcher scans. IndexedDB scans matching keys and loads direct children in batches of 64 instead of reading every note for each directory. A root listing can still enumerate all keys.
+
+With `reuseVerifiedHashes`, the planner skips reading a file whose size and mtime equal its confirmed synced entry, and reuses that entry's hash. A file is always reread if it was modified in the last five seconds, if it has a pending upload attempt, or if the adapter reports no mtime.
+
+A missed event plus an edit that keeps the same size and mtime can evade that shortcut. A full verification therefore rehashes everything at startup, after a reset or account change, on the retry after a stale observation (`SyncReplanError`), and when the last successful full pass is an hour old (`FULL_VERIFICATION_INTERVAL_MS`). A missing, non-finite or future time (clock rollback) also forces one. Only a full pass that both planned and executed without error resets that clock. The client keeps the time in memory, and every interval it requests a full pass and starts a sync, even when idle. The request stays pending until a full pass succeeds; the CLI stores `verifiedAt` in its state file, so each run follows the same rule but nothing runs between invocations.
 
 Recovering a lost upload reply confirms remote bytes without writing them, so it records mtime 0 and the next plan rereads the file. A normal download records the mtime only if stat, read and stat agree and the bytes match; an edit landing in between records mtime 0, and an edit after it changes the mtime, so either way the next plan rereads.
 
