@@ -1,7 +1,11 @@
+export { inspectConflict, type ConflictReview } from './resolution/review';
+export { resolveConflict, type ConflictResolution } from './resolution/resolve';
+export type { ReviewContext } from './resolution/remote';
 export { replicateConflicts } from './conflict-replication';
 export { revisionReader } from './revision';
 export {
   ConflictStorageError,
+  expiredConflict,
   recoverConflicts,
   verifyConflict,
   conflictId,
@@ -63,6 +67,7 @@ export {
   hasConflict,
 } from './operations';
 
+export { canMerge as isSyncReviewText } from './merge/file-merge';
 export { mergeFile, mergeText, mergeToml } from './merge';
 
 export { SyncOperationType, MergeOutcome, isMergeableFile } from './types';

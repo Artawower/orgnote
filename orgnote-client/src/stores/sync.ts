@@ -1,3 +1,7 @@
+import { createSyncExecutor } from 'src/infrastructure/sync/sync-executor';
+import { getBaseContentStore } from 'src/infrastructure/stores/base-content-store';
+import { isDirtySyncFile } from 'src/infrastructure/sync/sync-buffer';
+import { useBufferStore } from './buffer';
 import { getDatabase } from 'src/infrastructure/repositories';
 import { createConflictStore } from 'src/infrastructure/stores/conflict-store';
 import { getActivePinia } from 'pinia';
@@ -9,6 +13,8 @@ import {
 import { ref, shallowRef, toRaw, watch } from 'vue';
 import type { SyncPlan, SyncStore, ConflictStore } from 'orgnote-api';
 import {
+  inspectConflict,
+  resolveConflict,
   captureSyncReplay,
   ConflictStorageError,
   getSyncCheckpoint,
@@ -27,6 +33,7 @@ import { reporter } from 'src/boot/report';
 import { api as http, sdk } from 'src/boot/axios';
 import { getApiBaseUrl } from 'src/utils/server-endpoints';
 import {
+  bindBaseStore,
   bindSyncPlan,
   persistSyncPosition,
   resetSyncData,
@@ -329,6 +336,27 @@ export const useSyncStore = defineStorageBoundStore<'sync', SyncStore>(
         return run();
       });
 
+    const reviewContext = async () => {
+      auth.value ??= api.core.useAuth();
+      const profile = currentProfile();
+      if (!profile) throw new SyncReviewRequiredError('profile');
+      const active = bindSyncPlan(stateData, profile, currentProfile);
+      const conflicts = await getConflictStore();
+      if (!conflicts || !active.isCurrent()) throw new ConflictStorageError();
+      await recoverConflicts(active.state, conflicts);
+      return {
+        ...active, conflicts, api: http,
+        executor: createSyncExecutor(stateData.value?.generation),
+        serverTime: new Date().toISOString(),
+        baseStore: bindBaseStore(getBaseContentStore(), active.epoch),
+        isDirtyFile: (path: string) => isDirtySyncFile(useBufferStore(pinia), path),
+        persist: () => {
+          if (!stateData.value || !active.isCurrent()) throw new SyncReviewRequiredError('profile');
+          persistSyncPosition(stateData.value);
+        },
+      };
+    };
+
     const sync = withCoalescing(async () => {
       const result = await to(retrySyncCycle)(() => runAsWriter(runSyncCycle));
       if (result.isErr()) handleSyncError(result.error);
@@ -344,6 +372,12 @@ export const useSyncStore = defineStorageBoundStore<'sync', SyncStore>(
     return {
       getBinding,
       getConflictStore,
+      inspectConflict: (id) => runAsWriter(async () => inspectConflict(await reviewContext(), id)),
+      resolveConflict: (request) => runAsWriter(async () => {
+        binding = undefined;
+        currentPlan.value = null;
+        await resolveConflict(await reviewContext(), request);
+      }),
       currentPlan,
       stateData,
       createPlan: () => runAsWriter(() => createPlanAction()),

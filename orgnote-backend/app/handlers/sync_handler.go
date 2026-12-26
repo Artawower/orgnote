@@ -377,6 +377,8 @@ func RegisterSyncHandler(
 	handler.registerHistory(group)
 	group.Put("/conflicts", withSyncUser(handler.uploadConflict))
 	group.Get("/conflicts", withSyncUser(handler.downloadConflict))
+	group.Post("/conflicts/resolve", withSyncUser(handler.resolveConflict))
+	group.Get("/conflicts/decision", withSyncUser(handler.conflictDecision))
 	if syncService.ResetEnabled() {
 		handler.registerReset(group)
 	}

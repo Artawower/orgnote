@@ -27,6 +27,9 @@ func (h *SyncHandler) uploadConflict(c *fiber.Ctx, user *models.User) error {
 		Owner: user.ID, Limit: limit, Socket: c.Get(SocketIDHeader), Record: record,
 	}
 	if err := h.syncService.UploadConflict(req, body); err != nil {
+		if errors.Is(err, repositories.ErrConflictClosed) {
+			return c.SendStatus(fiber.StatusGone)
+		}
 		return h.handleError(c, err, "sync handler: pin conflict")
 	}
 	return c.SendStatus(fiber.StatusNoContent)

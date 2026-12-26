@@ -8,6 +8,11 @@ export interface CliArguments {
   force?: boolean;
   reviewDeletions?: boolean;
   account?: string;
+  action?: string;
+  id?: string | undefined;
+  choice?: string;
+  token?: string;
+  draft?: string;
 }
 
 const commandDescriptionMan: { [key in CliCommand]: string } = {
@@ -23,6 +28,15 @@ export function run(
     .name('orgnote-cli')
     .description('CLI tool for synchronizing files with OrgNote server')
     .version(version);
+
+  program.command('conflicts <action> [id]')
+    .description('list, inspect <id>, or resolve <id> with a reviewed token (JSON)')
+    .option('-a, --account <string>', 'Account name from config file')
+    .option('-r, --rootFolder <string>', 'Root folder for files')
+    .option('--choice <choice>', 'local, remote, both, or manual')
+    .option('--draft <path>', 'Manual resolution file')
+    .option('--token <token>', 'Token from inspect')
+    .action(async (action, id, args) => fn('conflicts', { ...args, action, id }));
 
   Object.entries(commandDescriptionMan).forEach(([command, description]) => {
     const subcommand = program

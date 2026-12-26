@@ -1,3 +1,4 @@
+import { readDecision } from './resolution/remote';
 import type { AxiosInstance } from 'axios';
 import { to } from '../utils/to-error';
 import { ConflictStorageError, type ConflictStore } from './conflict-store';
@@ -47,7 +48,11 @@ const pull = async (ctx: Replication, ref: ConflictRef, generation: string) => {
   await ctx.conflicts.pin(record);
 };
 
-const push = async (ctx: Replication, ref: ConflictRef, generation: string) => {
+const pushConflict = async (
+  ctx: Replication,
+  ref: ConflictRef,
+  generation: string
+) => {
   const record = await ctx.conflicts.read(ref.id);
   if (
     record.manifest.generation !== generation ||
@@ -57,6 +62,7 @@ const push = async (ctx: Replication, ref: ConflictRef, generation: string) => {
   const bytes = encodeConflict(record);
   checkBinding(ctx);
   const result = await ctx.api.put(endpoint, bytes.buffer, {
+    validateStatus: (status) => status === 204 || status === 410,
     transformRequest: [
       (body: ArrayBuffer) => {
         checkBinding(ctx);
@@ -68,7 +74,7 @@ const push = async (ctx: Replication, ref: ConflictRef, generation: string) => {
       'Content-Type': 'application/octet-stream',
     },
   });
-  if (result.status !== 204)
+  if (result.status !== 204 && result.status !== 410)
     throw new Error('Invalid conflict acknowledgement');
 };
 
@@ -95,8 +101,15 @@ export const replicateConflicts = async (
   }
   checkBinding(ctx);
   for (const ref of local) {
-    if (ref.replica || published.has(ref.id)) continue;
-    if ((await to(push)(ctx, ref, generation)).isErr()) result.failed++;
+    if (published.has(ref.id)) continue;
+    if (ref.replica) {
+      const resultOfClose = await to(async () => {
+        if (await readDecision(ctx, ref)) await ctx.conflicts.close(ref.id);
+      })();
+      if (resultOfClose.isErr()) result.failed++;
+      continue;
+    }
+    if ((await to(pushConflict)(ctx, ref, generation)).isErr()) result.failed++;
   }
   checkBinding(ctx);
   result.available.push(...result.received);

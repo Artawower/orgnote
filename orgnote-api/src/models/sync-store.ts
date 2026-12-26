@@ -14,6 +14,10 @@ export interface SyncBinding {
 }
 
 export interface SyncStore {
+  inspectConflict: (id: string) => Promise<import('../sync').ConflictReview>;
+  resolveConflict: (
+    request: import('../sync').ConflictResolution
+  ) => Promise<void>;
   getConflictStore: () => Promise<ConflictStore | undefined>;
   getBinding: (planId: string) => SyncBinding | undefined;
   currentPlan: Ref<SyncPlan | null>;

@@ -32,6 +32,7 @@ export const confirm = async (
     contentHash,
     version,
     status: 'synced',
+    ...(ctx.resolvedConflictId && {resolvedConflictId:ctx.resolvedConflictId}),
     syncedAt: ctx.serverTime,
   });
   if (!ctx.baseStore) return;

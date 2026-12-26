@@ -37,7 +37,11 @@ test('createFileConflictStore reopens one private snapshot, rejects tampering an
   const { home, root, id, record } = await setup();
   onTestFinished(() => rmSync(home, { recursive: true, force: true }));
   const store = createFileConflictStore(binding, root);
-  await store.pin(record);
+  await store.pin({
+    ...record,
+    manifest: { ...record.manifest, replica: true },
+  });
+  expect((await store.read(id)).manifest.replica).toBe(true);
   const reopened = createFileConflictStore(binding, root);
   await reopened.pin(record);
   expect(await reopened.list()).toEqual([record.manifest]);
@@ -80,4 +84,19 @@ test('createFileConflictStore avoids parsing damaged manifests already blocked b
   );
   expect(await store.list(new Set([id]))).toEqual([]);
   await expect(store.list()).rejects.toThrow();
+});
+
+test('createFileConflictStore retains closed alternatives for 30 days without re-opening them', async ({
+  onTestFinished,
+}) => {
+  const { home, root, record, id } = await setup();
+  onTestFinished(() => rmSync(home, { recursive: true, force: true }));
+  const store = createFileConflictStore(binding, root);
+  await store.pin(record);
+  await store.close(id);
+  expect(
+    (await createFileConflictStore(binding, root).read(id)).manifest.status
+  ).toBe('resolved');
+  vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 31 * 86400000);
+  expect(await store.list()).toEqual([]);
 });

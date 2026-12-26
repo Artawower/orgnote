@@ -13,7 +13,7 @@ import { mergeToml } from './toml-merge';
 const decoder = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true });
 const decode = to((bytes: Uint8Array) => decoder.decode(bytes));
 
-const canMerge = (path: string, bytes: Uint8Array): boolean => {
+export const canMerge = (path: string, bytes: Uint8Array): boolean => {
   if (!isMergeableFile(path, bytes.length) || bytes.includes(0)) return false;
   const text = decode(bytes);
   if (text.isErr() || text.value.startsWith('\uFEFF')) return false;

@@ -1,3 +1,4 @@
+import { reviewConflicts } from './review-conflicts';
 import { exportSyncConflict } from './export-sync-conflict';
 import type { Command, CommandIcon } from 'orgnote-api';
 import { DefaultCommands, KEYBINDING_CONTEXTS, RouteNames, i18n, I18N } from 'orgnote-api';
@@ -400,6 +401,12 @@ export function getSettingsCommands(): Command[] {
       context: {
         narrow: true,
       },
+    },
+    {
+      command: I18N.REVIEW_CONFLICTS,
+      icon: 'sym_o_difference',
+      group: 'settings',
+      handler: reviewConflicts,
     },
     {
       command: I18N.EXPORT_SYNC_CONFLICT,

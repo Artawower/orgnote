@@ -1,5 +1,5 @@
 import 'fake-indexeddb/auto';
-import { expect, test } from 'vitest';
+import { expect, test, vi } from 'vitest';
 import { conflictId, ConflictStorageError, hashContent } from 'orgnote-api';
 import { createDatabase } from '../repositories/create-database';
 import { CONFLICT_STORES, createConflictStore } from './conflict-store';
@@ -22,7 +22,8 @@ test('createConflictStore pins immutable binary snapshots once across reopen and
   const id = await conflictId(data);
   const manifest = { ...data, id };
   const store = createConflictStore(db, binding);
-  await store.pin({ manifest, local });
+  await store.pin({ manifest: { ...manifest, replica: true }, local });
+  expect((await store.read(id)).manifest.replica).toBe(true);
   db.close();
   await db.open();
   await store.pin({ manifest, local });
@@ -32,4 +33,31 @@ test('createConflictStore pins immutable binary snapshots once across reopen and
   const other = createConflictStore(db, 'b');
   expect(await other.list()).toEqual([]);
   await expect(other.read(id)).rejects.toThrow(ConflictStorageError);
+});
+
+test('createConflictStore retains resolved bytes privately and expires only closed records', async ({
+  onTestFinished,
+}) => {
+  const { db, dropAll } = createDatabase(CONFLICT_STORES);
+  onTestFinished(dropAll);
+  const store = createConflictStore(db, 'test');
+  const local = new Uint8Array([1]);
+  const data = {
+    binding: 'test',
+    path: '/a.org',
+    status: 'open',
+    reason: 'edit-delete',
+    local: { hash: await hashContent(local) },
+    remote: 'deleted',
+  } as const;
+  const id = await conflictId(data);
+  await store.pin({ manifest: { ...data, id }, local });
+  await store.close(id);
+  expect((await store.read(id)).manifest.status).toBe('resolved');
+  const later = vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 31 * 86400000);
+  onTestFinished(() => {
+    later.mockRestore();
+  });
+  expect(await store.list()).toEqual([]);
+  await expect(store.read(id)).rejects.toThrow(ConflictStorageError);
 });
