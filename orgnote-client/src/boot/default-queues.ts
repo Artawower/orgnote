@@ -5,7 +5,8 @@ import type { SyncContextProvider } from 'src/infrastructure/sync';
 import { bindBaseStore } from 'src/infrastructure/sync/sync-binding';
 import { isDirtySyncFile } from 'src/infrastructure/sync/sync-buffer';
 import { useSyncStore } from 'src/stores/sync';
-import type { ProcessFn } from 'orgnote-api';
+import { I18N, type ProcessFn } from 'orgnote-api';
+import { useNotificationsStore } from 'src/stores/notifications';
 import { useFileSearchStore } from 'src/stores/file-search';
 import { INDEX_QUEUE_ID, SYNC_QUEUE_ID } from 'src/constants/queue-ids';
 import { getBaseContentStore } from 'src/infrastructure/stores/base-content-store';
@@ -41,6 +42,14 @@ const createSyncContextProvider = (): SyncContextProvider => ({
       fs,
       serverTime,
       conflicts: binding.conflicts,
+      onConflictMarkers: (path) =>
+        useNotificationsStore().notify({
+          id: `sync-markers:${path}`,
+          level: 'warning',
+          message: I18N.SYNC_CONFLICT_MARKERS,
+          description: path,
+          stored: true,
+        }),
       isCurrent: () => Boolean(syncStore.getBinding(planId)),
       baseStore: bindBaseStore(getBaseContentStore(), epoch),
       isDirtyFile: (path) => isDirtySyncFile(buffers, path),

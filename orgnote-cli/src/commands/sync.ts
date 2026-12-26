@@ -255,6 +255,11 @@ const createSyncContext = (
   baseStore: deps.baseStore,
   conflicts: deps.conflicts,
   recoverableWrites: true,
+  onConflictMarkers: (path) => {
+    logger.warn('Possible unresolved merge markers. Uploading the file unchanged.');
+    if (process.stdout.isTTY)
+      process.stdout.write(`Check merge markers: ${JSON.stringify(path)}\n`);
+  },
 });
 
 const reportUnresolved = async (
