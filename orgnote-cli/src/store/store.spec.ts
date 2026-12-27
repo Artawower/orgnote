@@ -1,11 +1,11 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
-import {
+import fs, {
   mkdtempSync,
   readFileSync,
   readdirSync,
   rmSync,
   writeFileSync,
-} from 'fs';
+} from 'node:fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
 
@@ -24,6 +24,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  vi.restoreAllMocks();
   rmSync(testDir, { recursive: true, force: true });
 });
 
@@ -158,7 +159,10 @@ test('createSyncState stops on a missing or malformed committed journal', async 
   const { createSyncState } = await import('../adapters/sync-state.js');
   await createSyncState('test').setFile('/file', confirmed);
   writeFileSync(journal(), '{}\n');
-  await expect(createSyncState('test').get()).rejects.toThrow(/journal/);
+  const { SyncJournalError } = await import('./journal-error.js');
+  const result = createSyncState('test').get();
+  await expect(result).rejects.toThrow(SyncJournalError);
+  await expect(result).rejects.toMatchObject({ reason: 'corruptRecord' });
   rmSync(journal());
   await expect(createSyncState('test').get()).rejects.toThrow(/ENOENT/);
 });
@@ -172,4 +176,45 @@ test('createSyncState never advances a checkpoint after a failed journal append'
   await expect(state.setFile('/second', confirmed)).rejects.toThrow();
   await expect(state.setCheckpoint?.('next', 'g')).rejects.toThrow();
   expect(JSON.parse(readFileSync(testPaths.storeFile, 'utf8')).feed.checkpoint).toBeUndefined();
+});
+
+const failDirectoryFlush = (after = 0) => {
+  const flush = fs.fsyncSync;
+  const failure = new TypeError('Directory flush failed');
+  vi.spyOn(fs, 'fsyncSync').mockImplementation((fd) => {
+    if (fs.fstatSync(fd).isDirectory() && after-- === 0) throw failure;
+    flush(fd);
+  });
+  return failure;
+};
+
+test.skipIf(process.platform === 'win32')('createSyncState flushes the new journal before publishing its marker', async () => {
+  const { createSyncState } = await import('../adapters/sync-state.js');
+  const state = createSyncState('test');
+  const failure = failDirectoryFlush();
+  await expect(state.setFile('/first', confirmed)).rejects.toBe(failure);
+  expect(fs.existsSync(testPaths.storeFile)).toBe(false);
+  expect(readFileSync(journal(), 'utf8')).toBe('');
+});
+
+test.skipIf(process.platform === 'win32')('createSyncState flushes the journal marker before appending', async () => {
+  const { createSyncState } = await import('../adapters/sync-state.js');
+  const state = createSyncState('test');
+  const failure = failDirectoryFlush(1);
+  await expect(state.setFile('/first', confirmed)).rejects.toBe(failure);
+  expect(JSON.parse(readFileSync(testPaths.storeFile, 'utf8')).journal).toBe(1);
+  expect(readFileSync(journal(), 'utf8')).toBe('');
+});
+
+test.skipIf(process.platform === 'win32')('createSyncState keeps the journal if the replacement cannot be flushed', async () => {
+  const { createSyncState } = await import('../adapters/sync-state.js');
+  const state = createSyncState('test');
+  state.pinGeneration('g');
+  await state.setFile('/first', confirmed);
+  const before = readFileSync(journal());
+  const failure = failDirectoryFlush();
+  await expect(state.setCheckpoint?.('next', 'g')).rejects.toBe(failure);
+  expect(JSON.parse(readFileSync(testPaths.storeFile, 'utf8')).feed.checkpoint).toBe('next');
+  await expect(state.setFile('/second', confirmed)).rejects.toBe(failure);
+  expect(readFileSync(journal())).toEqual(before);
 });

@@ -812,3 +812,14 @@ test('createSyncPlan refuses aliases beside a watched file instead of narrowing 
   expect(plan.toUpload).toEqual([]);
   expect(plan.toDeleteRemote).toEqual([]);
 });
+
+test('createSyncPlan catches a missed external edit on the next unscoped listing without rehashing unchanged notes', async () => {
+  const { params, dirs, other } = await watchedVault();
+  dirs['/other']![0]!.mtime++;
+  const scoped = await createSyncPlan(params);
+  expect(scoped.toUpload.map(({ path }) => path)).not.toContain(other);
+  vi.mocked(params.fs.readFile).mockClear();
+  const next = await createSyncPlan({ ...params, changedPaths: undefined });
+  expect(next.toUpload.map(({ path }) => path)).toEqual([other]);
+  expect(params.fs.readFile).toHaveBeenCalledTimes(1);
+});

@@ -12,6 +12,8 @@ import (
 	"go.mongodb.org/mongo-driver/mongo/options"
 )
 
+var ErrUnverifiedRevision = errors.New("cannot retain unverified file metadata")
+
 const revisionCollection = "sync_revisions"
 
 type revisionDocument struct {
@@ -21,7 +23,7 @@ type revisionDocument struct {
 
 func validateRevision(file *models.FileMetadata) error {
 	if file.UserID.IsZero() || file.Path == "" || file.Version <= 0 || file.ID.IsZero() || (file.DeletedAt == nil && file.ContentHash == "") {
-		return errors.New("cannot retain unverified file metadata")
+		return ErrUnverifiedRevision
 	}
 	return nil
 }

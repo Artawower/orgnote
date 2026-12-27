@@ -1,3 +1,4 @@
+import { SyncProtocolError } from './protocol-error';
 import { readDecision } from './resolution/remote';
 import type { AxiosInstance } from 'axios';
 import { to } from '../utils/to-error';
@@ -75,7 +76,7 @@ const pushConflict = async (
     },
   });
   if (result.status !== 204 && result.status !== 410)
-    throw new Error('Invalid conflict acknowledgement');
+    throw new SyncProtocolError('conflictAck');
 };
 
 export const replicateConflicts = async (

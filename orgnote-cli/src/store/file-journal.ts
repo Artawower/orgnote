@@ -1,3 +1,4 @@
+import { SyncJournalError } from './journal-error.js';
 import { closeSync, constants, fsyncSync, openSync, readFileSync, writeFileSync } from 'node:fs';
 import type { SyncedFile } from 'orgnote-api';
 import { to } from 'orgnote-api/utils';
@@ -27,7 +28,7 @@ export const createFileJournal = (filename: string) => {
   const start = () => writeFileSync(filename, '', { mode: 0o600, flush: true });
 
   const append = (update: Update): void => {
-    if (!validUpdate(update)) throw new Error('Invalid sync state update');
+    if (!validUpdate(update)) throw new SyncJournalError('invalidUpdate');
     const fd = openSync(filename, constants.O_APPEND | constants.O_WRONLY);
     try {
       writeFileSync(fd, `${JSON.stringify(update)}\n`);
@@ -41,12 +42,12 @@ export const createFileJournal = (filename: string) => {
     const lines = readFileSync(filename, 'utf8').split('\n');
     // Only a newline commits a record. Never append after an interrupted tail.
     lines.pop();
-    for (const line of lines) {
+    lines.forEach((line) => {
       const parsed = to(JSON.parse)(line);
       if (parsed.isErr() || !validUpdate(parsed.value))
-        throw new Error('Corrupt sync state journal');
+        throw new SyncJournalError('corruptRecord');
       applyUpdate(files, parsed.value);
-    }
+    });
   };
 
   return { start, append, replay };

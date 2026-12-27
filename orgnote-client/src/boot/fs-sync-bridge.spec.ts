@@ -137,10 +137,15 @@ test('fs sync bridge reconciles an idle client every full verification interval'
   vi.useFakeTimers();
   await boot({ store: {} } as never);
   mocks.sync.mockClear();
-  await vi.advanceTimersByTimeAsync(FULL_VERIFICATION_INTERVAL_MS);
+  const tenMinutes = 10 * 60 * 1000;
+  await vi.advanceTimersByTimeAsync(tenMinutes);
+  expect(mocks.sync.mock.calls).toEqual([[]]);
+  expect(mocks.requestFullVerification).not.toHaveBeenCalled();
+  await vi.advanceTimersByTimeAsync(FULL_VERIFICATION_INTERVAL_MS - tenMinutes);
+  expect(mocks.sync).toHaveBeenCalledTimes(6);
   expect(mocks.requestFullVerification).toHaveBeenCalledTimes(1);
   expect(mocks.requestFullVerification.mock.invocationCallOrder[0]).toBeLessThan(
-    mocks.sync.mock.invocationCallOrder[0]!,
+    mocks.sync.mock.invocationCallOrder.at(-1)!,
   );
   vi.useRealTimers();
 });

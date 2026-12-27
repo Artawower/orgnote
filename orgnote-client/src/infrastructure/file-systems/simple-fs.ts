@@ -3,6 +3,7 @@ import { v4 } from 'uuid';
 import type { DiskFile, FileSystem, FileSystemChange, FileSystemChangeType } from 'orgnote-api';
 import { reporter } from 'src/boot/report';
 import {
+  SyncScanError,
   ErrorDirectoryNotFound,
   ErrorFileNotFound,
   getFileName,
@@ -204,7 +205,7 @@ export const useSimpleFs = (): FileSystem => {
       for (let offset = 0; offset < children.length; offset += LIST_BATCH_SIZE) {
         const rows = await fs.bulkGet(children.slice(offset, offset + LIST_BATCH_SIZE));
         rows.forEach((row) => {
-          if (!row) throw new Error('Missing directory entry');
+          if (!row) throw new SyncScanError('missingEntry');
           const { content, ...info } = row;
           void content;
           entries.push(info);

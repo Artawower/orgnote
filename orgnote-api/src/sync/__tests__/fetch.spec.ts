@@ -3,6 +3,7 @@ import {
   fetchRemoteChanges,
   InvalidSyncChangesResponseError,
   type InvalidSyncChangesResponseReason,
+  SyncProtocolError,
   SyncReviewRequiredError,
 } from '../index';
 import { InvalidSyncResponseError } from '../invalid-response-error';
@@ -152,9 +153,9 @@ test('fetchRemoteChanges rejects a cursor cycle instead of acknowledging partial
     .mockResolvedValueOnce(page(validChange.updatedAt, 'A'))
     .mockResolvedValueOnce(page(validChange.updatedAt, 'B'))
     .mockResolvedValueOnce(page(validChange.updatedAt, 'A'));
-  await expect(fetchRemoteChanges({ syncChangesGet: get })).rejects.toThrow(
-    'cursor repeated'
-  );
+  const result = fetchRemoteChanges({ syncChangesGet: get });
+  await expect(result).rejects.toThrow(SyncProtocolError);
+  await expect(result).rejects.toThrow('cursor repeated');
   expect(get).toHaveBeenCalledTimes(3);
 });
 

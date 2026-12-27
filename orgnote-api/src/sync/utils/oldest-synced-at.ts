@@ -1,18 +1,22 @@
 import type { SyncStateData } from '../types';
 
 type ShouldIgnorePath = (path: string) => boolean;
+interface EarliestSync {
+  time?: string;
+  timestamp: number;
+}
 
 export const getOldestSyncedAt = (
   stateData: SyncStateData,
   shouldIgnorePath: ShouldIgnorePath = () => false
-): string | undefined => {
-  let oldest: string | undefined;
-  for (const [path, file] of Object.entries(stateData.files)) {
-    const time = file.syncedAt;
-    if (time && oldest && (time === oldest || Date.parse(time) >= Date.parse(oldest))) continue;
-    if (shouldIgnorePath(path)) continue;
-    if (!time || !Number.isFinite(Date.parse(time))) return undefined;
-    oldest = time;
-  }
-  return oldest;
-};
+): string | undefined =>
+  Object.entries(stateData.files).reduce<EarliestSync | undefined>(
+    (oldest, [path, { syncedAt }]) => {
+      if (!oldest || (syncedAt && syncedAt === oldest.time)) return oldest;
+      const timestamp = syncedAt ? Date.parse(syncedAt) : NaN;
+      if (timestamp >= oldest.timestamp || shouldIgnorePath(path)) return oldest;
+      if (!Number.isFinite(timestamp)) return undefined;
+      return { time: syncedAt, timestamp };
+    },
+    { timestamp: Infinity }
+  )?.time;

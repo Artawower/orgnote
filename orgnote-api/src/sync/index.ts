@@ -16,6 +16,8 @@ export type {
   ConflictRecord,
   ConflictSide,
 } from './conflict-store';
+export { SyncProtocolError } from './protocol-error';
+export { SyncScanError } from './scan-error';
 export { SyncReviewRequiredError } from './review-required-error';
 export {
   getSyncCheckpoint,

@@ -1,3 +1,4 @@
+import { SyncScanError } from './scan-error';
 import type { FileSystem, DiskFile } from '../models/file-system';
 import type { LocalFile, SyncStateData } from './types';
 import { toAbsolutePath, toRelativePath } from '../utils/to-absolute-path';
@@ -131,7 +132,7 @@ const safeEntries = async (
     const path = toAbsolutePath(entry.path);
     const parts = syncPathParts(path);
     if (parts.slice(0, -1).join('/') !== parent)
-      throw new Error('Invalid sync path');
+      throw new SyncScanError('invalidPath');
     const key = pathKey(path);
     const previous = known.get(key);
     if (previous) blocked.add(previous);
@@ -150,7 +151,7 @@ export async function scanLocalFiles(
   const { files, blocked } = await scanSyncTree(fs, rootPath, {
     ignorePatterns,
   });
-  if (blocked.size) throw new Error('Ambiguous or invalid sync paths');
+  if (blocked.size) throw new SyncScanError('ambiguousPaths');
   return files;
 }
 
@@ -188,7 +189,7 @@ async function processEntry(
   context: ScanContext,
   entry: DiskFile
 ): Promise<LocalFile[]> {
-  if (entry.isBrokenLink) throw new Error('Cannot sync broken symlink');
+  if (entry.isBrokenLink) throw new SyncScanError('brokenLink');
   if (entry.type !== 'directory') return [toLocalFile(entry)];
   context.directories.push(toAbsolutePath(entry.path));
   return scanDir(context, entry.path);

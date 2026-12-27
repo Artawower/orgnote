@@ -12,6 +12,11 @@ import (
 	"go.mongodb.org/mongo-driver/mongo/options"
 )
 
+var (
+	ErrSyncHistoryInitialized      = errors.New("sync history already initialized; refusing legacy writes")
+	ErrSyncHistoryConcurrentChange = errors.New("concurrent change during history initialization")
+)
+
 func (r *FileMetadataRepository) PrepareHistory(enabled bool) error {
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Minute)
 	defer cancel()
@@ -26,7 +31,7 @@ func (r *FileMetadataRepository) PrepareHistory(enabled bool) error {
 		return err
 	}
 	if !enabled && !missing {
-		return errors.New("sync history already initialized; refusing legacy writes")
+		return ErrSyncHistoryInitialized
 	}
 	if !enabled {
 		return nil
@@ -120,7 +125,7 @@ func (r *FileMetadataRepository) seedHistory(ctx context.Context) error {
 			return err
 		}
 		if result.MatchedCount != 1 {
-			return errors.New("concurrent change during history initialization")
+			return ErrSyncHistoryConcurrentChange
 		}
 	}
 	return cur.Err()
