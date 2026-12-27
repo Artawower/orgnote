@@ -2,7 +2,12 @@ import { SyncProtocolError } from './protocol-error';
 import { readDecision } from './resolution/remote';
 import type { AxiosInstance } from 'axios';
 import { to } from '../utils/to-error';
-import { ConflictStorageError, type ConflictStore } from './conflict-store';
+import { runWithConcurrency } from '../utils/run-with-concurrency';
+import {
+  ConflictStorageError,
+  type ConflictManifest,
+  type ConflictStore,
+} from './conflict-store';
 import {
   decodeConflict,
   encodeConflict,
@@ -79,40 +84,81 @@ const pushConflict = async (
     throw new SyncProtocolError('conflictAck');
 };
 
+type PullOutcome = 'available' | 'received' | 'failed';
+interface Pulled {
+  ref: ConflictRef;
+  outcome: PullOutcome;
+}
+
+const succeeded = async (run: () => Promise<unknown>) => (await to(run)()).isOk();
+
+// Sequential on purpose: one conflict transfer at a time keeps load and ordering predictable.
+const pullRemote = (
+  ctx: Replication,
+  refs: ConflictRef[],
+  known: Set<string>,
+  generation: string
+) =>
+  runWithConcurrency(refs, 1, async (ref): Promise<Pulled> => {
+    if (known.has(ref.id)) return { ref, outcome: 'available' };
+    const pulled = await succeeded(() => pull(ctx, ref, generation));
+    return { ref, outcome: pulled ? 'received' : 'failed' };
+  });
+
+const closeIfDecided = async (ctx: Replication, ref: ConflictManifest) => {
+  if (await readDecision(ctx, ref)) await ctx.conflicts.close(ref.id);
+};
+
+const publishLocal = (
+  ctx: Replication,
+  refs: ConflictManifest[],
+  generation: string
+) =>
+  runWithConcurrency(refs, 1, (ref) =>
+    succeeded(() =>
+      ref.replica
+        ? closeIfDecided(ctx, ref)
+        : pushConflict(ctx, ref, generation)
+    )
+  );
+
+const openLocalConflicts = async (
+  ctx: Replication,
+  generation: string,
+  ignore: (path: string) => boolean
+) =>
+  (await ctx.conflicts.list()).filter(
+    (m) => m.status === 'open' && m.generation === generation && !ignore(m.path)
+  );
+
+const summarize = (pulled: Pulled[], pushed: boolean[]): ReplicationResult => {
+  const refsWith = (outcome: PullOutcome) =>
+    pulled.filter((p) => p.outcome === outcome).map((p) => p.ref);
+  const received = refsWith('received');
+  return {
+    available: [...refsWith('available'), ...received],
+    received,
+    failed: refsWith('failed').length + pushed.filter((ok) => !ok).length,
+  };
+};
+
 export const replicateConflicts = async (
   plan: SyncPlan,
   ctx: Replication
 ): Promise<ReplicationResult> => {
   const { conflicts: remote, generation } = plan;
-  const result: ReplicationResult = { available: [], received: [], failed: 0 };
-  if (!remote || !generation) return result;
+  if (!remote || !generation) return { available: [], received: [], failed: 0 };
   checkBinding(ctx);
   requireSyncGeneration(await ctx.state.get(), generation);
   const ignore = createSyncPathIgnore(ctx.ignorePatterns);
-  const local = (await ctx.conflicts.list()).filter(
-    (m) => m.status === 'open' && m.generation === generation && !ignore(m.path)
-  );
+  const local = await openLocalConflicts(ctx, generation, ignore);
   const known = new Set(local.map((m) => m.id));
   const published = new Set(remote.map((m) => m.id));
-  for (const ref of remote) {
-    if (ignore(ref.path)) continue;
-    if (known.has(ref.id)) result.available.push(ref);
-    else if ((await to(pull)(ctx, ref, generation)).isErr()) result.failed++;
-    else result.received.push(ref);
-  }
+  const tracked = remote.filter((ref) => !ignore(ref.path));
+  const pulled = await pullRemote(ctx, tracked, known, generation);
   checkBinding(ctx);
-  for (const ref of local) {
-    if (published.has(ref.id)) continue;
-    if (ref.replica) {
-      const resultOfClose = await to(async () => {
-        if (await readDecision(ctx, ref)) await ctx.conflicts.close(ref.id);
-      })();
-      if (resultOfClose.isErr()) result.failed++;
-      continue;
-    }
-    if ((await to(pushConflict)(ctx, ref, generation)).isErr()) result.failed++;
-  }
+  const unpublished = local.filter((m) => !published.has(m.id));
+  const pushed = await publishLocal(ctx, unpublished, generation);
   checkBinding(ctx);
-  result.available.push(...result.received);
-  return result;
+  return summarize(pulled, pushed);
 };

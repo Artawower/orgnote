@@ -18,7 +18,7 @@ volume names are unchanged. No file history is backfilled by this step.
    creates users **only** on empty volumes. If a replica set already exists, verify the
    configured name and hostname first. These scripts never reconfigure a set.
 4. Only after verifying dev, the smoke test and the backup restore, set the GitHub
-   **environment variable** `ORGNOTE_RS0_ROLLOUT_APPROVED` to `true` under the
+   **environment variable** `MONGO_REPLICA_SET_APPROVED` to `true` under the
    `deploy` environment. The shared workflow fails before uploading backend files
    until approved, including backend redeploys triggered by client releases. Re-run
    only the intended deployment. Leave the flag enabled after successful conversion

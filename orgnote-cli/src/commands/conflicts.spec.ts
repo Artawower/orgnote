@@ -81,3 +81,28 @@ test('runConflictCommand reopens the profile, refuses stale tokens and applies t
   expect(readFileSync(file, 'utf8')).toBe('other');
   expect(await runConflictCommand(config, { action: 'list' })).toEqual([]);
 });
+
+test('runConflictCommand prints only the review fields and rejects unknown actions', async ({
+  onTestFinished,
+}) => {
+  const home = mkdtempSync(join(os.tmpdir(), 'conflicts-'));
+  onTestFinished(() => {
+    vi.restoreAllMocks();
+    rmSync(home, { recursive: true, force: true });
+  });
+  const { config, id, local, remote } = await fixture(home);
+  const review = await runConflictCommand(config, { action: 'inspect', id });
+  expect(Object.keys(review).sort()).toEqual(
+    ['both', 'decided', 'id', 'local', 'offline', 'path', 'remote', 'replica', 'status', 'text', 'token'].sort()
+  );
+  expect(review).toMatchObject({
+    id,
+    path: '/x.org',
+    status: 'needs-review',
+    local: local.toString('base64'),
+    remote: remote.toString('base64'),
+  });
+  for (const action of ['toString', 'delete', undefined])
+    await expect(runConflictCommand(config, { action })).rejects.toThrow(SyncReplanError);
+  await expect(runConflictCommand(config, { action: 'inspect' })).rejects.toThrow(SyncReplanError);
+});
