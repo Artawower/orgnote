@@ -14,6 +14,7 @@
     "build-old": "npm run clear && tsc --project tsconfig.json && mv -f ./dist/src/* ./dist/ && chmod +x ./dist/index.js",
     "prepublish": "npm run build",
     "test": "vitest",
+    "smoke:sync": "node scripts/sync-smoke.mjs",
     "prepublishOnly": "npm run test && npm run build",
     "convert:api": "fix-esm-import-path src/generated"
   },

@@ -599,7 +599,7 @@ Remote files that are not in the local snapshot and are not tracked as deleted l
 
 ## Writer coordination
 
-Emacs runs one CLI process per account. Saves and socket events during a run request one further comparison instead of killing the process. Its WebSocket ID reaches the CLI through `ORGNOTE_SOCKET_ID` and is sent as `X-Socket-ID`. Echo suppression reduces redundant work; it is not a lock.
+Emacs runs one CLI process per account. Each sync and conflict command passes the selected configuration file through `ORGNOTE_CONFIG_PATH`. Saves and socket events during a run request one further comparison instead of killing the process. Delayed and queued saves use the absolute config path captured when the request was made. Its WebSocket ID reaches the CLI through `ORGNOTE_SOCKET_ID` and is sent as `X-Socket-ID`. Echo suppression reduces redundant work; it is not a lock.
 
 Before backup, the CLI takes an immediate SQLite transaction in the user configuration directory, keyed by the vault device and inode. Profiles targeting the same vault compete for the same lock. A competing process reports busy; exiting releases ownership. The lock does not cover other OS users, external editors or the app.
 
@@ -799,6 +799,13 @@ There is an older sync-adjacent note diff utility path in `orgnote-api`. It is r
 The backend contains generated sync endpoint docs in `app/docs/docs.go`, and there appears to be a sibling docs tree with matching endpoint definitions. This document should point to a single canonical source once ownership is confirmed.
 
 ---
+
+## Release verification
+
+- In `orgnote-cli`, run `bun run build && bun run smoke:sync` after building the shared API. This launches the Node bundle against temporary vaults and an in-memory HTTP server. Both legacy and v2 runs drop the acknowledgement after storing the second save. Recovery must preserve the inode and mtime, upload the next edit with the right version, accept a remote edit and hold deletion when the vault becomes empty.
+- In `orgnote-client`, `bunx vitest run src/infrastructure/sync/save-recovery.spec.ts` checks the same lost acknowledgement through the client executor, serialized state, planner and IndexedDB filesystem using fake IndexedDB.
+- In `orgnote-backend`, `sh mongo/smoke.sh` requires Docker and Go. The disposable replica-set tests include updating an unread file between pages: the first checkpoint must stay fixed and the next poll must return the update.
+- In the separate `orgnote.el` checkout, run `emacs -Q --batch -l orgnote-test.el -f ert-run-tests-batch-and-exit`. For the manual check use a disposable test account: save a note, keep typing during sync, then save again. Expect no overwrite prompt and verify both edits on another device.
 
 ## Troubleshooting checklist
 
