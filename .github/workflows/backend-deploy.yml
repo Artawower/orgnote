@@ -44,10 +44,11 @@ jobs:
             exit 1
           fi
 
-      - name: Require production replica set rollout approval
-        if: inputs.environment == 'deploy' && vars.ORGNOTE_RS0_ROLLOUT_APPROVED != 'true'
+      # The first deploy converts production MongoDB into a replica set; block it until a restored backup is verified.
+      - name: Require approval for the MongoDB replica set conversion
+        if: inputs.environment == 'deploy' && vars.MONGO_REPLICA_SET_APPROVED != 'true'
         run: |
-          echo '::error::Verify dev and restore a production backup before approving rs0. See orgnote-backend/mongo/README.md.'
+          echo '::error::Verify dev and a restored production backup, then set MONGO_REPLICA_SET_APPROVED=true. See orgnote-backend/mongo/README.md.'
           exit 1
 
       - uses: actions/checkout@v4
