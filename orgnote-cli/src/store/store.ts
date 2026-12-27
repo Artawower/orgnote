@@ -1,4 +1,5 @@
-import {
+import { SyncJournalError } from './journal-error.js';
+import fs, {
   existsSync,
   mkdirSync,
   readFileSync,
@@ -6,7 +7,7 @@ import {
   rmSync,
   statSync,
   writeFileSync,
-} from 'fs';
+} from 'node:fs';
 import { dirname } from 'path';
 import type { SyncedFile, SyncReplay } from 'orgnote-api';
 import { to } from 'orgnote-api/utils';
@@ -27,6 +28,17 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
 const isStore = (value: unknown): value is Store =>
   isRecord(value) && (value.files === undefined || isRecord(value.files));
 
+const flushParentDirectory = (file: string): void => {
+  // Node cannot open directory handles for fsync on Windows.
+  if (process.platform === 'win32') return;
+  const fd = fs.openSync(dirname(file), 'r');
+  try {
+    fs.fsyncSync(fd);
+  } finally {
+    fs.closeSync(fd);
+  }
+};
+
 export const initStore = (
   accountName: string,
   onRecovery?: (corruptedFile: string) => void
@@ -40,16 +52,25 @@ export const initStore = (
 
   const ensureStoreDir = () => mkdirSync(dirname(storeFile), { recursive: true, mode: 0o700 });
 
-  const writeSnapshot = (next: Store, active = false): void => {
+  const persist = (write: () => void): void => {
+    if (failure) throw failure;
+    const result = to(write)();
+    if (result.isOk()) return;
+    failure = result.error;
+    throw failure;
+  };
+
+  const writeSnapshot = (next: Store, active = false): void => persist(() => {
     ensureStoreDir();
     const temporaryFile = `${storeFile}.tmp-${process.pid}-${Date.now()}`;
     const snapshot = active ? { ...next, journal: 1 } : next;
     writeFileSync(temporaryFile, JSON.stringify(snapshot), { mode: 0o600, flush: true });
     renameSync(temporaryFile, storeFile);
+    flushParentDirectory(storeFile);
     store = next;
     recording = active;
     if (!active) rmSync(journalPath, { force: true });
-  };
+  });
 
   const restoreCorruptedStore = (): void => {
     const corruptedFile = `${storeFile}.corrupt-${Date.now()}-${process.pid}`;
@@ -63,7 +84,7 @@ export const initStore = (
     if (readResult.isErr()) {
       if ((readResult.error as NodeJS.ErrnoException).code === 'ENOENT') {
         if (existsSync(journalPath) && statSync(journalPath).size)
-          throw new Error('Missing journaled sync state');
+          throw new SyncJournalError('missingSnapshot');
         store = getDefaultStore();
         return;
       }
@@ -72,7 +93,7 @@ export const initStore = (
 
     const parseResult = to(JSON.parse)(readResult.value);
     if (parseResult.isErr() || !isStore(parseResult.value)) {
-      if (existsSync(journalPath)) throw new Error('Invalid journaled sync state');
+      if (existsSync(journalPath)) throw new SyncJournalError('invalidSnapshot');
       restoreCorruptedStore();
       return;
     }
@@ -82,7 +103,7 @@ export const initStore = (
       return;
     }
     const { journal: version, ...data } = snapshot;
-    if (version !== 1 || !data.files) throw new Error('Invalid sync state journal');
+    if (version !== 1 || !data.files) throw new SyncJournalError('invalidMarker');
     journal.replay(data.files);
     writeSnapshot(data);
   };
@@ -105,15 +126,14 @@ export const initStore = (
     const files = data.files ?? {};
     if (!recording) {
       ensureStoreDir();
-      journal.start();
+      persist(() => {
+        journal.start();
+        flushParentDirectory(journalPath);
+      });
       writeSnapshot({ ...data, files }, true);
     }
     const update = { path, file };
-    const result = to(journal.append)(update);
-    if (result.isErr()) {
-      failure = result.error;
-      throw failure;
-    }
+    persist(() => journal.append(update));
     applyUpdate(files, update);
   };
 

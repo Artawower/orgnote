@@ -1,3 +1,4 @@
+import { SyncProtocolError } from '../protocol-error';
 import type {
   LocalFile,
   RemoteFile,
@@ -63,7 +64,7 @@ export const processUpload = async (
 
 const checkAcknowledgement = (version: number, expected: number) => {
   if (!Number.isSafeInteger(version) || version !== expected + 1)
-    throw new Error('Invalid sync acknowledgement');
+    throw new SyncProtocolError('uploadAck');
 };
 
 const reconcile = async (

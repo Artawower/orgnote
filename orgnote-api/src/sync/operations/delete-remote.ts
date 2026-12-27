@@ -1,3 +1,4 @@
+import { SyncProtocolError } from '../protocol-error';
 import type { PlannedDeletion, SyncContext } from '../types';
 import { SyncReplanError } from '../guard';
 import { checkLocal } from './local';
@@ -23,7 +24,7 @@ export const processDeleteRemote = async (
   const result = await ctx.executor.deleteRemote(path, version);
   if (result.status === 'conflict') throw new SyncReplanError();
   if (!Number.isSafeInteger(result.version) || result.version !== version + 1)
-    throw new Error('Invalid deletion acknowledgement');
+    throw new SyncProtocolError('deletionAck');
   await confirmDeletion(path, result.version, ctx);
   await checkLocal(path, undefined, ctx);
 };

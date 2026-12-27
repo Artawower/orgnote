@@ -1,3 +1,4 @@
+import { SyncProtocolError } from './protocol-error';
 import { HttpStatusCode } from 'axios';
 import { to } from '../utils/to-error';
 import type { SyncApi, SyncPosition } from './types';
@@ -72,7 +73,7 @@ const collectPages = async (
   const { cursor: start, ...result } = first;
   let cursor = start;
   while (cursor) {
-    if (seen.has(cursor)) throw new Error('Change feed cursor repeated');
+    if (seen.has(cursor)) throw new SyncProtocolError('repeatedCursor');
     seen.add(cursor);
     const page = await fetchPage(request, cursor);
     if (

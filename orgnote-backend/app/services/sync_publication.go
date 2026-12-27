@@ -2,7 +2,6 @@ package services
 
 import (
 	"context"
-	"errors"
 	"orgnote/app/models"
 	"orgnote/app/repositories"
 	"time"
@@ -50,7 +49,7 @@ func (s *SyncService) publishUpload(change repositories.SyncMutation, content []
 
 func (s *SyncService) stageSyncBlob(change repositories.SyncMutation, content []byte) error {
 	if err := s.blobStorage.Upload(change.Owner.Hex(), change.Hash, content); err != nil {
-		return errors.New("could not stage sync blob")
+		return ErrSyncBlobStaging
 	}
 	return nil
 }

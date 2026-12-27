@@ -1,3 +1,4 @@
+import { SyncScanError } from './scan-error';
 import { getSyncCheckpoint } from './position';
 import { SyncReviewRequiredError } from './review-required-error';
 import { runWithConcurrency } from '../utils/run-with-concurrency';
@@ -21,7 +22,7 @@ const BULK_DELETE_COUNT = 10;
 const readHash = async (fs: CreateSyncPlanParams['fs'], file: LocalFile) => {
   const content = await fs.readFile(file.path, 'binary');
   if (!(content instanceof Uint8Array))
-    throw new Error('Invalid binary sync read');
+    throw new SyncScanError('binaryRead');
   return hashContent(content);
 };
 

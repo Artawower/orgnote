@@ -213,7 +213,7 @@ test('retries detection and sync through the resume handler after offline startu
   await resumeHandler?.();
 
   expect(loadServerEnvironmentMock).toHaveBeenCalledTimes(2);
-  expect(resumeSyncMock).toHaveBeenCalledTimes(1);
+  expect(resumeSyncMock.mock.calls).toEqual([[]]);
 });
 
 test('installs auto-sync and reports verification errors', async () => {

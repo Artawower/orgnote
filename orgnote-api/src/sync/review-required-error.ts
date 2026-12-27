@@ -1,4 +1,6 @@
 const messages = {
+  staleProfile: 'Sync profile is no longer current',
+  stalePlan: 'Sync plan is no longer current',
   generation: 'Sync generation changed. Review required.',
   checkpoint: 'Sync checkpoint changed. Review required.',
   position: 'Sync checkpoint or generation changed. Review required.',

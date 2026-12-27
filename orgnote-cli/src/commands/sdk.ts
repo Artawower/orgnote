@@ -1,4 +1,4 @@
-import { revisionReader, syncGenerationHeaders } from 'orgnote-api';
+import { SyncProtocolError, revisionReader, syncGenerationHeaders } from 'orgnote-api';
 import { OrgNotePublishedConfig } from 'config.js';
 import {
   SyncApiFactory,
@@ -73,7 +73,7 @@ export function getApi(c: OrgNotePublishedConfig): Api {
     generation?: string
   ): Promise<AxiosResponse<HandlersHttpResponseModelsFileMetadataAny>> => {
     if (!Number.isSafeInteger(version) || version <= 0) {
-      throw new Error('Remote deletion requires a confirmed version');
+      throw new SyncProtocolError('unversionedDelete');
     }
     return axiosInstance.delete('/sync/files', {
       params: { path, version },

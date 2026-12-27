@@ -17,6 +17,20 @@ import { debounce } from 'src/utils/debounce';
 import { isPathInsideRoot } from 'src/utils/is-path-inside-root';
 
 const FS_SYNC_DEBOUNCE_MS = 1200;
+const LISTINGS_PER_VERIFICATION = 6;
+const LIST_INTERVAL_MS = FULL_VERIFICATION_INTERVAL_MS / LISTINGS_PER_VERIFICATION;
+
+const scheduleReconciliation = (sync: ReturnType<typeof useSyncStore>) => {
+  let listings = 0;
+  setInterval(async () => {
+    if (++listings === LISTINGS_PER_VERIFICATION) {
+      listings = 0;
+      sync.requestFullVerification();
+    }
+    const result = await to(() => sync.sync(), 'Failed to reconcile local files')();
+    if (result.isErr()) reporter.reportWarning(result.error);
+  }, LIST_INTERVAL_MS);
+};
 
 type FileSystemPiniaStore = ReturnType<typeof useFileSystemStore>;
 type FilePath = Parameters<FileSystemPiniaStore['writeFile']>[0];
@@ -66,10 +80,5 @@ export default defineBoot(({ store }) => {
   useFileWatcherStore(store).watch('/', ({ path, previousPath }) => {
     scheduleSync(previousPath ? [previousPath, path] : [path]);
   }, { recursive: true });
-  // Idle clients still rehash hourly, so a missed file event is repaired by a full pass.
-  setInterval(() => {
-    syncStore.requestFullVerification();
-    runDebouncedSync.cancel();
-    void flush();
-  }, FULL_VERIFICATION_INTERVAL_MS);
+  scheduleReconciliation(syncStore);
 });

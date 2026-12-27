@@ -1,3 +1,4 @@
+import { SyncProtocolError } from '../protocol-error';
 import type { SyncContext, UploadSnapshot } from '../types';
 import { to } from '../../utils/to-error';
 import { hashContent } from '../utils/content-hash';
@@ -21,7 +22,7 @@ export const confirm = async (
   ctx: SyncContext
 ): Promise<void> => {
   if (!Number.isSafeInteger(version) || version <= 0)
-    throw new Error('Invalid sync acknowledgement');
+    throw new SyncProtocolError('uploadAck');
   const { path, contentHash, content, mtime, size } = file;
   const { generation } = await ctx.state.get();
   assertCurrent(ctx);

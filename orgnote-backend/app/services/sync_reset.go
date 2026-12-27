@@ -26,5 +26,5 @@ func resetError(err error) error {
 	if errors.Is(err, ErrStaleSyncGeneration) {
 		return ErrStaleSyncGeneration
 	}
-	return errors.New("sync reset failed")
+	return ErrSyncReset
 }

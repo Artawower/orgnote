@@ -154,7 +154,9 @@ test('createSyncState rejects writes after the binding expires and keeps the new
   await state.setFile('/test.org', createMockFile());
   current = false;
   const before = stateData.value;
-  await expect(state.clear()).rejects.toThrow('Sync profile is no longer current');
+  const cleared = state.clear();
+  await expect(cleared).rejects.toThrow(SyncReviewRequiredError);
+  await expect(cleared).rejects.toMatchObject({ reason: 'staleProfile' });
   await expect(state.removeFile('/test.org')).rejects.toThrow('Sync profile is no longer current');
   expect(stateData.value).toBe(before);
 });

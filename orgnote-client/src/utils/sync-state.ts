@@ -1,4 +1,4 @@
-import { requireSyncGeneration, withDeletionHolds } from 'orgnote-api';
+import { SyncReviewRequiredError, requireSyncGeneration, withDeletionHolds } from 'orgnote-api';
 import type { SyncState, SyncStateData } from 'orgnote-api';
 
 const setFilesSyncedAt = (
@@ -19,7 +19,7 @@ export const createSyncState = (
   isCurrent: () => boolean = () => true,
 ): SyncState => {
   const save = (next: SyncStateData) => {
-    if (!isCurrent()) throw new Error('Sync profile is no longer current');
+    if (!isCurrent()) throw new SyncReviewRequiredError('staleProfile');
     data.value = next;
   };
   const update = (files: SyncStateData['files']) => save({ ...data.value, files });

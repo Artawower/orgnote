@@ -194,6 +194,8 @@ Each numbered item is independently reviewable. Add the failing behavior test wi
 
 Both full and watched plans found the edit. The same-stat edit with a dropped event was invisible to hash reuse until full verification. Live native Electron delivery still needs validation on a host with a working recursive watcher.
 
+**5.2 Missed events and CLI durability.** Reuse the unscoped resume sync and list the vault every ten minutes, retaining hourly full verification for edits with unchanged metadata. Flush the snapshot directory on POSIX before appending to or removing the journal. Stop writes on failure. Node on Windows does not support directory fsync.
+
 **6.1 Optional Org and rename rules.** Depends on: 3.2, 4.1 and measured unresolved cases. Reuse the parser and `walkTree` only for unambiguous unique IDs. Apply narrow source-range edits, not whole-document reserialization. Keep rename-plus-edit, duplicate IDs, contradictory TODO states and uncertain heading ownership manual until proved safe. Evaluate explicit move identity separately from text merging.
 
 - **Pass:** preserve formatting and identity; ambiguous cases fall back to review. A failed destination upload never deletes the only recoverable source.

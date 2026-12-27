@@ -33,7 +33,7 @@ Name what you found and reused, or state that nothing fitted.
 - Design by SOLID, KISS, DRY and YAGNI: one responsibility per function and module, the simplest solution that meets the task, one source of truth per piece of logic, nothing speculative.
 - English for code, identifiers, docs and commit messages.
 - Small pure functions: target ≤20 lines (hard limit 30), nesting depth ≤1, ≤3 parameters (use an options object beyond that). Files target ≤200 lines.
-- Prefer guard clauses and early returns over `else`, lookup objects over `switch`, array methods over `while`; use the plain construct only when it is clearly simpler or measurably faster.
+- Prefer guard clauses and early returns over `else`, lookup objects over `switch`. Prefer functional array methods (`map`, `filter`, `reduce`, `forEach`) over loops wherever practical.
 - Self-documenting code: names, types and extracted functions carry the intent. Logic that needs explaining becomes a named function. Comments are rare and reserved for what code cannot say: a formula, a rare edge case, a hard external constraint. A comment or JSDoc that restates a name or signature is deleted.
 - Named constants instead of magic values (`SCREAMING_SNAKE_CASE` for exported constants).
 - TypeScript strict mode; `unknown` + type guards instead of `any`. Prefer `undefined` over `null`.
@@ -46,6 +46,7 @@ Name what you found and reused, or state that nothing fitted.
   if (result.isErr()) return handle(result.error);
   ```
 
+- Never hardcode `new Error(...)` at a call site. Define and reuse named error classes with typed reasons so callers can catch them without parsing messages. In Go, reuse named sentinel errors.
 - Every error is handled, logged or re-thrown; never swallow it silently.
 - Recursive Org tree traversal uses `walkTree` from `orgnote-api/parser` (true tree walks: `title` → `section` → `children`). Flat iteration over `node.childrenList` stays a plain array method.
 - Do not disable ESLint rules without explicit approval.

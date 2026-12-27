@@ -231,7 +231,7 @@ export const useSyncStore = defineStorageBoundStore<'sync', SyncStore>(
         !binding?.isCurrent() ||
         toRaw(currentPlan.value) !== toRaw(plan)
       ) {
-        throw new Error('Sync plan is no longer current');
+        throw new SyncReviewRequiredError('stalePlan');
       }
       return binding;
     };

@@ -15,7 +15,10 @@ import (
 	"go.mongodb.org/mongo-driver/mongo/writeconcern"
 )
 
-var ErrSyncQuota = errors.New("storage limit exceeded")
+var (
+	ErrSyncQuota               = errors.New("storage limit exceeded")
+	ErrSyncStorageInconsistent = errors.New("sync storage counter inconsistent; reconcile usage before retrying")
+)
 
 type SyncMutation struct {
 	Owner       primitive.ObjectID
@@ -164,7 +167,7 @@ func (r *FileMetadataRepository) chargeSync(ctx context.Context, change SyncMuta
 		return err
 	}
 	if result.MatchedCount != 1 && delta <= 0 {
-		return errors.New("sync storage counter inconsistent; reconcile usage before retrying")
+		return ErrSyncStorageInconsistent
 	}
 	if result.MatchedCount != 1 {
 		return ErrSyncQuota

@@ -195,7 +195,7 @@ The client can start sync from several paths:
 
 - manual command
 - debounced buffer saves, filesystem actions, and recursive native or polling watcher events
-- hourly full verification while the client is running
+- vault listing on resume and every ten minutes, with hourly full verification while the client is running
 - app activation or resume
 - post-activation flow
 - remote config bootstrap
@@ -517,7 +517,7 @@ The `sync` command path:
 
 The CLI keys state and merge bases by a digest of the server URL, profile name, token, canonical root, device and inode. Changing roots or rotating the token starts fresh rather than inheriting deletion evidence. This is not a stable server-issued account identity. `--force` is disabled; it cannot clear unresolved work or approve deletions.
 
-During transfers the CLI writes a versioned `journal: 1` marker in its JSON snapshot and appends one flushed record to the adjacent `.journal` per file update or removal. The next batch write (including a checkpoint) or restart folds those records into an atomically replaced snapshot **before** removing the journal. An unmarked snapshot ignores leftover records. Only newline-terminated records are committed; a missing required journal, invalid complete record or append error stops sync. Keep both files together when backing up state. Do not downgrade a CLI with an active journal; let the current version compact it first.
+During transfers the CLI writes a versioned `journal: 1` marker in its JSON snapshot and appends one flushed record to the adjacent `.journal` per file update or removal. The next batch write (including a checkpoint) or restart folds those records into an atomically replaced snapshot **before** removing the journal. On POSIX the CLI flushes the parent directory after replacing the snapshot, before appending records or removing the journal. A failed flush stops further writes. Windows lacks directory fsync through Node, so power-loss durability there is weaker. An unmarked snapshot ignores leftover records. Only newline-terminated records are committed; a missing required journal, invalid complete record or append error stops sync. Keep both files together when backing up state. Do not downgrade a CLI with an active journal; let the current version compact it first.
 
 #### SDK wrapper
 
@@ -572,7 +572,7 @@ The planner lists up to eight directories and hashes up to four files concurrent
 
 With `reuseVerifiedHashes`, the planner skips reading a file whose size and mtime equal its confirmed synced entry, and reuses that entry's hash. A file is always reread if it was modified in the last five seconds, if it has a pending upload attempt, or if the adapter reports no mtime.
 
-A missed event plus an edit that keeps the same size and mtime can evade that shortcut. A full verification therefore rehashes everything at startup, after a reset or account change, on the retry after a stale observation (`SyncReplanError`), and when the last successful full pass is an hour old (`FULL_VERIFICATION_INTERVAL_MS`). A missing, non-finite or future time (clock rollback) also forces one. Only a full pass that both planned and executed without error resets that clock. The client keeps the time in memory, and every interval it requests a full pass and starts a sync, even when idle. The request stays pending until a full pass succeeds; the CLI stores `verifiedAt` in its state file, so each run follows the same rule but nothing runs between invocations.
+If a watcher misses an external edit, saving a different file may not discover it. On resume and every ten minutes while running, the client lists the vault and reuses verified hashes for unchanged files. This catches missed edits with changed size or mtime. An edit that keeps both can still evade that shortcut. A full verification therefore rehashes everything at startup, after a reset or account change, on the retry after a stale observation (`SyncReplanError`), and when the last successful full pass is an hour old (`FULL_VERIFICATION_INTERVAL_MS`). A missing, non-finite or future time (clock rollback) also forces one. Only a full pass that both planned and executed without error resets that clock. The client keeps the time in memory, and every interval it requests a full pass and starts a sync, even when idle. The request stays pending until a full pass succeeds; the CLI stores `verifiedAt` in its state file, so each run follows the same rule but nothing runs between invocations.
 
 Recovering a lost upload reply confirms remote bytes without writing them, so it records mtime 0 and the next plan rereads the file. A normal download records the mtime only if stat, read and stat agree and the bytes match; an edit landing in between records mtime 0, and an edit after it changes the mtime, so either way the next plan rereads.
 
