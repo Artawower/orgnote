@@ -8,6 +8,7 @@ import {
 } from '../types';
 import { isOrgNoteConfigPath } from '../config-path';
 import { hasConflictMarkers } from './conflict-markers';
+import { mergeOrg } from './org-merge';
 import { mergeText } from './text-merge';
 import { mergeToml } from './toml-merge';
 
@@ -21,6 +22,11 @@ export const canMerge = (path: string, bytes: Uint8Array): boolean => {
   return !text.value.split('\n').some((line) => isArmoredPgp(line.trimStart()));
 };
 
+const mergerFor = (path: string) => {
+  if (isOrgNoteConfigPath(path)) return mergeToml;
+  return path.endsWith('.org') ? mergeOrg : mergeText;
+};
+
 export const mergeFile = (path: string, inputs: MergeInputs): MergeResult => {
   if (
     Object.values(inputs).some(
@@ -28,9 +34,7 @@ export const mergeFile = (path: string, inputs: MergeInputs): MergeResult => {
     )
   )
     return { outcome: MergeOutcome.Ambiguous };
-  const result = isOrgNoteConfigPath(path)
-    ? mergeToml(inputs)
-    : mergeText(inputs);
+  const result = mergerFor(path)(inputs);
   if (result.mergedContent && hasConflictMarkers(path, result.mergedContent))
     return { outcome: MergeOutcome.Ambiguous };
   return result;

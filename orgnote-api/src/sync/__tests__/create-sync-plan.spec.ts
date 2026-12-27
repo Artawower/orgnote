@@ -823,3 +823,31 @@ test('createSyncPlan catches a missed external edit on the next unscoped listing
   expect(next.toUpload.map(({ path }) => path)).toEqual([other]);
   expect(params.fs.readFile).toHaveBeenCalledTimes(1);
 });
+
+test('createSyncPlan pairs an unchanged move but holds a possible move with edits or duplicate destinations', async () => {
+  const original = await syncedEntry(await bytes());
+  const state = createMemorySyncState({ files: { '/old.org': original } });
+  const params = { state, api: createSyncApiMock(), rootPath: '/' };
+  const moved = await createSyncPlan({ ...params, fs: createFsMock([entry], bytes) });
+  expect(moved.toDeleteRemote).toEqual([{ path: '/old.org', version: 1, movedTo: entry.path }]);
+  const edited = createFsMock([entry], async () => new Uint8Array([2]));
+  const copies = createFsMock([entry, diskEntry('/copy.org', 1)], bytes);
+  for (const fs of [edited, copies]) {
+    const plan = await createSyncPlan({ ...params, fs });
+    expect(plan.toDeleteRemote).toEqual([]);
+    expect(plan.heldDeletions).toEqual([{ path: '/old.org', version: 1 }]);
+  }
+});
+
+test('createSyncPlan holds a remote rename with edits without blocking the destination download', async () => {
+  const original = await syncedEntry(await bytes());
+  const state = createMemorySyncState({ files: { [entry.path]: original } });
+  const api = createSyncApiMock([
+    { path: entry.path, version: 2, updatedAt: '', deleted: true },
+    { path: '/new.org', version: 1, updatedAt: '', deleted: false, contentHash: 'different' },
+  ]);
+  const plan = await createSyncPlan({ state, api, fs: createFsMock([entry], bytes), rootPath: '/' });
+  expect(plan.toDeleteLocal).toEqual([]);
+  expect(plan.heldDeletions?.[0].path).toBe(entry.path);
+  expect(plan.toDownload[0].path).toBe('/new.org');
+});

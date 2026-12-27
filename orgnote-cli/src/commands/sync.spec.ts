@@ -269,3 +269,35 @@ test('syncFiles rehashes the whole vault on a stale retry even inside the trust 
   expect(sync.syncChangesGet).toHaveBeenCalledTimes(2);
   expect(state.markVerified).toHaveBeenCalledTimes(1);
 });
+
+test('syncFiles keeps a possible edited rename source held after uploading the new path', async () => {
+  rmSync(join(config.rootFolder, 'stable.org'));
+  write('new.org', 'changed');
+  sync.uploadFile.mockResolvedValue(acknowledged(1));
+  expect(await syncFiles(config)).toMatchObject({ uploaded: 1, unresolved: ['/stable.org'] });
+  expect(await syncFiles(config)).toMatchObject({ uploaded: 0, unresolved: ['/stable.org'] });
+  expect(sync.deleteFile).not.toHaveBeenCalled();
+});
+
+test('syncFiles confirms the renamed file before deleting its previous remote name', async () => {
+  rmSync(join(config.rootFolder, 'stable.org'));
+  write('new.org', 'A');
+  sync.uploadFile.mockResolvedValue(acknowledged(1));
+  sync.deleteFile.mockResolvedValue(acknowledged(2));
+  expect(await syncFiles(config)).toMatchObject({ uploaded: 1, deletedRemote: 1, errors: 0 });
+  expect(sync.deleteFile).toHaveBeenCalledWith('/stable.org', 1, undefined);
+  expect(sync.uploadFile.mock.invocationCallOrder[0]).toBeLessThan(sync.deleteFile.mock.invocationCallOrder[0]);
+});
+
+test('syncFiles preserves the source on the next run if a failed destination vanishes', async () => {
+  rmSync(join(config.rootFolder, 'stable.org'));
+  write('new.org', 'A');
+  write('unrelated.org', 'other');
+  sync.uploadFile.mockRejectedValue(new TypeError('offline'));
+  await syncFiles(config);
+  rmSync(join(config.rootFolder, 'new.org'));
+  sync.uploadFile.mockResolvedValue(acknowledged(1));
+  await syncFiles(config);
+  expect((await state.getFile('/stable.org'))?.deletionHeld).toBe(true);
+  expect(sync.deleteFile).not.toHaveBeenCalled();
+});

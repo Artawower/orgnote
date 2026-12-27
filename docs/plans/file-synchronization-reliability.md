@@ -1,6 +1,6 @@
 # Reliable file synchronization and conflict resolution
 
-**Status: IN PROGRESS** · See [current behavior](../file-synchronization.md) for delivered features.
+**Status: COMPLETED** · See [current behavior](../file-synchronization.md) for delivered features.
 
 **Goal:** A user can edit ordinary files in OrgNote, Emacs or an unmodified text editor, work offline and reconnect without losing an edit or resolving a conflict caused by their own sync process.
 
@@ -199,6 +199,8 @@ Both full and watched plans found the edit. The same-stat edit with a dropped ev
 **6.1 Optional Org and rename rules.** Depends on: 3.2, 4.1 and measured unresolved cases. Reuse the parser and `walkTree` only for unambiguous unique IDs. Apply narrow source-range edits, not whole-document reserialization. Keep rename-plus-edit, duplicate IDs, contradictory TODO states and uncertain heading ownership manual until proved safe. Evaluate explicit move identity separately from text merging.
 
 - **Pass:** preserve formatting and identity; ambiguous cases fall back to review. A failed destination upload never deletes the only recoverable source.
+
+- **Implemented:** Two synthetic reorder-plus-edit cases previously returned ambiguous; competing reorder and TODO fixtures could be merged incorrectly. A pure reorder now reuses unchanged top-level ID ranges from the edited input. Other ID-order changes go to review. File moves use a separate same-plan hash match, persistent source protection and acknowledgement checks; no atomic move protocol or inferred cross-run identity.
 
 ## Release and verification
 

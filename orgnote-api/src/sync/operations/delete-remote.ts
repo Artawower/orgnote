@@ -1,3 +1,4 @@
+import { checkMoveDestination } from '../move';
 import { SyncProtocolError } from '../protocol-error';
 import type { PlannedDeletion, SyncContext } from '../types';
 import { SyncReplanError } from '../guard';
@@ -20,6 +21,7 @@ export const processDeleteRemote = async (
     stored.attemptedHash
   )
     throw new SyncReplanError();
+  await checkMoveDestination(file, stored, ctx);
   await checkLocal(path, undefined, ctx);
   const result = await ctx.executor.deleteRemote(path, version);
   if (result.status === 'conflict') throw new SyncReplanError();

@@ -1,3 +1,4 @@
+import { SyncReplanError } from './guard';
 import type {
   PlannedDeletion,
   SyncPlan,
@@ -16,6 +17,19 @@ export const withDeletionHolds = (
       updated[path] = { ...file, deletionHeld: true };
   });
   return updated;
+};
+
+export const protectDeletionSources = async (plan: SyncPlan, state: SyncState) => {
+  const moves = [...plan.toDeleteLocal, ...plan.toDeleteRemote].filter(
+    (file) => file.movedTo
+  );
+  const held = plan.heldDeletions?.map(({ path }) => path);
+  if (held?.length) await state.holdDeletions(held);
+  for (const { path, movedTo, reviewed } of moves) {
+    const file = await state.getFile(path);
+    if (!file || (file.deletionHeld && !reviewed)) throw new SyncReplanError();
+    await state.setFile(path, { ...file, pendingMoveTo: movedTo });
+  }
 };
 
 export const reviewHeldDeletions = async (

@@ -25,6 +25,7 @@ import {
   hasConflict,
   I18N,
   InvalidSyncResponseError,
+  protectDeletionSources,
   recoverState,
   recoverConflicts,
   replicateConflicts,
@@ -282,8 +283,7 @@ export const useSyncStore = defineStorageBoundStore<'sync', SyncStore>(
 
     const applyPlan = async (plan: SyncPlan, active: Binding): Promise<void> => {
       pinGeneration(plan, active);
-      const held = plan.heldDeletions?.map((file) => file.path);
-      if (held?.length) await active.state.holdDeletions(held);
+      await protectDeletionSources(plan, active.state);
       await transferFiles(plan, active);
       notifyUnresolvedPaths(plan);
       if (plan.blocked?.length || Object.values(stateData.value?.files ?? {}).some(hasConflict))

@@ -1,3 +1,4 @@
+import { holdUncertainMoves } from './move';
 import { SyncScanError } from './scan-error';
 import { getSyncCheckpoint } from './position';
 import { SyncReviewRequiredError } from './review-required-error';
@@ -89,9 +90,13 @@ const guardDeletions = (
     ...plan.toDeleteLocal.filter((file) => file.localHash),
   ];
   const holdAll = empty || destructive.length >= BULK_DELETE_COUNT;
-  const held = destructive.filter(
-    ({ path }) => holdAll || state.files[path]?.deletionHeld
-  );
+  if (!destructive.length) return;
+  const uncertain = holdUncertainMoves(plan, state);
+  const held = destructive.filter(({ path, movedTo }) => {
+    const file = state.files[path];
+    const interrupted = file?.pendingMoveTo && file.pendingMoveTo !== movedTo;
+    return holdAll || uncertain.has(path) || file?.deletionHeld || interrupted;
+  });
   if (!held.length) return;
   plan.heldDeletions = held;
   const blocked = new Set(held.map((file) => file.path));

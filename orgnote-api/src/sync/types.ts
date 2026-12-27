@@ -38,6 +38,7 @@ export interface SyncedFile {
   conflictVersion?: number;
   baseGeneration?: string;
   deletionHeld?: boolean;
+  pendingMoveTo?: string;
 }
 
 export interface SyncPosition {
@@ -68,6 +69,7 @@ export interface SyncState {
 }
 
 export interface PlannedDeletion {
+  movedTo?: string;
   reviewed?: boolean;
   path: string;
   version: number;
