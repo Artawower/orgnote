@@ -36,7 +36,7 @@ func (r *FileMetadataRepository) transact(ctx context.Context, run func(mongo.Se
 		return err
 	}
 	defer session.EndSession(ctx)
-	opts := options.Transaction().SetReadConcern(readconcern.Snapshot()).SetWriteConcern(writeconcern.New(writeconcern.WMajority()))
+	opts := options.Transaction().SetReadConcern(readconcern.Snapshot()).SetWriteConcern(writeconcern.Majority())
 	_, err = session.WithTransaction(ctx, func(sc mongo.SessionContext) (interface{}, error) { return nil, run(sc) }, opts)
 	return err
 }
