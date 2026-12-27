@@ -1,6 +1,6 @@
 {
   "name": "orgnote-api",
-  "version": "0.70.0",
+  "version": "0.70.1",
   "description": "Official API for creating extensions for OrgNote app",
   "type": "module",
   "main": "./dist/index.js",
@@ -51,7 +51,7 @@
     "diff-match-patch": "^1.0.5",
     "neverthrow": "^8.2.0",
     "openpgp": "6.3.0",
-    "orgnote-parser": "^0.3.0",
+    "orgnote-parser": "^0.3.0-0",
     "partysocket": "1.1.6",
     "picomatch": "4.0.4",
     "smol-toml": "1.9.1"

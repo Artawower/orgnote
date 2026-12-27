@@ -7,14 +7,14 @@
     },
     "orgnote-api": {
       "name": "orgnote-api",
-      "version": "0.70.0",
+      "version": "0.70.1",
       "dependencies": {
         "axios": "1.22.0",
         "date-fns": "2.30.0",
         "diff-match-patch": "^1.0.5",
         "neverthrow": "^8.2.0",
         "openpgp": "6.3.0",
-        "orgnote-parser": "^0.3.0",
+        "orgnote-parser": "^0.3.0-0",
         "partysocket": "1.1.6",
         "picomatch": "4.0.4",
         "smol-toml": "1.9.1",
@@ -54,7 +54,7 @@
     },
     "orgnote-cli": {
       "name": "orgnote-cli",
-      "version": "0.70.0",
+      "version": "0.70.1",
       "bin": {
         "orgnote-cli": "dist/index.js",
       },
@@ -68,7 +68,6 @@
         "form-data": "4.0.6",
         "neverthrow": "8.2.0",
         "openpgp": "6.3.0",
-        "orgnote-api": "workspace:*",
         "p-map": "7.0.4",
         "partysocket": "1.1.6",
         "smol-toml": "1.9.1",
@@ -89,6 +88,8 @@
         "fix-esm-import-path": "1.10.0",
         "globals": "15.12.0",
         "nyc": "17.0.0",
+        "orgnote-api": "workspace:*",
+        "orgnote-parser": "workspace:*",
         "prettier": "3.3.3",
         "swagger-axios-codegen": "0.16.14",
         "swagger-typescript-api": "13.0.22",
