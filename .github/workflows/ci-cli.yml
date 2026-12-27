@@ -41,3 +41,5 @@ jobs:
         run: bun run test --run
       - name: Build
         run: bun run build
+      - name: Verify save recovery with the bundled CLI
+        run: bun run smoke:sync
