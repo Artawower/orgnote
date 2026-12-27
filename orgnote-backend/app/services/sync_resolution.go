@@ -28,6 +28,7 @@ type ConflictResolution struct {
 
 func (s *SyncService) ResolveConflict(req ConflictResolution, content []byte) (*repositories.Resolution, error) {
 	change := req.Change
+	change.Deadline = writeDeadline()
 	if change.Limit <= 0 {
 		return nil, ErrNoStorageQuota
 	}
@@ -46,6 +47,9 @@ func (s *SyncService) ResolveConflict(req ConflictResolution, content []byte) (*
 		if err := s.prepareResolution(change, pin, content); err != nil {
 			return nil, err
 		}
+	}
+	if err := s.beforeWrite(change); err != nil {
+		return nil, err
 	}
 	receipt, err := s.history.ResolveConflict(req.ID, change)
 	if err == nil {

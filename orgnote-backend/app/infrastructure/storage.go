@@ -1,6 +1,7 @@
 package infrastructure
 
 import (
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
@@ -15,11 +16,13 @@ type BlobInfo struct {
 }
 
 type BlobStorage interface {
-	Upload(userID string, contentHash string, content []byte) error
+	Upload(ctx context.Context, userID string, contentHash string, content []byte) error
 	Download(userID string, contentHash string) ([]byte, error)
 	Exists(userID string, contentHash string) (bool, error)
 	Delete(userID string, contentHash string) error
 	ListBlobs(userID string) ([]BlobInfo, error)
+	DeleteAll(userID string) error
+	HasAny(userID string) (bool, error)
 }
 
 func ComputeHash(content []byte) string {

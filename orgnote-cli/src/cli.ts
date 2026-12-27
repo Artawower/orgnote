@@ -13,6 +13,10 @@ export interface CliArguments {
   choice?: string;
   token?: string;
   draft?: string;
+  discardUnsynced?: boolean;
+  check?: boolean;
+  review?: string;
+  discardReview?: string;
 }
 
 const commandDescriptionMan: { [key in CliCommand]: string } = {
@@ -37,6 +41,16 @@ export function run(
     .option('--draft <path>', 'Manual resolution file')
     .option('--token <token>', 'Token from inspect')
     .action(async (action, id, args) => fn('conflicts', { ...args, action, id }));
+
+  program.command('forget')
+    .description('Remove this profile\'s sync state, conflict copies and merge bases, and revoke its API token (JSON). The vault is not touched.')
+    .option('-a, --account <string>', 'Account name from config file')
+    .option('-r, --rootFolder <string>', 'Root folder for files')
+    .option('--discard-unsynced', 'Forget even when unsynced edits, conflicts or held deletions exist')
+    .option('--discard-review <id>', 'With --discard-unsynced: discard only the work a blocked reply reported; any other work blocks again')
+    .option('--review <id>', 'Refuse unless the profile is still the one --check reported, so a changed profile is never removed')
+    .option('--check', 'Only report whether this profile was forgotten; exit 3 if so or if that cannot be ruled out. Offline.')
+    .action(async (args) => fn('forget', args));
 
   Object.entries(commandDescriptionMan).forEach(([command, description]) => {
     const subcommand = program

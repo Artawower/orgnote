@@ -9,6 +9,7 @@ import type { CliArguments } from './cli.js';
 import { to } from 'orgnote-api/utils';
 
 const EXIT_CODE_FAILURE = 1;
+const EXIT_CODE_FORGOTTEN = 3;
 
 export async function commandHandler(
   command: string,
@@ -50,9 +51,11 @@ async function runConfiguredCommand(
     process.exitCode = EXIT_CODE_FAILURE;
     return;
   }
+  if (command === 'forget') return runForget(config, options);
   if (command === 'conflicts') {
     const { runConflictCommand } = await import('./commands/conflicts.js');
     const result = await to(runConflictCommand)(config, options);
+    if (result.isErr() && isForgotten(result.error)) return refuseForgotten(result.error);
     if (result.isErr()) {
       const stale = result.error.name === 'SyncReplanError';
       process.stderr.write(JSON.stringify({ status: stale ? 'needs-review' : 'failed' }) + '\n');
@@ -66,6 +69,7 @@ async function runConfiguredCommand(
     handleCommand(command as CliCommand, config, config.rootFolder, options.reviewDeletions)
   )();
 
+  if (result.isErr() && isForgotten(result.error)) return refuseForgotten(result.error);
   if (result.isErr()) {
     reportCommandError(result.error, config);
     process.exitCode = EXIT_CODE_FAILURE;
@@ -75,6 +79,56 @@ async function runConfiguredCommand(
   if (!result.value.success) {
     process.exitCode = EXIT_CODE_FAILURE;
   }
+}
+
+const isForgotten = (error: unknown): error is Error =>
+  error instanceof Error && error.name === 'ProfileForgottenError';
+
+function refuseForgotten(error: Error): void {
+  getLogger().error(error.message);
+  process.exitCode = EXIT_CODE_FORGOTTEN;
+}
+
+const FORGET_FAILED = 'Could not finish removing local data. Run forget again.';
+
+async function checkForgotten(config: OrgNotePublishedConfig): Promise<void> {
+  const { getProfileStatus } = await import('./commands/forget.js');
+  const profile = to(() => getProfileStatus(config))();
+  if (profile.isErr()) {
+    process.stdout.write(JSON.stringify({ status: 'unknown' }) + '\n');
+    process.exitCode = EXIT_CODE_FAILURE;
+    return;
+  }
+  const { forgotten, review } = profile.value;
+  process.stdout.write(JSON.stringify({ status: forgotten ? 'forgotten' : 'active', review }) + '\n');
+  if (forgotten) process.exitCode = EXIT_CODE_FORGOTTEN;
+}
+
+async function runForget(config: OrgNotePublishedConfig, options: CliArguments): Promise<void> {
+  if (options.check) return checkForgotten(config);
+  const { forgetProfile, ForgetBlockedError, ProfileChangedError } = await import('./commands/forget.js');
+  const { withSyncLock, SyncBusyError } = await import('./sync-lock.js');
+  const forgetOptions = {
+    discardUnsynced: options.discardUnsynced,
+    expectedReview: options.review,
+    expectedDiscard: options.discardReview,
+  };
+  const result = await to(() =>
+    withSyncLock(config.rootFolder, () => forgetProfile(config, forgetOptions))
+  )();
+  if (result.isOk()) {
+    process.stdout.write(JSON.stringify(result.value) + '\n');
+    return;
+  }
+  const { error } = result;
+  const blocked = error instanceof ForgetBlockedError;
+  const changed = error instanceof ProfileChangedError;
+  // Raw file-system errors carry local paths, so only messages written for users are shown.
+  const message = blocked || changed || error instanceof SyncBusyError ? error.message : FORGET_FAILED;
+  const summary = blocked ? { ...error.summary, discard: error.discard } : {};
+  const status = blocked ? 'blocked' : changed ? 'changed' : 'failed';
+  process.stderr.write(JSON.stringify({ status, message, ...summary }) + '\n');
+  process.exitCode = EXIT_CODE_FAILURE;
 }
 
 function reportCommandError(

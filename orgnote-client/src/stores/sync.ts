@@ -54,6 +54,7 @@ import { recordConfigPlanEvent } from 'src/infrastructure/config/config-lifecycl
 import { defineStorageBoundStore } from 'src/infrastructure/stores/storage-bound-store';
 import { canUseRemoteAccountFeatures } from 'src/utils/server-capabilities';
 import { useServerEnvironmentStore } from './server-environment';
+import { isSyncFrozen } from 'src/utils/local-data-wipe';
 
 const httpUpgradeRequired = 426;
 const rootPath = '/';
@@ -202,6 +203,7 @@ export const useSyncStore = defineStorageBoundStore<'sync', SyncStore>(
     };
 
     const createPlanAction = async (retry = false, changedPaths?: readonly string[]): Promise<SyncPlan | null> => {
+      if (isSyncFrozen()) return null;
       auth.value ??= api.core.useAuth();
       const profile = currentProfile();
       if (!profile) return null;

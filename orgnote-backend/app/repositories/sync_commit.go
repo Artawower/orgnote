@@ -28,6 +28,13 @@ type SyncMutation struct {
 	Hash        string
 	Size, Limit int64
 	Delete      bool
+	Deadline    time.Time
+}
+
+func writeContext(deadline time.Time, timeout time.Duration) (context.Context, context.CancelFunc) {
+	ctx, cancel := context.WithTimeout(context.Background(), timeout)
+	bounded, cancelBounded := context.WithDeadline(ctx, deadline.Add(timeout))
+	return bounded, func() { cancelBounded(); cancel() }
 }
 
 func (r *FileMetadataRepository) transact(ctx context.Context, run func(mongo.SessionContext) error) error {
@@ -42,7 +49,7 @@ func (r *FileMetadataRepository) transact(ctx context.Context, run func(mongo.Se
 }
 
 func (r *FileMetadataRepository) CommitSync(change SyncMutation) (*models.FileMetadata, error) {
-	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	ctx, cancel := writeContext(change.Deadline, 20*time.Second)
 	defer cancel()
 	if _, err := r.SyncHead(ctx, change.Owner); err != nil {
 		return nil, err
@@ -143,7 +150,7 @@ func nextSyncVersion(old models.FileMetadata, change SyncMutation) (*models.File
 }
 
 func quotaFilter(change SyncMutation, delta int64) bson.M {
-	filter := bson.M{"_id": change.Owner, "usedSpace": bson.M{"$gte": max(-delta, int64(0))}}
+	filter := bson.M{"_id": change.Owner, "deletingAt": bson.M{"$exists": false}, "usedSpace": bson.M{"$gte": max(-delta, int64(0))}}
 	if delta > 0 {
 		filter["usedSpace"] = bson.M{"$gte": 0, "$lte": change.Limit - delta}
 	}

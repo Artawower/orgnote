@@ -2,12 +2,15 @@ package handlers
 
 import (
 	"encoding/json"
+	"errors"
 	"net/url"
 	"orgnote/app/configs"
 	"orgnote/app/models"
+	"orgnote/app/repositories"
 	"orgnote/app/services"
 	"orgnote/app/tools"
 	"strconv"
+	"time"
 
 	"github.com/gofiber/fiber/v2"
 	"github.com/rs/zerolog/log"
@@ -24,7 +27,12 @@ type OAuthRedirectData struct {
 type AuthHandler struct {
 	authService *services.AuthService
 	userService *services.UserService
+	erasure     accountEraser
 	config      configs.Config
+}
+
+type accountEraser interface {
+	Request(user *models.User, token string, now time.Time) error
 }
 
 type State struct {
@@ -81,6 +89,9 @@ func (a *AuthHandler) LoginCallback(c *fiber.Ctx) error {
 	}
 
 	user, err := a.authService.Login(c.Context(), provider, code)
+	if errors.Is(err, repositories.ErrAccountDeleting) {
+		return c.Status(fiber.StatusConflict).SendString("Account deletion in progress")
+	}
 	if err != nil {
 		log.Error().Err(err).Str("provider", provider).Msg("auth handlers: login failed")
 		return c.Status(fiber.StatusInternalServerError).SendString("Authentication failed")
@@ -260,12 +271,13 @@ func (a *AuthHandler) GetAPITokens(c *fiber.Ctx) error {
 }
 
 // DeleteUserAccount godoc
-// @Summary      Delete user account
-// @Description  Delete user account
+// @Summary      Erase user account
+// @Description  Fences the account and erases its notes, history, conflicts and blobs in the background. Requires a sign-in within the last 15 minutes; API tokens are rejected.
 // @Tags         auth
 // @Accept       json
 // @Produce      json
-// @Success      200  {object}  any
+// @Success      202  {object}  any
+// @Failure      403  {object}  handlers.HttpError[any]
 // @Failure      500  {object}  handlers.HttpError[any]
 // @Router       /auth/account  [delete]
 func (a *AuthHandler) DeleteUserAccount(c *fiber.Ctx) error {
@@ -274,12 +286,18 @@ func (a *AuthHandler) DeleteUserAccount(c *fiber.Ctx) error {
 		return c.Status(fiber.StatusUnauthorized).JSON(NewHttpError[any](ErrAuthRequired, nil))
 	}
 
-	err := a.userService.DeleteUser(user)
-	if err != nil {
-		return c.Status(fiber.StatusBadRequest).SendString("Could not delete user account")
+	err := a.erasure.Request(user, tools.ExtractBearerTokenFromCtx(c), time.Now())
+	if errors.Is(err, services.ErrReauthRequired) {
+		return c.Status(fiber.StatusForbidden).JSON(NewHttpError[any](ErrReauthRequired, nil))
 	}
-
-	return c.Status(fiber.StatusOK).JSON(NewHttpResponse[any, any](nil, nil))
+	if errors.Is(err, services.ErrErasureUnavailable) {
+		return c.Status(fiber.StatusServiceUnavailable).JSON(NewHttpError[any](ErrAccountErasureFailed, nil))
+	}
+	if err != nil {
+		log.Error().Err(err).Msg("auth handlers: account erasure request failed")
+		return c.Status(fiber.StatusInternalServerError).JSON(NewHttpError[any](ErrAccountErasureFailed, nil))
+	}
+	return c.Status(fiber.StatusAccepted).JSON(NewHttpResponse[any, any](nil, nil))
 }
 
 type SubscribeBody struct {
@@ -321,6 +339,7 @@ func RegisterAuthHandler(
 	app fiber.Router,
 	authService *services.AuthService,
 	userService *services.UserService,
+	erasure *services.AccountErasureService,
 	config configs.Config,
 	authMiddleware fiber.Handler,
 	activeMiddleware fiber.Handler,
@@ -328,6 +347,7 @@ func RegisterAuthHandler(
 	authHandler := &AuthHandler{
 		authService: authService,
 		userService: userService,
+		erasure:     erasure,
 		config:      config,
 	}
 

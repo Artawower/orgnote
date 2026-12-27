@@ -154,6 +154,10 @@ func (h *SyncHandler) handleError(c *fiber.Ctx, err error, context string) error
 	}
 
 	switch {
+	case errors.Is(err, services.ErrAccountErased):
+		return c.Status(http.StatusUnauthorized).JSON(NewHttpError[any](ErrAuthRequired, nil))
+	case errors.Is(err, services.ErrWriteDeadlineExceeded):
+		return c.Status(http.StatusServiceUnavailable).JSON(NewHttpError[any](services.ErrWriteDeadlineExceeded.Error(), nil))
 	case errors.Is(err, services.ErrStaleSyncGeneration):
 		return c.Status(http.StatusConflict).JSON(NewHttpError[any]("sync generation changed; review local files", nil))
 	case errors.Is(err, services.ErrNoStorageQuota):

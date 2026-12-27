@@ -220,4 +220,3 @@ Commit: 1c3a11d
 	assert.Contains(t, result, "new feature")
 	assert.NotContains(t, result, "feat: new feature")
 }
-

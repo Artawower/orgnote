@@ -45,7 +45,7 @@ func (r *FileMetadataRepository) ResolveConflict(id string, change SyncMutation)
 	if change.Generation == "" || change.Expected == nil || *change.Expected < 0 || change.Delete != (change.Hash == "") {
 		return nil, ErrVersionMismatch
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	ctx, cancel := writeContext(change.Deadline, 20*time.Second)
 	defer cancel()
 	var result *Resolution
 	err := r.transact(ctx, func(sc mongo.SessionContext) error {

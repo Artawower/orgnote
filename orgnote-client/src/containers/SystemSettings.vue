@@ -5,6 +5,10 @@
     </menu-group>
     <app-description :text="I18N.CLEAR_SYNC_CACHE_DESCRIPTION" padded />
     <app-description :text="I18N.RESTORE_PREVIEW_REQUIRED" padded />
+    <menu-group>
+      <command-menu-item :command="I18N.CLEAR_ALL_LOCAL_DATA" type="danger" />
+    </menu-group>
+    <app-description :text="I18N.REMOVE_LOCAL_DATA_DESCRIPTION" padded />
   </app-flex>
 </template>
 

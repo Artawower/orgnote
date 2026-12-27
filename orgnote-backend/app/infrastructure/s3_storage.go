@@ -3,8 +3,10 @@ package infrastructure
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"io"
+	"strings"
 	"time"
 
 	"github.com/minio/minio-go/v7"
@@ -44,7 +46,7 @@ func NewS3Storage(cfg S3Config) (*S3Storage, error) {
 	return &S3Storage{
 		client:          client,
 		bucketName:      cfg.BucketName,
-		uploadTimeout:   time.Duration(cfg.UploadTimeout) * time.Second,
+		uploadTimeout:   min(time.Duration(cfg.UploadTimeout)*time.Second, MaxBlobUploadTimeout),
 		downloadTimeout: time.Duration(cfg.DownloadTimeout) * time.Second,
 	}, nil
 }
@@ -81,13 +83,18 @@ func isNoSuchKeyError(err error) bool {
 	return minio.ToErrorResponse(err).Code == "NoSuchKey"
 }
 
-func (s *S3Storage) Upload(userID string, contentHash string, content []byte) error {
+const MaxBlobUploadTimeout = 5 * time.Minute
+
+func (s *S3Storage) Upload(parent context.Context, userID string, contentHash string, content []byte) error {
 	if err := s.verifyHash(contentHash, content); err != nil {
 		return err
 	}
 
-	ctx, cancel := s.contextWithTimeout(s.uploadTimeout)
+	ctx, cancel := context.WithTimeout(parent, s.uploadTimeout)
 	defer cancel()
+	if err := ctx.Err(); err != nil {
+		return fmt.Errorf("s3 storage: upload not started: %w", err)
+	}
 
 	objectKey := s.getObjectKey(userID, contentHash)
 	reader := bytes.NewReader(content)
@@ -194,4 +201,105 @@ func (s *S3Storage) collectBlobs(objectCh <-chan minio.ObjectInfo, prefix string
 	}
 
 	return blobs, nil
+}
+
+const prefixListTimeout = 10 * time.Minute
+
+func (s *S3Storage) DeleteAll(userID string) error {
+	ctx, cancel := s.contextWithTimeout(prefixListTimeout)
+	defer cancel()
+	return s.deleteAll(ctx, userID+"/")
+}
+
+func (s *S3Storage) deleteAll(ctx context.Context, prefix string) error {
+	if err := s.removeVersions(ctx, prefix); err != nil {
+		return fmt.Errorf("s3 storage: delete all: %v", err)
+	}
+	if err := s.removeIncompleteUploads(ctx, prefix); err != nil {
+		return fmt.Errorf("s3 storage: delete all: %v", err)
+	}
+	return nil
+}
+
+func (s *S3Storage) HasAny(userID string) (bool, error) {
+	ctx, cancel := s.contextWithTimeout(prefixListTimeout)
+	defer cancel()
+	found, err := s.hasAny(ctx, userID+"/")
+	if err != nil {
+		return false, fmt.Errorf("s3 storage: has any: %v", err)
+	}
+	return found, nil
+}
+
+func (s *S3Storage) hasAny(ctx context.Context, prefix string) (bool, error) {
+	opts := minio.ListObjectsOptions{Prefix: prefix, Recursive: true, WithVersions: true, MaxKeys: 1}
+	if object, ok := <-s.client.ListObjects(ctx, s.bucketName, opts); ok {
+		return object.Err == nil, object.Err
+	}
+	if err := ctx.Err(); err != nil {
+		return false, err
+	}
+	found := false
+	err := s.eachIncompleteUpload(ctx, prefix, func(minio.ObjectMultipartInfo) error {
+		found = true
+		return errStopListing
+	})
+	if errors.Is(err, errStopListing) {
+		return found, nil
+	}
+	return false, err
+}
+
+var errStopListing = errors.New("stop listing")
+
+// MinIO lists incomplete uploads only per exact key or for the whole bucket, so filter by owner here.
+func (s *S3Storage) eachIncompleteUpload(ctx context.Context, prefix string, visit func(minio.ObjectMultipartInfo) error) error {
+	uploads := s.client.ListIncompleteUploads(ctx, s.bucketName, "", true)
+	return eachListed(ctx, uploads, func(upload minio.ObjectMultipartInfo) error {
+		if upload.Err != nil {
+			return upload.Err
+		}
+		if !strings.HasPrefix(upload.Key, prefix) {
+			return nil
+		}
+		return visit(upload)
+	})
+}
+
+// A listing also closes when ctx ends, so it is complete only while ctx is still live.
+func eachListed[T any](ctx context.Context, items <-chan T, visit func(T) error) error {
+	for item := range items {
+		if err := visit(item); err != nil {
+			return err
+		}
+	}
+	return ctx.Err()
+}
+
+func (s *S3Storage) removeVersions(ctx context.Context, prefix string) error {
+	objects := s.client.ListObjects(ctx, s.bucketName, minio.ListObjectsOptions{
+		Prefix:       prefix,
+		Recursive:    true,
+		WithVersions: true,
+	})
+	return eachListed(ctx, objects, func(object minio.ObjectInfo) error {
+		if object.Err != nil {
+			return object.Err
+		}
+		return s.removeVersion(object.Key, object.VersionID)
+	})
+}
+
+func (s *S3Storage) removeVersion(key, versionID string) error {
+	ctx, cancel := s.contextWithTimeout(30 * time.Second)
+	defer cancel()
+	return s.client.RemoveObject(ctx, s.bucketName, key, minio.RemoveObjectOptions{VersionID: versionID})
+}
+
+func (s *S3Storage) removeIncompleteUploads(ctx context.Context, prefix string) error {
+	return s.eachIncompleteUpload(ctx, prefix, func(upload minio.ObjectMultipartInfo) error {
+		removeCtx, cancel := s.contextWithTimeout(30 * time.Second)
+		defer cancel()
+		return s.client.RemoveIncompleteUpload(removeCtx, s.bucketName, upload.Key)
+	})
 }

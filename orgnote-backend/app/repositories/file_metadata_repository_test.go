@@ -19,7 +19,7 @@ func TestFileMetadataConcurrentCreateReturnsWinnerVersion(t *testing.T) {
 			mtest.CreateCursorResponse(0, mt.DB.Name()+"."+mt.Coll.Name(), mtest.FirstBatch,
 				bson.D{{Key: "filePath", Value: "/note.org"}, {Key: "version", Value: 1}}),
 		)
-		_, err := repo.Upsert(primitive.NewObjectID(), "/note.org", "hash", 4, nil)
+		_, err := repo.Upsert(time.Now().Add(time.Minute), primitive.NewObjectID(), "/note.org", "hash", 4, nil)
 		var conflict *VersionMismatchError
 		if !errors.As(err, &conflict) || conflict.ServerVersion != 1 || conflict.Path != "/note.org" {
 			mt.Fatalf("expected winning version, got %v", err)
@@ -36,7 +36,7 @@ func TestFileMetadataStaleUpdateCannotCreateMissingPath(t *testing.T) {
 			mtest.CreateCursorResponse(0, mt.DB.Name()+"."+mt.Coll.Name(), mtest.FirstBatch),
 		)
 		version := 3
-		_, err := repo.Upsert(primitive.NewObjectID(), "/note.org", "hash", 4, &version)
+		_, err := repo.Upsert(time.Now().Add(time.Minute), primitive.NewObjectID(), "/note.org", "hash", 4, &version)
 		if !errors.Is(err, ErrVersionMismatch) {
 			mt.Fatalf("expected conflict, got %v", err)
 		}

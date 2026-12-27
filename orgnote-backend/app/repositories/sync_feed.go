@@ -31,11 +31,37 @@ type FeedPage struct {
 }
 
 func (r *FileMetadataRepository) SyncHead(ctx context.Context, owner primitive.ObjectID) (*SyncHead, error) {
-	initial := SyncHead{Generation: primitive.NewObjectID().Hex()}
-	opts := options.FindOneAndUpdate().SetUpsert(true).SetReturnDocument(options.After)
-	var head SyncHead
+	return r.syncHead(ctx, owner, r.requireLiveOwner)
+}
+
+// Seeding migrates rows that already exist, including legacy orphans, so it skips the owner check.
+func (r *FileMetadataRepository) seedSyncHead(ctx context.Context, owner primitive.ObjectID) (*SyncHead, error) {
+	return r.syncHead(ctx, owner, func(primitive.ObjectID) error { return nil })
+}
+
+func (r *FileMetadataRepository) requireLiveOwner(owner primitive.ObjectID) error {
+	fenced, err := NewUserRepository(r.db).IsFenced(owner)
+	if err != nil {
+		return err
+	}
+	if fenced {
+		return ErrAccountErased
+	}
+	return nil
+}
+
+func (r *FileMetadataRepository) syncHead(ctx context.Context, owner primitive.ObjectID, beforeCreate func(primitive.ObjectID) error) (*SyncHead, error) {
 	heads := r.db.Collection("sync_heads")
-	err := heads.FindOneAndUpdate(ctx, bson.M{"_id": owner}, bson.M{"$setOnInsert": initial}, opts).Decode(&head)
+	var head SyncHead
+	err := heads.FindOne(ctx, bson.M{"_id": owner}).Decode(&head)
+	if errors.Is(err, mongo.ErrNoDocuments) {
+		if err = beforeCreate(owner); err != nil {
+			return nil, err
+		}
+		initial := SyncHead{Generation: primitive.NewObjectID().Hex()}
+		opts := options.FindOneAndUpdate().SetUpsert(true).SetReturnDocument(options.After)
+		err = heads.FindOneAndUpdate(ctx, bson.M{"_id": owner}, bson.M{"$setOnInsert": initial}, opts).Decode(&head)
+	}
 	if err != nil {
 		return nil, err
 	}

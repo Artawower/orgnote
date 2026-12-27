@@ -36,7 +36,15 @@ export const createAuthCommands = (router: Router): Command[] => {
     icon: 'person_remove',
     hide: isNotAuthenticated,
     disabled: isNotAuthenticated,
-    handler: (api) => api.core.useAuth().removeUserAccount(),
+    handler: async (api) => {
+      const auth = api.core.useAuth();
+      const accountInDialog = auth.user?.id;
+      const confirmed = await api.ui.useConfirmationModal().confirm({
+        title: i18n.REMOVE_ACCOUNT,
+        message: i18n.REMOVE_ACCOUNT_WARNING,
+      });
+      if (confirmed && accountInDialog && auth.user?.id === accountInDialog) await auth.removeUserAccount();
+    },
   };
 
   return [logoutCommand, loginCommand, removeAccountCommand];

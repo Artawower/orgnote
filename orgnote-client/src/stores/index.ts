@@ -1,5 +1,6 @@
 import { defineStore } from '@quasar/app-vite/wrappers';
-import piniaPluginPersistedstate from 'pinia-plugin-persistedstate';
+import { createPersistedState } from 'pinia-plugin-persistedstate';
+import { persistedStoreKey } from './persisted-store-key';
 import type { OrgNoteApi } from 'orgnote-api';
 import { createPinia } from 'pinia';
 
@@ -13,7 +14,7 @@ export default defineStore(({ ssrContext }) => {
   const pinia = createPinia();
 
   if (!ssrContext) {
-    pinia.use(piniaPluginPersistedstate);
+    pinia.use(createPersistedState({ key: persistedStoreKey }));
   }
 
   return pinia;

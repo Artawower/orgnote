@@ -48,13 +48,19 @@ func (s *SyncService) publishUpload(change repositories.SyncMutation, content []
 }
 
 func (s *SyncService) stageSyncBlob(change repositories.SyncMutation, content []byte) error {
-	if err := s.blobStorage.Upload(change.Owner.Hex(), change.Hash, content); err != nil {
+	if err := s.beforeWrite(change); err != nil {
+		return err
+	}
+	if err := s.uploadBlob(change, content); err != nil {
 		return ErrSyncBlobStaging
 	}
 	return nil
 }
 
 func (s *SyncService) preflightUpload(change repositories.SyncMutation, delta int64) error {
+	if err := s.beforeWrite(change); err != nil {
+		return err
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	head, err := s.history.SyncHead(ctx, change.Owner)
@@ -71,6 +77,9 @@ func (s *SyncService) preflightUpload(change repositories.SyncMutation, delta in
 }
 
 func (s *SyncService) commitAndNotify(change repositories.SyncMutation, socket string) (*models.FileMetadata, error) {
+	if err := s.beforeWrite(change); err != nil {
+		return nil, err
+	}
 	file, err := s.history.CommitSync(change)
 	if err != nil {
 		return nil, err

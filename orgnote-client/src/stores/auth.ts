@@ -1,6 +1,8 @@
 import { defineStore } from 'pinia';
+import { storeKeyVariants } from './persisted-store-key';
 import { nextTick, ref } from 'vue';
 import {
+  I18N,
   RouteNames,
   RoutePaths,
   type AuthStore,
@@ -43,7 +45,7 @@ export const useAuthStore = defineStore<typeof authStoreId, AuthStore>(
     const resetAuthInfo = () => {
       // Pinia normally persists ref changes on the next tick, too late for a crash.
       const cleared = to(() => {
-        if (hasWindow()) window.localStorage.removeItem(authStoreId);
+        if (hasWindow()) storeKeyVariants(authStoreId).forEach((key) => window.localStorage.removeItem(key));
       }, 'Failed to remove saved credentials')();
       sessionGeneration++;
       user.value = null;
@@ -180,12 +182,24 @@ export const useAuthStore = defineStore<typeof authStoreId, AuthStore>(
       return true;
     };
 
+    const notify = (message: string, level: 'info' | 'warning'): void => {
+      api.core.useNotifications().notify({ message, level });
+    };
+
+    const isReauthRequired = (error: unknown): boolean =>
+      (error as { response?: { status?: number } }).response?.status === 403;
+
     const removeUserAccount = async (): Promise<void> => {
       if (!user.value) return;
       const generation = sessionGeneration;
-      await sdk.auth.authAccountDelete();
+      const result = await to(() => sdk.auth.authAccountDelete())();
+      if (result.isErr() && isReauthRequired(result.error))
+        return notify(I18N.ACCOUNT_ERASE_REAUTH, 'warning');
+      if (result.isErr()) throw result.error;
       if (generation !== sessionGeneration) return;
+      // The sync binding stays, so these notes never sync into another account unreviewed.
       resetAuthInfo();
+      notify(I18N.ACCOUNT_ERASE_STARTED, 'info');
       await api.vue.router.push({ name: RouteNames.Home });
       window.location.reload();
     };

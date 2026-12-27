@@ -18,6 +18,8 @@ const config = {
   backupCount: 2,
   backupDir: '/tmp/fake-backups',
   rootFolder: '/tmp/orgnote-test',
+  remoteAddress: 'https://example.invalid/api',
+  token: 'fake-token',
 } as OrgNotePublishedConfig;
 
 const createStats = (errors: number): SyncStats => ({

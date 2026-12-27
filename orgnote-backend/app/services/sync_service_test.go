@@ -1,10 +1,12 @@
 package services
 
 import (
+	"context"
 	"errors"
 	"orgnote/app/infrastructure"
 	"orgnote/app/models"
 	"orgnote/app/repositories"
+	"strings"
 	"testing"
 	"time"
 
@@ -20,9 +22,12 @@ func newMockBlobStorage() *mockBlobStorage {
 	return &mockBlobStorage{blobs: make(map[string][]byte)}
 }
 
-func (m *mockBlobStorage) Upload(userID string, contentHash string, content []byte) error {
+func (m *mockBlobStorage) Upload(ctx context.Context, userID string, contentHash string, content []byte) error {
 	if m.uploadErr != nil {
 		return m.uploadErr
+	}
+	if err := ctx.Err(); err != nil {
+		return err
 	}
 	m.blobs[userID+"/"+contentHash] = content
 	return nil
@@ -50,6 +55,24 @@ func (m *mockBlobStorage) ListBlobs(userID string) ([]infrastructure.BlobInfo, e
 	return nil, nil
 }
 
+func (m *mockBlobStorage) HasAny(userID string) (bool, error) {
+	for key := range m.blobs {
+		if strings.HasPrefix(key, userID+"/") {
+			return true, nil
+		}
+	}
+	return false, nil
+}
+
+func (m *mockBlobStorage) DeleteAll(userID string) error {
+	for key := range m.blobs {
+		if strings.HasPrefix(key, userID+"/") {
+			delete(m.blobs, key)
+		}
+	}
+	return nil
+}
+
 type mockEventSender struct{}
 
 func (m *mockEventSender) Emit(userID string, eventType string, payload any, excludeSocketID string) {
@@ -70,7 +93,7 @@ func (m *mockFileMetadataRepo) GetChanges(userID primitive.ObjectID, since time.
 	return &repositories.GetChangesResult{}, nil
 }
 
-func (m *mockFileMetadataRepo) Upsert(userID primitive.ObjectID, filePath string, contentHash string, fileSize int64, expectedVersion *int) (*models.FileMetadata, error) {
+func (m *mockFileMetadataRepo) Upsert(_ time.Time, userID primitive.ObjectID, filePath string, contentHash string, fileSize int64, expectedVersion *int) (*models.FileMetadata, error) {
 	metadata := &models.FileMetadata{
 		ID:          primitive.NewObjectID(),
 		UserID:      userID,
@@ -182,7 +205,7 @@ func TestUploadFile_Success(t *testing.T) {
 	content := []byte("test content")
 	hash := infrastructure.ComputeHash(content)
 
-	err := blobStorage.Upload("user1", hash, content)
+	err := blobStorage.Upload(context.Background(), "user1", hash, content)
 	if err != nil {
 		t.Fatalf("upload failed: %v", err)
 	}
@@ -285,7 +308,7 @@ func TestUploadFile_ReleasesStorageWhenReplacingWithSmallerFile(t *testing.T) {
 	blobStorage := newMockBlobStorage()
 	service := newTestSyncService(repo, usage, blobStorage)
 	userID := primitive.NewObjectID()
-	metadata, err := repo.Upsert(userID, "/test.txt", "old", 8, nil)
+	metadata, err := repo.Upsert(time.Now().Add(time.Minute), userID, "/test.txt", "old", 8, nil)
 	if err != nil {
 		t.Fatalf("failed to seed metadata: %v", err)
 	}
@@ -306,7 +329,7 @@ func TestDeleteFile_ReleasesStorage(t *testing.T) {
 	blobStorage := newMockBlobStorage()
 	service := newTestSyncService(repo, usage, blobStorage)
 	userID := primitive.NewObjectID()
-	_, err := repo.Upsert(userID, "/test.txt", "hash", 4, nil)
+	_, err := repo.Upsert(time.Now().Add(time.Minute), userID, "/test.txt", "hash", 4, nil)
 	if err != nil {
 		t.Fatalf("failed to seed metadata: %v", err)
 	}

@@ -99,8 +99,8 @@ func buildCursor(file models.FileMetadata) string {
 	return file.UpdatedAt.Format(time.RFC3339Nano) + "_" + file.ID.Hex()
 }
 
-func (r *FileMetadataRepository) Upsert(userID primitive.ObjectID, filePath string, contentHash string, size int64, expectedVersion *int) (*models.FileMetadata, error) {
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+func (r *FileMetadataRepository) Upsert(deadline time.Time, userID primitive.ObjectID, filePath string, contentHash string, size int64, expectedVersion *int) (*models.FileMetadata, error) {
+	ctx, cancel := writeContext(deadline, 5*time.Second)
 	defer cancel()
 
 	normalizedPath := normalizePath(filePath)

@@ -112,7 +112,7 @@ func (r *FileMetadataRepository) seedHistory(ctx context.Context) error {
 		if err = cur.Decode(&file); err != nil {
 			return err
 		}
-		head, err := r.SyncHead(ctx, file.UserID)
+		head, err := r.seedSyncHead(ctx, file.UserID)
 		if err != nil {
 			return err
 		}

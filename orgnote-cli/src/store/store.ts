@@ -28,7 +28,7 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
 const isStore = (value: unknown): value is Store =>
   isRecord(value) && (value.files === undefined || isRecord(value.files));
 
-const flushParentDirectory = (file: string): void => {
+export const flushParentDirectory = (file: string): void => {
   // Node cannot open directory handles for fsync on Windows.
   if (process.platform === 'win32') return;
   const fd = fs.openSync(dirname(file), 'r');

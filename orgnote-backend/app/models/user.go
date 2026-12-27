@@ -30,6 +30,8 @@ type User struct {
 	SpaceLimit          int64              `json:"spaceLimit" bson:"spaceLimit"`
 	UsedSpace           int64              `json:"usedSpace" bson:"usedSpace"`
 	Active              *string            `json:"active" bson:"active"`
+	AuthenticatedAt     *time.Time         `json:"-" bson:"authenticatedAt,omitempty"`
+	DeletingAt          *time.Time         `json:"-" bson:"deletingAt,omitempty"`
 }
 
 type PublicUser struct {

@@ -5,6 +5,7 @@ import { OrgNotePublishedConfig } from '../config.js';
 import { backupDirectory } from '../backup.js';
 import { validateConfig } from './validate-config.js';
 import { syncFiles } from './sync.js';
+import { assertProfileNotForgotten } from './forget.js';
 
 export enum CliCommand {
   Sync = 'sync',
@@ -104,6 +105,7 @@ export async function handleCommand(
   }
 
   return withSyncLock(config.rootFolder, async () => {
+    assertProfileNotForgotten(config);
     await backupDirectory(
       config.rootFolder,
       config.backupDir,

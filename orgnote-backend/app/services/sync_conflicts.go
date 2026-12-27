@@ -42,14 +42,19 @@ func (s *SyncService) UploadConflict(req ConflictUpload, content []byte) error {
 	if add, err := head.CanPin(record); err != nil || !add {
 		return err
 	}
-	change := repositories.SyncMutation{Owner: req.Owner, Hash: record.Hash, Limit: req.Limit, Generation: record.Generation}
+	change := repositories.SyncMutation{
+		Owner: req.Owner, Hash: record.Hash, Limit: req.Limit, Generation: record.Generation, Deadline: writeDeadline(),
+	}
 	if err := s.preflightUpload(change, record.Size); err != nil {
 		return err
 	}
 	if err := s.stageSyncBlob(change, content); err != nil {
 		return err
 	}
-	added, err := s.history.PinConflict(req.Owner, record, req.Limit)
+	if err := s.beforeWrite(change); err != nil {
+		return err
+	}
+	added, err := s.history.PinConflict(req.Owner, record, req.Limit, change.Deadline)
 	if err == nil && added {
 		s.notificationService.NotifySync(req.Owner.Hex(), req.Socket)
 	}

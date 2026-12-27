@@ -1,6 +1,7 @@
 import { expect, test, vi, beforeEach, describe } from 'vitest';
 import { createPinia, setActivePinia } from 'pinia';
-import persistedState from 'pinia-plugin-persistedstate';
+import { createPersistedState } from 'pinia-plugin-persistedstate';
+import { persistedStoreKey } from './persisted-store-key';
 import { createApp, watch } from 'vue';
 import { readFileSync } from 'fs';
 import { resolve } from 'path';
@@ -10,8 +11,15 @@ const mockRouter = {
   push: vi.fn(),
 };
 
+const mockSyncReset = vi.fn(async () => undefined);
+const mockNotify = vi.fn();
 const mockApi = {
-  core: { useAuth: vi.fn(), useSettings: vi.fn() },
+  core: {
+    useAuth: vi.fn(),
+    useSettings: vi.fn(),
+    useSync: () => ({ reset: mockSyncReset }),
+    useNotifications: () => ({ notify: mockNotify }),
+  },
   vue: {
     router: mockRouter,
   },
@@ -48,10 +56,23 @@ beforeEach(() => {
 });
 
 const persistedPinia = () => {
-  const pinia = createPinia().use(persistedState);
+  const pinia = createPinia().use(createPersistedState({ key: persistedStoreKey }));
   createApp({}).use(pinia);
   return pinia;
 };
+
+test('logout removes both the legacy and the owned saved credentials, so neither is recovered', async () => {
+  const { useAuthStore } = await import('./auth');
+  const saved = JSON.stringify({ user: { id: '1' }, token: 'session' });
+  localStorage.setItem('auth', saved);
+  localStorage.setItem('orgnote.store.auth', saved);
+  const auth = useAuthStore(persistedPinia());
+
+  await auth.logout();
+
+  expect(localStorage.getItem('auth')).toBeNull();
+  expect(useAuthStore(persistedPinia()).token).toBe('');
+});
 
 test('logout prevents recovery of credentials even before the next persistence tick', async () => {
   const { useAuthStore } = await import('./auth');
@@ -190,10 +211,39 @@ test('removeUserAccount should delete account and reload page', async () => {
   expect(localStorage.getItem('draft')).toBe('unsent');
   expect(authStore.user).toBeNull();
   expect(mockSdk.auth.authAccountDelete).toHaveBeenCalled();
+  expect(mockSyncReset).not.toHaveBeenCalled();
+  expect(mockNotify).toHaveBeenCalledWith(expect.objectContaining({ level: 'info' }));
   expect(mockRouter.push).toHaveBeenCalledWith({ name: 'Home' });
   expect(reloadMock).toHaveBeenCalled();
 
   window.location.reload = originalReload;
+});
+
+test('removeUserAccount keeps the session and asks to sign in again when the server requires it', async () => {
+  const { useAuthStore } = await import('./auth');
+  const authStore = useAuthStore();
+  authStore.user = { id: '1', nickName: 'test' };
+  authStore.token = 'kept';
+  mockSdk.auth.authAccountDelete.mockRejectedValueOnce(
+    Object.assign(new Error('Forbidden'), { response: { status: 403 } }),
+  );
+
+  await authStore.removeUserAccount();
+
+  expect(authStore.token).toBe('kept');
+  expect(mockSyncReset).not.toHaveBeenCalled();
+  expect(mockNotify).toHaveBeenCalledWith(expect.objectContaining({ level: 'warning' }));
+});
+
+test('removeUserAccount rethrows other failures without signing out', async () => {
+  const { useAuthStore } = await import('./auth');
+  const authStore = useAuthStore();
+  authStore.user = { id: '1', nickName: 'test' };
+  mockSdk.auth.authAccountDelete.mockRejectedValueOnce(new Error('network down'));
+
+  await expect(authStore.removeUserAccount()).rejects.toThrow('network down');
+  expect(authStore.user).not.toBeNull();
+  expect(mockSyncReset).not.toHaveBeenCalled();
 });
 
 describe('architecture constraints', () => {

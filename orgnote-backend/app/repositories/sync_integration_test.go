@@ -71,7 +71,7 @@ func seededSyncRepo(t *testing.T, owner primitive.ObjectID) *FileMetadataReposit
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err = repo.Upsert(owner, "/a.org", "initial", 4, nil); err != nil {
+	if _, err = repo.Upsert(time.Now().Add(time.Minute), owner, "/a.org", "initial", 4, nil); err != nil {
 		t.Fatal(err)
 	}
 	if err = repo.PrepareHistory(true); err != nil {
@@ -102,7 +102,7 @@ func TestSyncReplicaTransactions(t *testing.T) {
 		t.Fatal("cross-account history")
 	}
 	v := 1
-	change := SyncMutation{Owner: owner, Generation: boot.Generation, Path: "/a.org", Expected: &v, Hash: "new", Size: 8, Limit: 7}
+	change := SyncMutation{Owner: owner, Generation: boot.Generation, Path: "/a.org", Expected: &v, Hash: "new", Size: 8, Limit: 7, Deadline: time.Now().Add(time.Minute)}
 	if _, err = repo.CommitSync(change); !errors.Is(err, ErrSyncQuota) {
 		t.Fatalf("quota: %v", err)
 	}
@@ -190,7 +190,7 @@ func verifyRestore(t *testing.T, repo *FileMetadataRepository, owner primitive.O
 		t.Fatal("lost retained version")
 	}
 	v := 3
-	restored, err := repo.CommitSync(SyncMutation{Owner: owner, Path: first.Path, Generation: generation, Hash: first.ContentHash, Size: first.Size, Expected: &v, Limit: 10})
+	restored, err := repo.CommitSync(SyncMutation{Owner: owner, Path: first.Path, Generation: generation, Hash: first.ContentHash, Size: first.Size, Expected: &v, Limit: 10, Deadline: time.Now().Add(time.Minute)})
 	if err != nil || restored.Version != 4 {
 		t.Fatalf("restore: %v", err)
 	}

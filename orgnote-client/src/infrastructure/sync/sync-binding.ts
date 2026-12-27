@@ -2,8 +2,9 @@ import { getSyncCheckpoint, hasConflict, SyncReviewRequiredError } from 'orgnote
 import type { BaseContentStore, FileSystemSession, SyncStateData } from 'orgnote-api';
 import { hasWindow } from 'src/utils/platform-specific';
 import { createSyncState } from 'src/utils/sync-state';
+import { ORGNOTE_STORAGE_PREFIX, persistedStoreKey } from 'src/stores/persisted-store-key';
 
-const epochKey = 'orgnote.sync.epoch';
+const SYNC_EPOCH_KEY = `${ORGNOTE_STORAGE_PREFIX}sync.epoch`;
 
 export interface BoundSyncData extends SyncStateData {
   identity?: string;
@@ -12,17 +13,17 @@ export interface BoundSyncData extends SyncStateData {
 
 // Pinia persistence suppresses storage errors. A failed generation pin must stop writes.
 export const persistSyncPosition = (stateData: BoundSyncData): void => {
-  if (hasWindow()) window.localStorage.setItem('sync', JSON.stringify({ stateData }));
+  if (hasWindow()) window.localStorage.setItem(persistedStoreKey('sync'), JSON.stringify({ stateData }));
 };
 
 export const rotateSyncEpoch = (): string => {
   const epoch = crypto.randomUUID();
-  if (hasWindow()) window.localStorage.setItem(epochKey, epoch);
+  if (hasWindow()) window.localStorage.setItem(SYNC_EPOCH_KEY, epoch);
   return epoch;
 };
 
 const readEpoch = (): string | undefined =>
-  hasWindow() ? (window.localStorage.getItem(epochKey) ?? undefined) : undefined;
+  hasWindow() ? (window.localStorage.getItem(SYNC_EPOCH_KEY) ?? undefined) : undefined;
 
 export const resetSyncData = (data: BoundSyncData | null, epoch: string): BoundSyncData => {
   const files = Object.entries(data?.files ?? {}).reduce<SyncStateData['files']>(

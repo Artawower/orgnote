@@ -1,7 +1,6 @@
 package repositories
 
 import (
-	"context"
 	"orgnote/app/models"
 	"time"
 
@@ -54,8 +53,8 @@ func (h SyncHead) CanPin(record SyncConflict) (bool, error) {
 	return true, nil
 }
 
-func (r *FileMetadataRepository) PinConflict(owner primitive.ObjectID, record SyncConflict, limit int64) (bool, error) {
-	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+func (r *FileMetadataRepository) PinConflict(owner primitive.ObjectID, record SyncConflict, limit int64, deadline time.Time) (bool, error) {
+	ctx, cancel := writeContext(deadline, 20*time.Second)
 	defer cancel()
 	var added bool
 	err := r.transact(ctx, func(sc mongo.SessionContext) error {

@@ -50,6 +50,21 @@ public class SafPlugin extends Plugin {
   }
 
   @PluginMethod
+  public void releasePermissions(PluginCall call) {
+    WrapPluginCall.wrapPluginCall(
+        call,
+        () -> {
+          android.content.ContentResolver resolver = getActivity().getContentResolver();
+          for (android.content.UriPermission permission : resolver.getPersistedUriPermissions()) {
+            resolver.releasePersistableUriPermission(
+                permission.getUri(),
+                Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
+          }
+          call.resolve();
+        });
+  }
+
+  @PluginMethod
   public void writeFile(PluginCall call) {
     WrapPluginCall.wrapPluginCall(
         call,

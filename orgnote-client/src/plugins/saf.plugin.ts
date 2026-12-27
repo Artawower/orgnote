@@ -30,6 +30,7 @@ export interface SafPlugin {
   }>;
   utime(options: { uri: string; path: string[]; mtime: number }): Promise<void>;
   mkdir(options: { uri: string; path: string[] }): Promise<{ uri: string }>;
+  releasePermissions(): Promise<void>;
 }
 
 const wrapPlugin = <T extends object>(plugin: T): T => {

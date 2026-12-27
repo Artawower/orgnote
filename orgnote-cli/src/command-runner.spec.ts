@@ -8,15 +8,23 @@ import { commandHandler } from './command-runner.js';
 const EXPECTED_FAILURE_EXIT_CODE = 1;
 const FATAL_ERROR_MESSAGE = 'ENOENT: /fake/private/path fake-token';
 
-const { getConfigMock, handleCommandMock } = vi.hoisted(() => ({
+const { getConfigMock, handleCommandMock, profileStatusMock, forgetProfileMock } = vi.hoisted(() => ({
   getConfigMock: vi.fn(),
   handleCommandMock: vi.fn(),
+  profileStatusMock: vi.fn(),
+  forgetProfileMock: vi.fn(),
 }));
 
 vi.mock('./config.js', () => ({ getConfig: getConfigMock }));
 vi.mock('./commands/command-handlers.js', () => ({
   CliCommand: { Sync: 'sync', ValidateConfig: 'validate-config' },
   handleCommand: handleCommandMock,
+}));
+vi.mock('./commands/forget.js', () => ({
+  getProfileStatus: profileStatusMock,
+  forgetProfile: forgetProfileMock,
+  ForgetBlockedError: class extends Error {},
+  ProfileChangedError: class extends Error {},
 }));
 vi.mock('./logger.js', () => ({
   getLogger: () => ({ error: vi.fn(), warn: vi.fn(), debug: vi.fn() }),
@@ -130,4 +138,54 @@ test('commandHandler refuses --force before sync or cache mutation', async () =>
   await commandHandler('sync', { force: true });
   expect(process.exitCode).toBe(EXPECTED_FAILURE_EXIT_CODE);
   expect(handleCommandMock).not.toHaveBeenCalled();
+});
+
+test('commandHandler exits 3 when the locked command finds the profile forgotten', async () => {
+  getConfigMock.mockResolvedValue(createConfig());
+  handleCommandMock.mockRejectedValue(
+    Object.assign(new Error('removed from this device'), { name: 'ProfileForgottenError' })
+  );
+
+  await commandHandler('sync', {});
+
+  expect(process.exitCode).toBe(3);
+});
+
+test('commandHandler forget --check reports a forgotten profile with exit 3 and changes nothing', async () => {
+  getConfigMock.mockResolvedValue(createConfig());
+  profileStatusMock.mockReturnValue({ forgotten: true, review: 'review-id' });
+  const write = vi.spyOn(process.stdout, 'write').mockReturnValue(true);
+
+  await commandHandler('forget', { check: true });
+
+  expect(process.exitCode).toBe(3);
+  expect(write).toHaveBeenCalledWith('{"status":"forgotten","review":"review-id"}\n');
+  expect(forgetProfileMock).not.toHaveBeenCalled();
+  write.mockRestore();
+});
+
+test('commandHandler forget --check leaves exit 0 for an active profile', async () => {
+  getConfigMock.mockResolvedValue(createConfig());
+  profileStatusMock.mockReturnValue({ forgotten: false, review: 'review-id' });
+  const write = vi.spyOn(process.stdout, 'write').mockReturnValue(true);
+
+  await commandHandler('forget', { check: true });
+
+  expect(process.exitCode).toBeUndefined();
+  expect(write).toHaveBeenCalledWith('{"status":"active","review":"review-id"}\n');
+  write.mockRestore();
+});
+
+test('commandHandler forget --check exits 1, not 3, when the profile status cannot be read', async () => {
+  getConfigMock.mockResolvedValue(createConfig());
+  profileStatusMock.mockImplementation(() => {
+    throw Object.assign(new Error('vault unreachable'), { name: 'ProfileStatusUnknownError' });
+  });
+  const write = vi.spyOn(process.stdout, 'write').mockReturnValue(true);
+
+  await commandHandler('forget', { check: true });
+
+  expect(process.exitCode).toBe(EXPECTED_FAILURE_EXIT_CODE);
+  expect(write).toHaveBeenCalledWith('{"status":"unknown"}\n');
+  write.mockRestore();
 });

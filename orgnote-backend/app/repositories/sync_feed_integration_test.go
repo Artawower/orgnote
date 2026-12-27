@@ -2,6 +2,7 @@ package repositories
 
 import (
 	"testing"
+	"time"
 
 	"go.mongodb.org/mongo-driver/bson/primitive"
 )
@@ -9,7 +10,7 @@ import (
 func TestSyncReplicaWriteBetweenPages(t *testing.T) {
 	owner := primitive.NewObjectID()
 	repo := seededSyncRepo(t, owner)
-	change := SyncMutation{Owner: owner, Path: "/b.org", Hash: "before", Size: 6, Limit: 100}
+	change := SyncMutation{Owner: owner, Path: "/b.org", Hash: "before", Size: 6, Limit: 100, Deadline: time.Now().Add(time.Minute)}
 	second, err := repo.CommitSync(change)
 	if err != nil {
 		t.Fatal(err)

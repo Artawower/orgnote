@@ -1,5 +1,6 @@
 import { defineBoot } from '@quasar/app-vite/wrappers';
 import { initRepositories as _initRepositories } from 'src/infrastructure/repositories';
+import { finishPendingLocalDataWipe } from 'src/infrastructure/finish-local-data-wipe';
 import {
   LOGS_REPOSITORY_PROVIDER_TOKEN,
   REPOSITORIES_PROVIDER_TOKEN,
@@ -15,6 +16,7 @@ const initRepositories = async (): Promise<Repositories> => {
 };
 
 export default defineBoot(async ({ app }) => {
+  await finishPendingLocalDataWipe();
   await bootTimer.measure('repositories-init', initRepositories);
   app.provide(REPOSITORIES_PROVIDER_TOKEN, repositories);
   app.provide(LOGS_REPOSITORY_PROVIDER_TOKEN, repositories.logRepository);

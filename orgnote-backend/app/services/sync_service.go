@@ -26,7 +26,7 @@ type FileMetadataStore interface {
 	GetChanges(userID primitive.ObjectID, since time.Time, limit int, cursor *string) (*repositories.GetChangesResult, error)
 	GetByPath(userID primitive.ObjectID, filePath string) (*models.FileMetadata, error)
 	HashExists(userID primitive.ObjectID, contentHash string) (bool, error)
-	Upsert(userID primitive.ObjectID, filePath string, contentHash string, size int64, expectedVersion *int) (*models.FileMetadata, error)
+	Upsert(deadline time.Time, userID primitive.ObjectID, filePath string, contentHash string, size int64, expectedVersion *int) (*models.FileMetadata, error)
 	SoftDeleteByPath(userID primitive.ObjectID, filePath string, expectedVersion *int) (*models.FileMetadata, error)
 	GetReferencedHashes(userID primitive.ObjectID) ([]string, error)
 	CleanOldTombstones(userID primitive.ObjectID, maxAge time.Duration) (int64, error)
@@ -47,6 +47,7 @@ type SyncService struct {
 	blobStorage         infrastructure.BlobStorage
 	maxFileSize         int64
 	tombstoneTTL        time.Duration
+	fence               WriteFence
 }
 
 type SyncServiceConfig struct {
@@ -138,7 +139,7 @@ func (s *SyncService) UploadWithGeneration(generation string, userID primitive.O
 
 	mutation := repositories.SyncMutation{
 		Owner: userID, Generation: generation, Path: filePath, Expected: expectedVersion,
-		Hash: computedHash, Size: int64(len(content)), Limit: spaceLimit,
+		Hash: computedHash, Size: int64(len(content)), Limit: spaceLimit, Deadline: writeDeadline(),
 	}
 	delta := uploadStorageDelta(existingMetadata, mutation.Size)
 	if s.HistoryEnabled() {
@@ -161,12 +162,18 @@ func (s *SyncService) legacyUpload(change repositories.SyncMutation, content []b
 		defer s.releaseReservedStorage(userID, &reservedStorage)
 	}
 
-	uploaded, err := s.uploadBlobIfNeeded(userID.Hex(), change.Hash, content)
+	if err := s.beforeWrite(change); err != nil {
+		return nil, err
+	}
+	uploaded, err := s.uploadBlobIfNeeded(change, content)
 	if err != nil {
 		return nil, fmt.Errorf("sync service: upload: %v", err)
 	}
 
-	metadata, err := s.fileMetadataRepo.Upsert(userID, change.Path, change.Hash, change.Size, change.Expected)
+	if err := s.beforeWrite(change); err != nil {
+		return nil, err
+	}
+	metadata, err := s.fileMetadataRepo.Upsert(change.Deadline, userID, change.Path, change.Hash, change.Size, change.Expected)
 	if err != nil {
 		return nil, fmt.Errorf("sync service: upload: upsert metadata: %w", err)
 	}
@@ -242,25 +249,17 @@ func activeMetadataSize(metadata *models.FileMetadata) int64 {
 	return metadata.Size
 }
 
-func (s *SyncService) uploadBlobIfNeeded(userID string, contentHash string, content []byte) (bool, error) {
-	userObjectID, err := primitive.ObjectIDFromHex(userID)
-	if err != nil {
-		return false, fmt.Errorf("invalid user id: %v", err)
-	}
-
-	exists, err := s.fileMetadataRepo.HashExists(userObjectID, contentHash)
+func (s *SyncService) uploadBlobIfNeeded(change repositories.SyncMutation, content []byte) (bool, error) {
+	exists, err := s.fileMetadataRepo.HashExists(change.Owner, change.Hash)
 	if err != nil {
 		return false, fmt.Errorf("hash check: %v", err)
 	}
-
 	if exists {
 		return false, nil
 	}
-
-	if err := s.blobStorage.Upload(userID, contentHash, content); err != nil {
+	if err := s.uploadBlob(change, content); err != nil {
 		return false, fmt.Errorf("store blob: %v", err)
 	}
-
 	return true, nil
 }
 
@@ -327,12 +326,18 @@ func (s *SyncService) DeleteWithGeneration(generation string, userID primitive.O
 		return nil, ErrVersionMismatch
 	}
 	filePath = tools.NormalizeFilePath(filePath)
+	mutation := repositories.SyncMutation{
+		Owner: userID, Generation: generation, Path: filePath, Expected: expectedVersion, Delete: true,
+		Deadline: writeDeadline(),
+	}
 	if s.HistoryEnabled() {
 		if err := s.ensureStorageCounter(userID); err != nil {
 			return nil, err
 		}
-		mutation := repositories.SyncMutation{Owner: userID, Generation: generation, Path: filePath, Expected: expectedVersion, Delete: true}
 		return s.commitAndNotify(mutation, clientSocketID)
+	}
+	if err := s.beforeWrite(mutation); err != nil {
+		return nil, err
 	}
 	metadata, err := s.fileMetadataRepo.SoftDeleteByPath(userID, filePath, expectedVersion)
 	if err != nil {

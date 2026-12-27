@@ -32,80 +32,44 @@ func NewUserRepository(db *mongo.Database) *UserRepository {
 }
 
 func (u *UserRepository) CreateOrGet(user models.User) (*models.User, error) {
-	foundUser, _ := u.GetUser(&user)
-
-	if foundUser != nil {
-		updatedUser, err := u.UpdateAuthInfo(user)
-		if err != nil {
-			return nil, fmt.Errorf("user repository: create or update user: update auth info: %v", err)
-		}
-		return updatedUser, nil
-	}
-	createdUser, err := u.Create(user)
-	if err != nil {
-		return nil, fmt.Errorf("user repository: create or update user: create user: %v", err)
-	}
-
-	return createdUser, nil
-}
-
-func (u *UserRepository) UpdateAuthInfo(user models.User) (*models.User, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	filter := bson.M{"externalId": user.ExternalID, "provider": user.Provider}
-
-	_, err := u.collection.UpdateOne(ctx, filter, bson.D{
-		bson.E{Key: "$set", Value: bson.D{
-			bson.E{Key: "token", Value: user.Token},
-			bson.E{Key: "refreshToken", Value: user.RefreshToken},
-			bson.E{Key: "tokenExpiration", Value: user.TokenExpirationDate},
-			bson.E{Key: "profileUrl", Value: user.ProfileURL},
-		}},
-	})
-
-	if err != nil {
-		return nil, fmt.Errorf("user repository: update user: update one user: %v", err)
+	update := bson.M{"$set": signInFields(user, time.Now()), "$setOnInsert": profileFields(user)}
+	opts := options.FindOneAndUpdate().SetUpsert(true).SetReturnDocument(options.After)
+	var stored models.User
+	if err := u.collection.FindOneAndUpdate(ctx, filter, update, opts).Decode(&stored); err != nil {
+		return nil, fmt.Errorf("user repository: create or update user: %v", err)
 	}
-
-	updatedUser, err := u.GetUser(&user)
-
-	if err != nil {
-		return nil, fmt.Errorf("user repository: update user: get user: %v", err)
+	if stored.DeletingAt != nil {
+		return nil, ErrAccountDeleting
 	}
-
-	return updatedUser, nil
+	return &stored, nil
 }
 
-func (u *UserRepository) Create(user models.User) (*models.User, error) {
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer cancel()
-	user.ID = primitive.NewObjectID()
-	_, err := u.collection.InsertOne(ctx, user)
-
-	if err != nil {
-		return nil, fmt.Errorf("user repository: create user: insert one user: %v", err)
+func signInFields(user models.User, now time.Time) bson.M {
+	return bson.M{
+		"token":           user.Token,
+		"refreshToken":    user.RefreshToken,
+		"tokenExpiration": user.TokenExpirationDate,
+		"profileUrl":      user.ProfileURL,
+		"authenticatedAt": now,
 	}
-
-	createdUser, err := u.GetUser(&user)
-
-	if err != nil {
-		return nil, fmt.Errorf("user repository: create user: get user: %v", err)
-	}
-	return createdUser, nil
 }
 
-func (u *UserRepository) GetUser(user *models.User) (*models.User, error) {
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer cancel()
-	filter := bson.M{"externalId": user.ExternalID, "provider": user.Provider}
-	err := u.collection.FindOne(ctx, filter).Decode(user)
-	if err == mongo.ErrNoDocuments {
-		return nil, nil
+func profileFields(user models.User) bson.M {
+	return bson.M{
+		"email":      user.Email,
+		"name":       user.Name,
+		"firstName":  user.FirstName,
+		"lastName":   user.LastName,
+		"nickName":   user.NickName,
+		"avatarUrl":  user.AvatarURL,
+		"apiTokens":  bson.A{},
+		"spaceLimit": user.SpaceLimit,
+		"usedSpace":  user.UsedSpace,
+		"active":     user.Active,
 	}
-	if err != nil {
-		return nil, fmt.Errorf("user repository: get user: find one user: %v", err)
-	}
-	return user, nil
 }
 
 func (u *UserRepository) GetByID(id string) (*models.User, error) {
@@ -159,10 +123,13 @@ func (u *UserRepository) GetUsersByIDs(userIDs []string) ([]models.User, error) 
 func (u *UserRepository) FindUserByToken(token string) (*models.User, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-	filter := bson.M{"$or": bson.A{
-		bson.M{"token": token},
-		bson.M{"apiTokens": bson.M{"$elemMatch": bson.M{"token": token}}},
-	}}
+	filter := bson.M{
+		"$or": bson.A{
+			bson.M{"token": token},
+			bson.M{"apiTokens": bson.M{"$elemMatch": bson.M{"token": token}}},
+		},
+		"deletingAt": bson.M{"$exists": false},
+	}
 	user := models.User{}
 	err := u.collection.FindOne(ctx, filter).Decode(&user)
 	if err != nil {
@@ -348,7 +315,8 @@ func (u *UserRepository) ReserveStorage(userID primitive.ObjectID, bytes int64, 
 	defer cancel()
 
 	filter := bson.M{
-		"_id": userID,
+		"_id":        userID,
+		"deletingAt": bson.M{"$exists": false},
 		"$expr": bson.M{"$lte": bson.A{
 			bson.M{"$add": bson.A{bson.M{"$ifNull": bson.A{"$usedSpace", 0}}, bytes}},
 			spaceLimit,
@@ -535,27 +503,6 @@ func (u *UserRepository) UpdateActiveAndSpaceLimit(userID string, active *string
 	_, err = u.collection.UpdateOne(ctx, filter, update)
 	if err != nil {
 		return fmt.Errorf("user repository: update active and space limit: failed to update: %v", err)
-	}
-
-	return nil
-}
-
-func (u *UserRepository) DeleteUser(userID string) error {
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer cancel()
-
-	objID, err := primitive.ObjectIDFromHex(userID)
-
-	if err != nil {
-		return fmt.Errorf("note repository: delete user: convert id: %v", err)
-	}
-
-	filter := bson.M{"_id": objID}
-
-	_, err = u.collection.DeleteOne(ctx, filter)
-
-	if err != nil {
-		return fmt.Errorf("note repository: delete user: failed to delete: %v", err)
 	}
 
 	return nil

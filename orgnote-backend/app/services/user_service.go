@@ -53,7 +53,7 @@ func (u *UserService) FindOrCreate(user models.User) (*models.User, error) {
 	log.Info().Str("provider", user.Provider).Str("externalId", user.ExternalID).Msg("Find or create user")
 	createdUser, err := u.userRepository.CreateOrGet(user)
 	if err != nil {
-		return nil, fmt.Errorf("user service: find or create: %v", err)
+		return nil, fmt.Errorf("user service: find or create: %w", err)
 	}
 
 	if err := u.reconcileUserSubscription(createdUser); err != nil {
@@ -131,14 +131,6 @@ func (u *UserService) DeleteToken(user *models.User, tokenID string) error {
 	err := u.userRepository.DeleteAPIToken(user, tokenID)
 	if err != nil {
 		return fmt.Errorf("user service: delete token: %v", err)
-	}
-	return nil
-}
-
-func (u *UserService) DeleteUser(user *models.User) error {
-	err := u.userRepository.DeleteUser(user.ID.Hex())
-	if err != nil {
-		return fmt.Errorf("user service: delete user: %v", err)
 	}
 	return nil
 }

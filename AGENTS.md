@@ -34,7 +34,8 @@ Name what you found and reused, or state that nothing fitted.
 - English for code, identifiers, docs and commit messages.
 - Small pure functions: target ≤20 lines (hard limit 30), nesting depth ≤1, ≤3 parameters (use an options object beyond that). Files target ≤200 lines.
 - Prefer guard clauses and early returns over `else`, lookup objects over `switch`. Prefer functional array methods (`map`, `filter`, `reduce`, `forEach`) over loops wherever practical.
-- Self-documenting code: names, types and extracted functions carry the intent. Logic that needs explaining becomes a named function. Comments are rare and reserved for what code cannot say: a formula, a rare edge case, a hard external constraint. A comment or JSDoc that restates a name or signature is deleted.
+- Self-documenting code: names, types and extracted functions carry the intent. When code seems to need a comment, rename or extract until it does not.
+- Comments are the exception, one line each, kept only for what code cannot say: an external quirk (library, platform, protocol), a security reason, a formula, or an invariant a reader would otherwise "simplify" away. Everything else is deleted, including comments that restate a name, narrate steps, or describe a test scenario (the test name carries it). Doc comments on exported Go symbols and JSDoc are not required. Before review, count the comments a diff adds: if they grow with the code, cut them.
 - Named constants instead of magic values (`SCREAMING_SNAKE_CASE` for exported constants).
 - TypeScript strict mode; `unknown` + type guards instead of `any`. Prefer `undefined` over `null`.
 - Import shared helpers as `import { to, isPresent, isNullable } from 'orgnote-api/utils'`.

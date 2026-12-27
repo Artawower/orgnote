@@ -10,6 +10,7 @@ import {
 import type { CliArguments } from '../cli.js';
 import type { OrgNotePublishedConfig } from '../config.js';
 import { withSyncLock } from '../sync-lock.js';
+import { assertProfileNotForgotten } from './forget.js';
 import { createExecutor, initDependencies } from './sync.js';
 
 const base64 = (bytes?: Uint8Array) =>
@@ -94,6 +95,7 @@ export const runConflictCommand = (
   args: CliArguments
 ) =>
   withSyncLock(config.rootFolder, async () => {
+    assertProfileNotForgotten(config);
     const action = findAction(args.action);
     if (!action) throw new SyncReplanError();
     return action(await reviewContext(config), args);

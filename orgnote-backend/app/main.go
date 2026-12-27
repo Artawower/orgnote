@@ -177,6 +177,7 @@ func main() {
 		},
 	)
 
+	syncService.UseWriteFence(userRepository)
 	if historyEnabled {
 		syncService.EnableHistory(fileMetadataRepository)
 	}
@@ -186,7 +187,15 @@ func main() {
 	}, config)
 
 	handlers.RegisterSwagger(api, config)
-	handlers.RegisterAuthHandler(api, authService, userService, config, authMiddleware, activeMiddleware)
+	accountErasure := services.NewAccountErasureService(userRepository, fileMetadataRepository, blobStorage, wsHandler)
+	if err := userRepository.EnsureIdentityIndex(); err != nil {
+		log.Error().Err(err).Msg("duplicate provider identities exist; account erasure stays disabled until they are merged")
+	} else {
+		accountErasure.Enable()
+	}
+	go accountErasure.ResumeEvery(time.Minute)
+	go services.RevalidateSocketsEvery(socketRevalidation{wsHandler}, userRepository, time.Minute)
+	handlers.RegisterAuthHandler(api, authService, userService, accountErasure, config, authMiddleware, activeMiddleware)
 	versionMiddleware := handlers.NewVersionMiddleware(config.MinClientVersion)
 	handlers.RegisterSyncHandler(api, syncService, authMiddleware, accessMiddleware, versionMiddleware)
 	handlers.RegisterSystemInfoHandler(api, orgNoteMetaService)
@@ -202,3 +211,8 @@ func main() {
 		log.Fatal().Msgf("main: listen: %s", err)
 	}
 }
+
+type socketRevalidation struct{ ws *handlers.WebSocketHandler }
+
+func (r socketRevalidation) ConnectedUserIDs() []string { return r.ws.ConnectedUserIDsPruned() }
+func (r socketRevalidation) Disconnect(userID string)   { r.ws.Disconnect(userID) }

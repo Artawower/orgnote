@@ -17,6 +17,7 @@ import { buildLocalSyncProfileToml } from 'src/utils/local-sync-profile-config';
 import { getUsePackageInstructions } from 'src/constants/install-scripts';
 import { getCliInstallInstructions } from 'src/constants/cli-install-scripts';
 import { reviewSyncDeletions } from './review-sync-deletions';
+import { clearLocalData } from './clear-local-data';
 import { isSelfHostedServer } from './command-guards';
 
 type TheSettingsModalProps = {
@@ -419,6 +420,13 @@ export function getSettingsCommands(): Command[] {
       icon: 'sym_o_delete',
       group: 'settings',
       handler: reviewSyncDeletions,
+    },
+    {
+      command: I18N.CLEAR_ALL_LOCAL_DATA,
+      icon: 'sym_o_delete_forever',
+      group: 'settings',
+      description: I18N.REMOVE_LOCAL_DATA_DESCRIPTION,
+      handler: clearLocalData,
     },
     {
       command: I18N.CLEAR_SYNC_CACHE,

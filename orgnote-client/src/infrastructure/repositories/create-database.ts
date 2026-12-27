@@ -1,6 +1,8 @@
 import Dexie from 'dexie';
 import type { DbMigrations } from './migrator';
 
+export const ORGNOTE_DATABASE_NAME = 'orgnote';
+
 interface CombinedMigrations {
   [version: string]: {
     schema: { [key: string]: string };
@@ -12,7 +14,7 @@ interface CombinedMigrations {
 export function createDatabase<T extends { storeName: string; migrations: DbMigrations<any> }[]>(
   repositories: T,
 ) {
-  const db = new Dexie('orgnote');
+  const db = new Dexie(ORGNOTE_DATABASE_NAME);
 
   const getCombinedStoresSchema = (): CombinedMigrations => {
     const combinedMigrations: CombinedMigrations = {};

@@ -4,6 +4,7 @@ import (
 	"errors"
 	"orgnote/app/models"
 	"testing"
+	"time"
 
 	"go.mongodb.org/mongo-driver/bson/primitive"
 )
@@ -17,13 +18,13 @@ func resolutionFixture(t *testing.T) (*FileMetadataRepository, SyncMutation) {
 		t.Fatal(err)
 	}
 	version := 1
-	return repo, SyncMutation{Owner: owner, Generation: head.Generation, Path: "/a.org", Expected: &version, Limit: 7, Hash: "winner", Size: 7}
+	return repo, SyncMutation{Owner: owner, Generation: head.Generation, Path: "/a.org", Expected: &version, Limit: 7, Hash: "winner", Size: 7, Deadline: time.Now().Add(time.Minute)}
 }
 
 func TestSyncResolutionRace(t *testing.T) {
 	repo, change := resolutionFixture(t)
 	pin := SyncConflict{SyncConflictRef: models.SyncConflictRef{ID: "id", Path: change.Path}, Generation: change.Generation, Hash: "blob", Size: 3}
-	if _, err := repo.PinConflict(change.Owner, pin, 7); err != nil {
+	if _, err := repo.PinConflict(change.Owner, pin, 7, time.Now().Add(time.Minute)); err != nil {
 		t.Fatal(err)
 	}
 	results := make(chan error, 2)
@@ -40,7 +41,7 @@ func TestSyncResolutionRace(t *testing.T) {
 		t.Fatalf("race: %v %v", a, b)
 	}
 	verifyUsage(t, repo, change.Owner, 7)
-	if _, err := repo.PinConflict(change.Owner, pin, 7); !errors.Is(err, ErrConflictClosed) {
+	if _, err := repo.PinConflict(change.Owner, pin, 7, time.Now().Add(time.Minute)); !errors.Is(err, ErrConflictClosed) {
 		t.Fatalf("reopened: %v", err)
 	}
 }

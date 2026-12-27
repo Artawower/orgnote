@@ -3,6 +3,7 @@ package handlers
 import (
 	"orgnote/app/models"
 	"sync"
+	"time"
 
 	"github.com/gofiber/contrib/websocket"
 	"github.com/gofiber/fiber/v2"
@@ -36,11 +37,13 @@ func (c *ThreadSafeConn) WriteMessage(messageType int, data []byte) error {
 type WebSocketHandler struct {
 	mu      sync.RWMutex
 	clients map[string][]*ThreadSafeConn
+	fenced  map[string]time.Time
 }
 
 func NewWebSocketHandler() *WebSocketHandler {
 	return &WebSocketHandler{
 		clients: make(map[string][]*ThreadSafeConn),
+		fenced:  make(map[string]time.Time),
 	}
 }
 
@@ -66,7 +69,10 @@ func (h *WebSocketHandler) Handle(c *websocket.Conn) {
 	}
 
 	safeConn := &ThreadSafeConn{Conn: c, ID: socketID}
-	h.register(user.ID.Hex(), safeConn)
+	if !h.register(user.ID.Hex(), safeConn) {
+		h.closeConnection(safeConn)
+		return
+	}
 	defer func() {
 		h.unregister(user.ID.Hex(), safeConn)
 		h.closeConnection(safeConn)
@@ -76,14 +82,18 @@ func (h *WebSocketHandler) Handle(c *websocket.Conn) {
 	h.handleConnectionLoop(safeConn, user)
 }
 
-func (h *WebSocketHandler) register(userID string, c *ThreadSafeConn) {
+func (h *WebSocketHandler) register(userID string, c *ThreadSafeConn) bool {
 	h.mu.Lock()
 	defer h.mu.Unlock()
+	if _, ok := h.fenced[userID]; ok {
+		return false
+	}
 
 	if _, ok := h.clients[userID]; !ok {
 		h.clients[userID] = make([]*ThreadSafeConn, 0)
 	}
 	h.clients[userID] = append(h.clients[userID], c)
+	return true
 }
 
 func (h *WebSocketHandler) unregister(userID string, c *ThreadSafeConn) {
@@ -179,4 +189,41 @@ func (h *WebSocketHandler) handleConnectionLoop(c *ThreadSafeConn, user *models.
 func RegisterWebSocketHandler(app fiber.Router, authMiddleware fiber.Handler, wsHandler *WebSocketHandler) {
 	app.Use(WebSocketPrefix, wsHandler.Middleware(), authMiddleware)
 	app.Get(WebSocketPrefix+"/events", websocket.New(wsHandler.Handle))
+}
+
+func (h *WebSocketHandler) Disconnect(userID string) {
+	h.mu.Lock()
+	h.fenced[userID] = time.Now()
+	conns := append([]*ThreadSafeConn(nil), h.clients[userID]...)
+	h.mu.Unlock()
+	for _, c := range conns {
+		h.closeConnection(c)
+	}
+}
+
+const fenceTTL = time.Hour
+
+func (h *WebSocketHandler) ConnectedUserIDs() []string {
+	h.mu.RLock()
+	defer h.mu.RUnlock()
+	ids := make([]string, 0, len(h.clients))
+	for id := range h.clients {
+		ids = append(ids, id)
+	}
+	return ids
+}
+
+func (h *WebSocketHandler) pruneFences(now time.Time) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	for id, at := range h.fenced {
+		if now.Sub(at) > fenceTTL {
+			delete(h.fenced, id)
+		}
+	}
+}
+
+func (h *WebSocketHandler) ConnectedUserIDsPruned() []string {
+	h.pruneFences(time.Now())
+	return h.ConnectedUserIDs()
 }

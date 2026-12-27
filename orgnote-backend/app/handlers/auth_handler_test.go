@@ -2,11 +2,14 @@ package handlers
 
 import (
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
 	"orgnote/app/models"
+	"orgnote/app/services"
 	"testing"
+	"time"
 
 	"github.com/gofiber/fiber/v2"
 )
@@ -143,4 +146,62 @@ func TestCreateToken_ReturnsUnauthorizedWhenUserIsNil(t *testing.T) {
 	}
 
 	assertUnauthorizedResponse(t, resp)
+}
+
+type fakeEraser struct {
+	err    error
+	token  string
+	called bool
+}
+
+func (f *fakeEraser) Request(_ *models.User, token string, _ time.Time) error {
+	f.called, f.token = true, token
+	return f.err
+}
+
+func deleteAccount(t *testing.T, eraser *fakeEraser, bearer string) int {
+	t.Helper()
+	app := setupTestApp(withUser(&models.User{Token: "sign-in-token"}))
+	app.Delete("/auth/account", (&AuthHandler{erasure: eraser}).DeleteUserAccount)
+	req := httptest.NewRequest("DELETE", "/auth/account", nil)
+	req.Header.Set("Authorization", "Bearer "+bearer)
+	resp, err := app.Test(req)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	return resp.StatusCode
+}
+
+func TestDeleteUserAccount_AcceptsErasureForTheSignInToken(t *testing.T) {
+	eraser := &fakeEraser{}
+	if status := deleteAccount(t, eraser, "sign-in-token"); status != fiber.StatusAccepted {
+		t.Fatalf("expected 202, got %d", status)
+	}
+	if eraser.token != "sign-in-token" {
+		t.Fatal("the presented bearer must be passed to the erasure check")
+	}
+}
+
+func TestDeleteUserAccount_MapsReauthRequiredTo403(t *testing.T) {
+	eraser := &fakeEraser{err: services.ErrReauthRequired}
+	if status := deleteAccount(t, eraser, "api-token"); status != fiber.StatusForbidden {
+		t.Fatalf("expected 403, got %d", status)
+	}
+	if !eraser.called || eraser.token != "api-token" {
+		t.Fatal("the API token must reach the erasure check, which rejects it")
+	}
+}
+
+func TestDeleteUserAccount_ReportsFailureToStartErasure(t *testing.T) {
+	eraser := &fakeEraser{err: errors.New("mongo unavailable")}
+	if status := deleteAccount(t, eraser, "sign-in-token"); status != fiber.StatusInternalServerError {
+		t.Fatalf("expected 500, got %d", status)
+	}
+}
+
+func TestDeleteUserAccount_Returns503WhileErasureIsDisabled(t *testing.T) {
+	eraser := &fakeEraser{err: services.ErrErasureUnavailable}
+	if status := deleteAccount(t, eraser, "sign-in-token"); status != fiber.StatusServiceUnavailable {
+		t.Fatalf("expected 503, got %d", status)
+	}
 }
