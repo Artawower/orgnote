@@ -84,3 +84,16 @@ test('createExecutor distinguishes rejected writes from file version conflicts',
   const executor = createExecutor({ sync: { deleteFile } } as unknown as Api);
   await expect(executor.deleteRemote('/a.org', 1)).rejects.toThrow(SyncReviewRequiredError);
 });
+
+test('createExecutor prepares the Org parser for a conflicting upload', async () => {
+  const { isParserReady } = await import('orgnote-api/parser');
+  const uploadFile = vi.fn().mockRejectedValue(Object.assign(new TypeError('version mismatch'), {
+    isAxiosError: true,
+    response: { status: 409, data: { serverVersion: 2 } },
+  }));
+  const executor = createExecutor({ sync: { uploadFile } } as unknown as Api);
+  const content = new TextEncoder().encode('* Example');
+  const file = { path: '/a.org', size: content.length, mtime: 1, content, contentHash: await hashContent(content) };
+  expect(await executor.upload(file, 1)).toMatchObject({ status: 'conflict' });
+  expect(isParserReady()).toBe(true);
+});

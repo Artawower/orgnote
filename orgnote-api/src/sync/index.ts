@@ -57,6 +57,7 @@ export type {
 } from './download-response';
 export {
   recoverState,
+  protectDeletionSources,
   withDeletionHolds,
   reviewHeldDeletions,
 } from './recovery';

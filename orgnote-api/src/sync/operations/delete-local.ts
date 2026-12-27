@@ -1,3 +1,4 @@
+import { checkMoveDestination } from '../move';
 import type { PlannedDeletion, SyncedFile, SyncContext } from '../types';
 import { SyncReplanError, withSyncPathLock } from '../guard';
 import { archiveLocal, assertCurrent, checkLocal } from './local';
@@ -39,7 +40,10 @@ export const processDeleteLocal = async (
     const { path, version, localHash } = file;
     const stored = await ctx.state.getFile(path);
     if (!canApplyDeletion(file, stored)) throw new SyncReplanError();
-    if (localHash) await archiveLocal(path, localHash, ctx);
+    if (localHash) {
+      await checkMoveDestination(file, stored, ctx);
+      await archiveLocal(path, localHash, ctx);
+    }
     await checkLocal(path, undefined, ctx);
     await confirmDeletion(path, version, ctx);
   });

@@ -109,3 +109,40 @@ test('processDeleteRemote checks for recreation even after explicit review', asy
   expect(await ctx.state.getFile(path)).toMatchObject({ version: 2, deleted: true });
   expect(await ctx.state.getFile(path)).not.toHaveProperty('deletionHeld');
 });
+
+test('processDeleteRemote requires the matching destination acknowledgement before removing a move source', async () => {
+  const ctx = createContext();
+  const source = await ctx.track();
+  const move = { ...deletion, movedTo: '/new.org' };
+  await expect(processDeleteRemote(move, ctx)).rejects.toThrow(SyncReplanError);
+  await ctx.track('changed', move.movedTo);
+  await expect(processDeleteRemote(move, ctx)).rejects.toThrow(SyncReplanError);
+  expect(ctx.executor.deleteRemote).not.toHaveBeenCalled();
+  await ctx.state.setFile(move.movedTo, source);
+  await ctx.save('A', 1, move.movedTo);
+  ctx.executor.deleteRemote.mockResolvedValue({ status: 'ok', version: 2 });
+  await processDeleteRemote(move, ctx);
+  expect(ctx.executor.deleteRemote).toHaveBeenCalledWith(path, 1);
+});
+
+test('processDeleteLocal keeps the original when a downloaded move target changes', async () => {
+  const ctx = createContext();
+  const source = await ctx.track();
+  const move = { path, version: 2, localHash: source.contentHash, movedTo: '/new.org' };
+  await ctx.save('A');
+  await ctx.track('A', move.movedTo);
+  await ctx.save('changed', 1, move.movedTo);
+  await expect(processDeleteLocal(move, ctx)).rejects.toThrow(SyncReplanError);
+  expect(await ctx.fs.readFile(path)).toBe('A');
+  await ctx.save('A', 1, move.movedTo);
+  await processDeleteLocal(move, ctx);
+  expect(await ctx.fs.fileInfo(path)).toBeUndefined();
+});
+
+test('processDeleteLocal can acknowledge both paths absent after an interrupted move', async () => {
+  const ctx = createContext();
+  const source = await ctx.track();
+  await ctx.state.setFile(path, { ...source, pendingMoveTo: '/new.org' });
+  await processDeleteLocal({ path, version: 2 }, ctx);
+  expect(await ctx.state.getFile(path)).toMatchObject({ deleted: true, version: 2 });
+});

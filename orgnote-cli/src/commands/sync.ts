@@ -1,3 +1,4 @@
+import { prepareOrgMerge } from '../adapters/org-merge-parser.js';
 import { join } from 'node:path';
 import { conflictDirectory, createFileConflictStore } from '../adapters/conflict-store.js';
 import type {
@@ -19,6 +20,7 @@ import {
   processDownload,
   processDeleteLocal,
   processDeleteRemote,
+  protectDeletionSources,
   recoverState,
   recoverConflicts,
   replicateConflicts,
@@ -74,7 +76,9 @@ const uploadFile =
       return { status: 'ok', version: result.value.data.data.version };
     }
 
-    return resolveSyncWriteError(result.error, 'upload');
+    const conflict = resolveSyncWriteError(result.error, 'upload');
+    if (file.path.endsWith('.org')) prepareOrgMerge();
+    return conflict;
   };
 
 const fetchFileContent =
@@ -321,8 +325,8 @@ const runPlan = async (
 ): Promise<SyncStats> => {
   // A stale retry rehashes everything: the stat shortcut may be what went stale.
   const { plan, serverTime, verifiedAt } = await buildSyncPlan(deps, !allowRetry);
+  await protectDeletionSources(plan, deps.state);
   if (plan.heldDeletions?.length) {
-    await deps.state.holdDeletions(plan.heldDeletions.map((file) => file.path));
     if (deps.confirmDeletions) await reviewHeldDeletions(plan, deps.confirmDeletions);
   }
   logPlanSummary(plan);
