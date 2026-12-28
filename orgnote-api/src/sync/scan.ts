@@ -26,6 +26,11 @@ const DEFAULT_IGNORE_PATTERNS = [
 type IgnoreMatcher = (input: string) => boolean;
 type ShouldIgnorePath = (path: string) => boolean;
 
+// Patterns stay raw (normalising would change bracket classes); paths are tried in every spelling.
+const spellings = (text: string): string[] => [
+  ...new Set([text, text.normalize('NFC'), text.normalize('NFD')]),
+];
+
 const compileMatchers = (patterns: string[]): IgnoreMatcher[] =>
   patterns.map((pattern) => picomatch(pattern, { dot: true }));
 
@@ -38,7 +43,10 @@ export const createSyncPathIgnore = (
   ]);
 
   return (path: string): boolean =>
-    isSyncConflictPath(path) || shouldIgnore(toRelativePath(path), matchers);
+    isSyncConflictPath(path) ||
+    spellings(toRelativePath(path)).some((spelling) =>
+      shouldIgnore(spelling, matchers)
+    );
 };
 
 const syncPathParts = (path: string): string[] =>

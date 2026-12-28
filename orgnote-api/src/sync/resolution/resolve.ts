@@ -6,6 +6,7 @@ import {
   assertCurrent,
   checkLocal,
   replaceLocal,
+  stableMtime,
 } from '../operations/local';
 import { confirm, snapshot } from '../operations/snapshot';
 import type { UploadSnapshot } from '../types';
@@ -65,7 +66,7 @@ const apply = async (
   await checkLocal(path, workingHash, ctx);
   if (file) {
     await replaceLocal({ path, localHash: workingHash }, file.content, ctx);
-    file.mtime = (await ctx.fs.fileInfo(path))?.mtime ?? 0;
+    file.mtime = await stableMtime(path, file.contentHash, ctx);
     await confirm(file, version, ctx);
   } else {
     if (workingHash) await archiveLocal(path, workingHash, ctx);

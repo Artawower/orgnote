@@ -131,6 +131,13 @@ async function runForget(config: OrgNotePublishedConfig, options: CliArguments):
   process.exitCode = EXIT_CODE_FAILURE;
 }
 
+// Name and code only: HTTP errors carry the bearer token and file-system messages carry local paths.
+const describeCause = (error: unknown): string => {
+  if (!(error instanceof Error)) return typeof error;
+  const code = (error as { code?: unknown }).code;
+  return typeof code === 'string' ? `${error.name}: ${code}` : error.name;
+};
+
 function reportCommandError(
   error: unknown,
   config: OrgNotePublishedConfig
@@ -138,7 +145,7 @@ function reportCommandError(
   const logger = getLogger(config);
   const message = `Command execution failed: ${prettifyHttpError(error)}`;
   logger.error(message);
-  logger.debug('Cause: %o', error);
+  logger.debug('Cause: %s', describeCause(error));
   if (config.logPath) {
     appendFileSync(resolveHome(config.logPath), `${message}\n`);
   }

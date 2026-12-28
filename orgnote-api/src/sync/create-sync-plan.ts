@@ -6,6 +6,7 @@ import { runWithConcurrency } from '../utils/run-with-concurrency';
 import type {
   CreateSyncPlanParams,
   LocalFile,
+  RemoteFile,
   SyncPlan,
   SyncStateData,
 } from './types';
@@ -22,8 +23,7 @@ const BULK_DELETE_COUNT = 10;
 
 const readHash = async (fs: CreateSyncPlanParams['fs'], file: LocalFile) => {
   const content = await fs.readFile(file.path, 'binary');
-  if (!(content instanceof Uint8Array))
-    throw new SyncScanError('binaryRead');
+  if (!(content instanceof Uint8Array)) throw new SyncScanError('binaryRead');
   return hashContent(content);
 };
 
@@ -130,6 +130,23 @@ const feedOptions = (
   };
 };
 
+// The server stores NFC paths while macOS names files in NFD: a remote path takes the spelling of
+// the one file on disk it matches. Absent or doubled spellings stay unaliased, so quarantine blocks them.
+const toLocalSpellings = (
+  remoteFiles: RemoteFile[],
+  localPaths: string[]
+): RemoteFile[] => {
+  const spellings = new Map<string, Set<string>>();
+  localPaths.forEach((path) => {
+    const key = path.normalize('NFC');
+    spellings.set(key, (spellings.get(key) ?? new Set()).add(path));
+  });
+  return remoteFiles.map((file) => {
+    const [only, ...others] = spellings.get(file.path.normalize('NFC')) ?? [];
+    return only && !others.length ? { ...file, path: only } : file;
+  });
+};
+
 const observations = async (
   params: CreateSyncPlanParams,
   state: SyncStateData
@@ -154,7 +171,10 @@ const observations = async (
     blocked: tree.blocked,
     directories: tree.directories,
     deletedLocally,
-    remoteFiles,
+    remoteFiles: toLocalSpellings(
+      remoteFiles,
+      tree.files.map((file) => file.path)
+    ),
     feed,
     ignore,
   };

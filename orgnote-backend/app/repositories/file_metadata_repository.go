@@ -446,3 +446,8 @@ func (r *FileMetadataRepository) GetTotalSize(userID primitive.ObjectID) (int64,
 func normalizePath(path string) string {
 	return norm.NFC.String(path)
 }
+
+// SamePath keeps case significant but treats NFC and NFD spellings as one path.
+func SamePath(a, b string) bool {
+	return normalizePath(a) == normalizePath(b)
+}

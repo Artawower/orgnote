@@ -1,5 +1,6 @@
 export { inspectConflict, type ConflictReview } from './resolution/review';
 export { resolveConflict, type ConflictResolution } from './resolution/resolve';
+export { settleIdenticalConflicts } from './resolution/settle';
 export type { ReviewContext } from './resolution/remote';
 export { replicateConflicts } from './conflict-replication';
 export { revisionReader } from './revision';

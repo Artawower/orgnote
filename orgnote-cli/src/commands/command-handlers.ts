@@ -5,6 +5,7 @@ import { OrgNotePublishedConfig } from '../config.js';
 import { backupDirectory } from '../backup.js';
 import { validateConfig } from './validate-config.js';
 import { syncFiles } from './sync.js';
+import { settleConflictsAlreadyEqual } from './conflicts.js';
 import { assertProfileNotForgotten } from './forget.js';
 
 export enum CliCommand {
@@ -59,6 +60,7 @@ registerCommand(
     if (!config) {
       throw new Error('Config is required for sync');
     }
+    await settleConflictsAlreadyEqual(config);
     const stats = await syncFiles(
       config,
       reviewDeletions ? confirmDeletions : undefined

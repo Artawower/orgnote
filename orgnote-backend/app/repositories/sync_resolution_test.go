@@ -67,3 +67,29 @@ func TestSyncResolutionWithoutPin(t *testing.T) {
 	}
 	verifyUsage(t, repo, change.Owner, 14)
 }
+
+func TestSyncReplicaResolutionAcceptsADecomposedSpellingOfTheSamePath(t *testing.T) {
+	repo, change := resolutionFixture(t)
+	change.Path = "/caf\u00e9.org"
+	change.Limit = 14
+	*change.Expected = 0
+	if _, err := repo.ResolveConflict("create", change); err != nil {
+		t.Fatal(err)
+	}
+	change.Path = "/café.org"
+	*change.Expected = 1
+	receipt, err := repo.ResolveConflict("decomposed", change)
+	if err != nil || receipt.Version != 1 {
+		t.Fatalf("decomposed spelling: %v %v", receipt, err)
+	}
+	change.Path = "/CAF\u00c9.org"
+	if _, err := repo.ResolveConflict("case", change); !errors.Is(err, ErrVersionMismatch) {
+		t.Fatalf("case must stay significant: %v", err)
+	}
+}
+
+func TestSamePathTreatsNormalizationButNotCaseAsEqual(t *testing.T) {
+	if !SamePath("/café.org", "/café.org") || SamePath("/a.org", "/A.org") {
+		t.Fatal("SamePath")
+	}
+}

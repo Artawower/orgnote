@@ -1,8 +1,9 @@
 import axios, { AxiosError } from 'axios';
 import { expect, test, vi } from 'vitest';
-import { preserveConflict } from '../operations/pin-conflict';
+import { makeRecord, preserveConflict } from '../operations/pin-conflict';
 import { inspectConflict } from '../resolution/review';
 import { resolveConflict } from '../resolution/resolve';
+import { settleIdenticalConflicts } from '../resolution/settle';
 import { recoverConflicts } from '../conflict-store';
 import { SyncConflictError, SyncReplanError } from '../guard';
 import {
@@ -232,4 +233,165 @@ test('resolveConflict distinguishes confirmed absence from a missing blob before
   });
   await resolveConflict(ctx, { id, token, choice: 'local' });
   expect((await ctx.state.getFile(path))?.version).toBe(1);
+});
+
+const serverHolds = async (
+  ctx: Awaited<ReturnType<typeof setup>>['ctx'],
+  get: Awaited<ReturnType<typeof setup>>['get'],
+  text: string
+) => {
+  const head = await response(text, 3);
+  get.mockImplementation(async (url) =>
+    url.endsWith('/decision') ? { status: 204 } : head
+  );
+  return ctx;
+};
+
+test('settleIdenticalConflicts resolves a conflict once the server holds the local bytes, through the server decision', async () => {
+  const { ctx, id, get, post } = await setup();
+  await serverHolds(ctx, get, 'local');
+  post.mockImplementation(async (_url, _body, config) => ({
+    status: 200,
+    data: {
+      path,
+      expected: 3,
+      version: 3,
+      hash: (config?.params as { outcome: string }).outcome,
+    },
+  }));
+
+  expect(await settleIdenticalConflicts(ctx)).toEqual({
+    settled: 1,
+    failed: 0,
+  });
+
+  expect(post).toHaveBeenCalledWith(
+    '/sync/conflicts/resolve',
+    expect.anything(),
+    expect.objectContaining({
+      params: expect.objectContaining({
+        id,
+        version: 3,
+        outcome: await hash('local'),
+      }),
+    })
+  );
+  expect((await ctx.conflicts.read(id)).manifest.status).toBe('resolved');
+  expect(await ctx.state.getFile(path)).toMatchObject({
+    status: 'synced',
+    version: 3,
+    contentHash: await hash('local'),
+  });
+});
+
+test('settleIdenticalConflicts leaves a conflict open while the sides differ', async () => {
+  const { ctx, id, post } = await setup();
+
+  expect(await settleIdenticalConflicts(ctx)).toEqual({
+    settled: 0,
+    failed: 0,
+  });
+
+  expect(post).not.toHaveBeenCalled();
+  expect((await ctx.conflicts.read(id)).manifest.status).toBe('open');
+});
+
+test('settleIdenticalConflicts reports a failed resolution and keeps the conflict open', async () => {
+  const { ctx, id, get, post } = await setup();
+  await serverHolds(ctx, get, 'local');
+  post.mockResolvedValue({ status: 409, data: {} });
+
+  expect(await settleIdenticalConflicts(ctx)).toEqual({
+    settled: 0,
+    failed: 1,
+  });
+  expect((await ctx.conflicts.read(id)).manifest.status).toBe('open');
+});
+
+test('settleIdenticalConflicts leaves a legacy conflict without a generation for manual review', async () => {
+  const { ctx, id, get, post } = await setup('local', 'remote', false);
+  await serverHolds(ctx, get, 'local');
+
+  expect(await settleIdenticalConflicts(ctx)).toEqual({
+    settled: 0,
+    failed: 0,
+  });
+
+  expect(post).not.toHaveBeenCalled();
+  expect((await ctx.conflicts.read(id)).manifest.status).toBe('open');
+});
+
+test('settleIdenticalConflicts never pins a refreshed snapshot for a conflict decided elsewhere', async () => {
+  const { ctx, id, get } = await setup();
+  await ctx.save('later edit');
+  get.mockImplementation(async (url) =>
+    url.endsWith('/decision')
+      ? {
+          status: 200,
+          data: { path, expected: 2, version: 3, hash: await hash('remote') },
+        }
+      : response('remote', 3)
+  );
+
+  expect(await settleIdenticalConflicts(ctx)).toEqual({
+    settled: 0,
+    failed: 0,
+  });
+
+  expect((await ctx.conflicts.list()).map((m) => m.id)).toEqual([id]);
+  expect((await ctx.state.getFile(path))?.conflictId).toBe(id);
+});
+
+test('settleIdenticalConflicts stops at the first unreachable server instead of trying every conflict', async () => {
+  const { ctx, get } = await setup();
+  const second = await makeRecord(
+    { ...(await remoteFile('other')), path: '/other.org' },
+    { local: bytes('mine'), remote: bytes('other') },
+    { binding: ctx.conflicts.binding, generation: 'first' }
+  );
+  await ctx.conflicts.pin(second);
+  get.mockClear();
+  get.mockRejectedValue(new AxiosError('offline'));
+
+  expect(await settleIdenticalConflicts(ctx)).toEqual({
+    settled: 0,
+    failed: 0,
+  });
+  expect(get).toHaveBeenCalledTimes(1);
+});
+
+test('settleIdenticalConflicts never pairs the settled hash with an mtime the file changed under', async () => {
+  const { ctx, get, post } = await setup();
+  await serverHolds(ctx, get, 'local');
+  post.mockImplementation(async (_url, _body, config) => ({
+    status: 200,
+    data: {
+      path,
+      expected: 3,
+      version: 3,
+      hash: (config?.params as { outcome: string }).outcome,
+    },
+  }));
+  const fileInfo = ctx.fs.fileInfo.bind(ctx.fs);
+  let tick = 100;
+  vi.spyOn(ctx.fs, 'fileInfo').mockImplementation(async (p) => {
+    const info = await fileInfo(p);
+    return info && { ...info, mtime: (tick += 1) };
+  });
+
+  expect(await settleIdenticalConflicts(ctx)).toEqual({
+    settled: 1,
+    failed: 0,
+  });
+
+  expect((await ctx.state.getFile(path))?.mtime).toBe(0);
+});
+
+test('settleIdenticalConflicts does not contact the server for legacy conflicts', async () => {
+  const { ctx, get } = await setup('local', 'remote', false);
+  get.mockClear();
+
+  await settleIdenticalConflicts(ctx);
+
+  expect(get).not.toHaveBeenCalled();
 });

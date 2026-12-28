@@ -1,3 +1,4 @@
+import { AxiosError, AxiosHeaders } from 'axios';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
@@ -191,11 +192,25 @@ test('commandHandler forget --check exits 1, not 3, when the profile status cann
 
 test('commandHandler logs the underlying cause at debug level when a command fails', async () => {
   getConfigMock.mockResolvedValue(createConfig());
-  const cause = new Error('Could not locate the bindings file');
+  const cause = Object.assign(new Error('ENOENT: no such file, open /home/fixture/vault/note.org'), { code: 'ENOENT' });
   handleCommandMock.mockRejectedValue(cause);
 
   await commandHandler('sync', {});
 
   expect(logger.error).toHaveBeenCalledWith('Command execution failed: check configuration and filesystem access');
-  expect(logger.debug).toHaveBeenCalledWith('Cause: %o', cause);
+  expect(logger.debug).toHaveBeenCalledWith('Cause: %s', 'Error: ENOENT');
+  expect(JSON.stringify(logger.debug.mock.calls)).not.toContain('/home/fixture');
+});
+
+test('commandHandler never logs the request credentials of a failed HTTP call', async () => {
+  getConfigMock.mockResolvedValue(createConfig());
+  const cause = new AxiosError('Request failed with status code 403', 'ERR_BAD_REQUEST', {
+    headers: new AxiosHeaders({ Authorization: 'Bearer fixture-secret' }),
+  });
+  handleCommandMock.mockRejectedValue(cause);
+
+  await commandHandler('sync', {});
+
+  expect(logger.debug).toHaveBeenCalledWith('Cause: %s', 'AxiosError: ERR_BAD_REQUEST');
+  expect(JSON.stringify(logger.debug.mock.calls)).not.toContain('fixture-secret');
 });

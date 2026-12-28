@@ -7,7 +7,8 @@ import {
 import { SyncConflictError, SyncReplanError } from '../guard';
 import type { RemoteFile, SyncContext, SyncedFile } from '../types';
 import { hashContent } from '../utils/content-hash';
-import { assertCurrent, checkLocal } from './local';
+import { assertCurrent, checkLocal, stableMtime } from './local';
+import { confirm, snapshot } from './snapshot';
 
 const baseReference = (stored: SyncedFile | null, generation?: string) =>
   stored?.version && stored.baseGeneration === generation
@@ -42,17 +43,33 @@ export const makeRecord = async (
   return { ...sides, manifest: { ...data, id: await conflictId(data) } };
 };
 
+const sameBytes = async (local: Uint8Array, remote?: Uint8Array) =>
+  remote !== undefined &&
+  (await hashContent(local)) === (await hashContent(remote));
+
+const settleMatchingSides = async (
+  file: RemoteFile,
+  local: Uint8Array,
+  ctx: SyncContext
+) => {
+  const settled = await snapshot(file.path, local);
+  settled.mtime = await stableMtime(file.path, settled.contentHash, ctx);
+  await confirm(settled, file.version, ctx);
+};
+
 export const preserveConflict = async (
   file: RemoteFile,
   remote: Uint8Array | undefined,
   ctx: SyncContext
-): Promise<never> => {
+): Promise<void> => {
   const { path, localHash } = file;
   const { state, conflicts } = ctx;
   if (!conflicts) throw new ConflictStorageError();
   const stored = await state.getFile(path);
   if (stored?.status === 'conflict') throw new SyncConflictError();
   const local = await checkLocal(path, localHash, ctx);
+  if (file.version > 0 && local && (await sameBytes(local, remote)))
+    return settleMatchingSides(file, local, ctx);
   const { generation } = await state.get();
   const record = await makeRecord(
     file,

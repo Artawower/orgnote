@@ -84,3 +84,23 @@ test('recoverConflicts quarantines a known path with damaged bytes without block
   });
   expect(await ctx.fs.readFile(path)).toBe('local');
 });
+
+test('preserveConflict confirms the server version instead of pinning when both sides are identical', async () => {
+  const ctx = createContext();
+  await ctx.track('base');
+  const { contentHash } = await ctx.save('same');
+
+  await preserveConflict(
+    await remoteFile('same', contentHash),
+    bytes('same'),
+    ctx
+  );
+
+  expect(await ctx.conflicts.list()).toEqual([]);
+  expect(await ctx.state.getFile(path)).toMatchObject({
+    status: 'synced',
+    version: 2,
+    contentHash,
+  });
+  expect((await ctx.baseStore.get(path))?.version).toBe(2);
+});

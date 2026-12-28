@@ -8,9 +8,10 @@ import type { SyncStats } from './sync.js';
 import { backupDirectory } from '../backup.js';
 import { CliCommand, handleCommand } from './command-handlers.js';
 
-const { syncFilesMock } = vi.hoisted(() => ({ syncFilesMock: vi.fn() }));
+const { syncFilesMock, settleMock } = vi.hoisted(() => ({ syncFilesMock: vi.fn(), settleMock: vi.fn() }));
 
 vi.mock('./sync.js', () => ({ syncFiles: syncFilesMock }));
+vi.mock('./conflicts.js', () => ({ settleConflictsAlreadyEqual: settleMock }));
 vi.mock('../backup.js', () => ({ backupDirectory: vi.fn() }));
 
 const config = {
@@ -86,4 +87,18 @@ test('handleCommand rejects an alias of a busy root before backup, then releases
   });
   syncFilesMock.mockResolvedValue(createStats(0));
   expect(await handleCommand(CliCommand.Sync, other, alias)).toEqual({ success: true });
+});
+
+test('handleCommand closes conflicts the server already matches before planning a sync', async () => {
+  const order: string[] = [];
+  settleMock.mockImplementation(async () => void order.push('settle'));
+  syncFilesMock.mockImplementation(async () => {
+    order.push('sync');
+    return createStats(0);
+  });
+
+  await handleCommand(CliCommand.Sync, config, config.rootFolder);
+
+  expect(order).toEqual(['settle', 'sync']);
+  expect(settleMock).toHaveBeenCalledWith(config);
 });

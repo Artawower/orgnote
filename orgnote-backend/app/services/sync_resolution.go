@@ -80,7 +80,7 @@ func (s *SyncService) prepareResolution(change repositories.SyncMutation, pin *r
 	if err != nil {
 		return err
 	}
-	if current != nil && current.Path != change.Path {
+	if current != nil && !repositories.SamePath(current.Path, change.Path) {
 		return ErrVersionMismatch
 	}
 	if current != nil && current.DeletedAt == nil && current.ContentHash == change.Hash {

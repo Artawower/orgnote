@@ -685,7 +685,11 @@ const syncedEntry = async (bytes: Uint8Array): Promise<SyncedFile> => ({
   syncedAt: '2024-01-01T00:00:00Z',
 });
 
-const diskEntry = (path: string, size: number, mtime = OLD_MTIME): DiskFile => ({
+const diskEntry = (
+  path: string,
+  size: number,
+  mtime = OLD_MTIME
+): DiskFile => ({
   name: path.slice(1),
   path,
   type: 'file',
@@ -697,11 +701,18 @@ test('createSyncPlan reuses verified hashes and reads only files whose stat chan
   const kept = new TextEncoder().encode('kept');
   const saved = new TextEncoder().encode('saved');
   const fs = createFsMock(
-    [diskEntry('/kept.org', kept.length), diskEntry('/saved.org', saved.length, OLD_MTIME + 1)],
-    async (path) => (path === '/kept.org' ? kept : new TextEncoder().encode('saved!'))
+    [
+      diskEntry('/kept.org', kept.length),
+      diskEntry('/saved.org', saved.length, OLD_MTIME + 1),
+    ],
+    async (path) =>
+      path === '/kept.org' ? kept : new TextEncoder().encode('saved!')
   );
   const state = createMemorySyncState({
-    files: { '/kept.org': await syncedEntry(kept), '/saved.org': await syncedEntry(saved) },
+    files: {
+      '/kept.org': await syncedEntry(kept),
+      '/saved.org': await syncedEntry(saved),
+    },
   });
   const plan = await createSyncPlan({
     fs,
@@ -728,13 +739,19 @@ test('createSyncPlan full verification catches a same-size same-mtime edit that 
     reuseVerifiedHashes: true,
   });
   expect(reused.toUpload).toEqual([]);
-  const verified = await createSyncPlan({ ...options, state: createMemorySyncState({ files }) });
+  const verified = await createSyncPlan({
+    ...options,
+    state: createMemorySyncState({ files }),
+  });
   expect(verified.toUpload.map((file) => file.path)).toEqual(['/a.org']);
 });
 
 test('createSyncPlan with reused hashes still detects deletions from the full listing', async () => {
   const bytes = new TextEncoder().encode('gone');
-  const fs = createFsMock([diskEntry('/kept.org', bytes.length)], async () => bytes);
+  const fs = createFsMock(
+    [diskEntry('/kept.org', bytes.length)],
+    async () => bytes
+  );
   const state = createMemorySyncState({
     files: {
       '/gone.org': await syncedEntry(bytes),
@@ -756,10 +773,22 @@ const watchedVault = async (changes: RemoteFile[] = []) => {
   const path = '/notes/a.org';
   const other = '/other/b.org';
   const contentHash = await hashContent(new Uint8Array([1]));
-  const tracked: SyncedFile = { status: 'synced', version: 1, mtime: 1, size: 1, contentHash };
-  const state = createMemorySyncState({ files: { [path]: tracked, [other]: tracked } });
+  const tracked: SyncedFile = {
+    status: 'synced',
+    version: 1,
+    mtime: 1,
+    size: 1,
+    contentHash,
+  };
+  const state = createMemorySyncState({
+    files: { [path]: tracked, [other]: tracked },
+  });
   const entry = (path: string, type: DiskFile['type']): DiskFile => ({
-    path, type, name: path.split('/').at(-1)!, size: 1, mtime: 1,
+    path,
+    type,
+    name: path.split('/').at(-1)!,
+    size: 1,
+    mtime: 1,
   });
   const dirs: Record<string, DiskFile[]> = {
     '/': [entry('/notes', 'directory'), entry('/other', 'directory')],
@@ -768,7 +797,14 @@ const watchedVault = async (changes: RemoteFile[] = []) => {
   };
   const fs = createFsMock([], async () => new Uint8Array([2]));
   fs.readDir = vi.fn(async (dir: string) => dirs[dir]!);
-  const params = { fs, state, api: createSyncApiMock(changes), rootPath: '/', reuseVerifiedHashes: true, changedPaths: [path] };
+  const params = {
+    fs,
+    state,
+    api: createSyncApiMock(changes),
+    rootPath: '/',
+    reuseVerifiedHashes: true,
+    changedPaths: [path],
+  };
   return { params, dirs, path, other };
 };
 
@@ -777,7 +813,7 @@ test('createSyncPlan rehashes watched same-stat edits without treating skipped p
   const plan = await createSyncPlan(params);
   expect(params.fs.readDir).toHaveBeenCalledTimes(2);
   expect(params.fs.readFile).toHaveBeenCalledTimes(1);
-  expect(plan.toUpload.map(file => file.path)).toEqual([path]);
+  expect(plan.toUpload.map((file) => file.path)).toEqual([path]);
   expect(plan.toDeleteRemote).toEqual([]);
 });
 
@@ -790,23 +826,32 @@ test('createSyncPlan confirms a missing watched path with a complete listing', a
 });
 
 test('createSyncPlan expands watched scans on remote changes and retains same-stat hints', async () => {
-  const { params, path, other } = await watchedVault([{
-    path: '/other/b.org', version: 2, deleted: true, updatedAt: '2024-01-01T00:00:00Z',
-  }]);
+  const { params, path, other } = await watchedVault([
+    {
+      path: '/other/b.org',
+      version: 2,
+      deleted: true,
+      updatedAt: '2024-01-01T00:00:00Z',
+    },
+  ]);
   const plan = await createSyncPlan(params);
-  expect(plan.toUpload.map(file => file.path)).toEqual([path]);
-  expect(plan.toDeleteLocal.map(file => file.path)).toEqual([other]);
+  expect(plan.toUpload.map((file) => file.path)).toEqual([path]);
+  expect(plan.toDeleteLocal.map((file) => file.path)).toEqual([other]);
 });
 
 test('createSyncPlan full verification repairs missed same-stat events outside the watched subtree', async () => {
   const { params, other } = await watchedVault();
   const plan = await createSyncPlan({ ...params, reuseVerifiedHashes: false });
-  expect(plan.toUpload.map(file => file.path)).toContain(other);
+  expect(plan.toUpload.map((file) => file.path)).toContain(other);
 });
 
 test('createSyncPlan refuses aliases beside a watched file instead of narrowing them away', async () => {
   const { params, dirs, path } = await watchedVault();
-  dirs['/notes']!.push({ ...dirs['/notes']![0]!, path: '/notes/A.org', name: 'A.org' });
+  dirs['/notes']!.push({
+    ...dirs['/notes']![0]!,
+    path: '/notes/A.org',
+    name: 'A.org',
+  });
   const plan = await createSyncPlan(params);
   expect(plan.blocked).toContain(path);
   expect(plan.toUpload).toEqual([]);
@@ -828,8 +873,13 @@ test('createSyncPlan pairs an unchanged move but holds a possible move with edit
   const original = await syncedEntry(await bytes());
   const state = createMemorySyncState({ files: { '/old.org': original } });
   const params = { state, api: createSyncApiMock(), rootPath: '/' };
-  const moved = await createSyncPlan({ ...params, fs: createFsMock([entry], bytes) });
-  expect(moved.toDeleteRemote).toEqual([{ path: '/old.org', version: 1, movedTo: entry.path }]);
+  const moved = await createSyncPlan({
+    ...params,
+    fs: createFsMock([entry], bytes),
+  });
+  expect(moved.toDeleteRemote).toEqual([
+    { path: '/old.org', version: 1, movedTo: entry.path },
+  ]);
   const edited = createFsMock([entry], async () => new Uint8Array([2]));
   const copies = createFsMock([entry, diskEntry('/copy.org', 1)], bytes);
   for (const fs of [edited, copies]) {
@@ -844,10 +894,152 @@ test('createSyncPlan holds a remote rename with edits without blocking the desti
   const state = createMemorySyncState({ files: { [entry.path]: original } });
   const api = createSyncApiMock([
     { path: entry.path, version: 2, updatedAt: '', deleted: true },
-    { path: '/new.org', version: 1, updatedAt: '', deleted: false, contentHash: 'different' },
+    {
+      path: '/new.org',
+      version: 1,
+      updatedAt: '',
+      deleted: false,
+      contentHash: 'different',
+    },
   ]);
-  const plan = await createSyncPlan({ state, api, fs: createFsMock([entry], bytes), rootPath: '/' });
+  const plan = await createSyncPlan({
+    state,
+    api,
+    fs: createFsMock([entry], bytes),
+    rootPath: '/',
+  });
   expect(plan.toDeleteLocal).toEqual([]);
   expect(plan.heldDeletions?.[0].path).toBe(entry.path);
   expect(plan.toDownload[0].path).toBe('/new.org');
+});
+
+const NFC_NOTE = '/Спайдермен.org';
+const NFD_NOTE = NFC_NOTE.normalize('NFD');
+const noteEntry = (path: string): DiskFile => ({
+  name: path.slice(1),
+  path,
+  type: 'file',
+  size: 1,
+  mtime: 1,
+});
+
+test('createSyncPlan matches an NFC server path to the one decomposed file on disk', async () => {
+  const contentHash = await hashContent(new Uint8Array([1]));
+  const state = createMemorySyncState({
+    files: { [NFD_NOTE]: { ...tracked, contentHash } },
+  });
+  const api = createSyncApiMock([
+    { path: NFC_NOTE, version: 1, deleted: false, updatedAt: '', contentHash },
+  ]);
+  const fs = createFsMock([noteEntry(NFD_NOTE)], bytes);
+
+  const plan = await createSyncPlan({
+    state,
+    api,
+    fs,
+    rootPath: '/',
+    enableContentHashCheck: true,
+  });
+
+  expect(plan.blocked).toBeUndefined();
+  expect(plan.unchangedPaths).toEqual([NFD_NOTE]);
+  expect([
+    ...plan.toUpload,
+    ...plan.toDownload,
+    ...plan.toDeleteRemote,
+    ...plan.toDeleteLocal,
+  ]).toEqual([]);
+});
+
+test('createSyncPlan blocks an NFC server path while both spellings exist on disk', async () => {
+  const api = createSyncApiMock([
+    { path: NFC_NOTE, version: 1, deleted: false, updatedAt: '' },
+  ]);
+  const fs = createFsMock([noteEntry(NFC_NOTE), noteEntry(NFD_NOTE)], bytes);
+
+  const plan = await createSyncPlan({
+    state: createMemorySyncState(),
+    api,
+    fs,
+    rootPath: '/',
+  });
+
+  expect(plan.blocked).toEqual(expect.arrayContaining([NFC_NOTE, NFD_NOTE]));
+  expect(plan.toDownload).toEqual([]);
+  expect(plan.toUpload).toEqual([]);
+});
+
+test('createSyncPlan applies a decomposed ignore pattern to both spellings', async () => {
+  const api = createSyncApiMock([
+    { path: NFC_NOTE, version: 1, deleted: false, updatedAt: '' },
+  ]);
+  const fs = createFsMock([noteEntry(NFD_NOTE)], bytes);
+
+  const plan = await createSyncPlan({
+    state: createMemorySyncState(),
+    api,
+    fs,
+    rootPath: '/',
+    ignorePatterns: [NFD_NOTE.slice(1)],
+  });
+
+  expect([...plan.toUpload, ...plan.toDownload]).toEqual([]);
+});
+
+test.each(['cafe*.org', 'cafe?.org', 'café.org', 'café.org'])(
+  'createSyncPlan ignores both spellings of café.org for the pattern %s',
+  async (pattern) => {
+    const name = '/café.org';
+    const api = createSyncApiMock([
+      {
+        path: name.normalize('NFC'),
+        version: 1,
+        deleted: false,
+        updatedAt: '',
+      },
+    ]);
+    const fs = createFsMock([noteEntry(name)], bytes);
+
+    const plan = await createSyncPlan({
+      state: createMemorySyncState(),
+      api,
+      fs,
+      rootPath: '/',
+      ignorePatterns: [pattern],
+    });
+
+    expect([...plan.toUpload, ...plan.toDownload]).toEqual([]);
+  }
+);
+
+test('createSyncPlan blocks rather than merges a tracked NFC entry and a lone decomposed file on disk', async () => {
+  const state = createMemorySyncState({ files: { [NFC_NOTE]: tracked } });
+  const api = createSyncApiMock([
+    { path: NFC_NOTE, version: 1, deleted: false, updatedAt: '' },
+  ]);
+  const fs = createFsMock([noteEntry(NFD_NOTE)], bytes);
+
+  const plan = await createSyncPlan({ state, api, fs, rootPath: '/' });
+
+  expect(plan.blocked).toEqual(expect.arrayContaining([NFC_NOTE, NFD_NOTE]));
+  expect([
+    ...plan.toUpload,
+    ...plan.toDownload,
+    ...plan.toDeleteRemote,
+    ...plan.toDeleteLocal,
+  ]).toEqual([]);
+});
+
+test('createSyncPlan keeps e.org visible under the bracket pattern [é].org', async () => {
+  const fs = createFsMock([noteEntry('/e.org')], bytes);
+
+  const plan = await createSyncPlan({
+    state: createMemorySyncState(),
+    api: createSyncApiMock(),
+    fs,
+    rootPath: '/',
+    ignorePatterns: ['[é].org'],
+  });
+
+  expect(plan.toUpload.map((file) => file.path)).toEqual(['/e.org']);
 });

@@ -2,6 +2,7 @@ import { readFile } from 'node:fs/promises';
 import {
   inspectConflict,
   resolveConflict,
+  settleIdenticalConflicts,
   recoverConflicts,
   createSyncPathIgnore,
   SyncReplanError,
@@ -9,6 +10,7 @@ import {
 } from 'orgnote-api';
 import type { CliArguments } from '../cli.js';
 import type { OrgNotePublishedConfig } from '../config.js';
+import { getLogger } from '../logger.js';
 import { withSyncLock } from '../sync-lock.js';
 import { assertProfileNotForgotten } from './forget.js';
 import { createExecutor, initDependencies } from './sync.js';
@@ -31,6 +33,14 @@ const reviewContext = async (config: OrgNotePublishedConfig) => {
 };
 
 type ReviewContext = Awaited<ReturnType<typeof reviewContext>>;
+
+// Call while holding the vault lock.
+export const settleConflictsAlreadyEqual = async (config: OrgNotePublishedConfig) => {
+  const logger = getLogger();
+  const { settled, failed } = await settleIdenticalConflicts(await reviewContext(config));
+  if (settled) logger.info('Closed %d conflicts the server already resolved to the local version', settled);
+  if (failed) logger.debug('%d conflicts could not be checked and stay open for review', failed);
+};
 
 const resolve = async (ctx: ReviewContext, args: CliArguments) => {
   const { id, token, choice } = args;

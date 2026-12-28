@@ -108,7 +108,7 @@ func (r *FileMetadataRepository) resolutionTarget(ctx context.Context, change Sy
 	if err != nil {
 		return nil, err
 	}
-	if current.Path != change.Path {
+	if !SamePath(current.Path, change.Path) {
 		return nil, ErrVersionMismatch
 	}
 	return &current, nil
