@@ -138,6 +138,7 @@ function reportCommandError(
   const logger = getLogger(config);
   const message = `Command execution failed: ${prettifyHttpError(error)}`;
   logger.error(message);
+  logger.debug('Cause: %o', error);
   if (config.logPath) {
     appendFileSync(resolveHome(config.logPath), `${message}\n`);
   }

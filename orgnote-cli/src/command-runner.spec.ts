@@ -26,9 +26,8 @@ vi.mock('./commands/forget.js', () => ({
   ForgetBlockedError: class extends Error {},
   ProfileChangedError: class extends Error {},
 }));
-vi.mock('./logger.js', () => ({
-  getLogger: () => ({ error: vi.fn(), warn: vi.fn(), debug: vi.fn() }),
-}));
+const logger = vi.hoisted(() => ({ error: vi.fn(), warn: vi.fn(), debug: vi.fn() }));
+vi.mock('./logger.js', () => ({ getLogger: () => logger }));
 
 const createConfig = (
   overrides: Partial<OrgNotePublishedConfig> = {}
@@ -188,4 +187,15 @@ test('commandHandler forget --check exits 1, not 3, when the profile status cann
   expect(process.exitCode).toBe(EXPECTED_FAILURE_EXIT_CODE);
   expect(write).toHaveBeenCalledWith('{"status":"unknown"}\n');
   write.mockRestore();
+});
+
+test('commandHandler logs the underlying cause at debug level when a command fails', async () => {
+  getConfigMock.mockResolvedValue(createConfig());
+  const cause = new Error('Could not locate the bindings file');
+  handleCommandMock.mockRejectedValue(cause);
+
+  await commandHandler('sync', {});
+
+  expect(logger.error).toHaveBeenCalledWith('Command execution failed: check configuration and filesystem access');
+  expect(logger.debug).toHaveBeenCalledWith('Cause: %o', cause);
 });
