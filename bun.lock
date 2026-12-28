@@ -54,7 +54,7 @@
     },
     "orgnote-cli": {
       "name": "orgnote-cli",
-      "version": "0.71.0",
+      "version": "0.71.1",
       "bin": {
         "orgnote-cli": "dist/index.js",
       },
