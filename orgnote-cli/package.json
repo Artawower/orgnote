@@ -57,6 +57,9 @@
     "typescript-eslint": "8.13.0",
     "vitest": "2.1.0"
   },
+  "engines": {
+    "node": ">=22.13"
+  },
   "dependencies": {
     "@commander-js/extra-typings": "12.1.0",
     "@pinojs/redact": "^0.4.0",
@@ -71,7 +74,6 @@
     "partysocket": "1.1.6",
     "smol-toml": "1.9.1",
     "spectrallogs": "0.2.2",
-    "sqlite3": "5.1.7",
     "uuid": "11.1.1",
     "valibot": "^1.2.0",
     "zip-a-folder": "3.1.7"
