@@ -7,7 +7,7 @@
     },
     "orgnote-api": {
       "name": "orgnote-api",
-      "version": "0.70.1",
+      "version": "0.71.0",
       "dependencies": {
         "axios": "1.22.0",
         "date-fns": "2.30.0",
@@ -54,7 +54,7 @@
     },
     "orgnote-cli": {
       "name": "orgnote-cli",
-      "version": "0.70.1",
+      "version": "0.71.0",
       "bin": {
         "orgnote-cli": "dist/index.js",
       },
@@ -103,7 +103,7 @@
     },
     "orgnote-client": {
       "name": "orgnote-client",
-      "version": "0.70.0",
+      "version": "0.71.0",
       "dependencies": {
         "@capacitor/app": "^7.1.0",
         "@capacitor/browser": "^8.0.0",
