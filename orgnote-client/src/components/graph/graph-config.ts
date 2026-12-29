@@ -17,4 +17,5 @@ export const graphConfig = {
   zoomToFitDelay: 800,
   zoomToFitPadding: 40,
   newNodeJitter: 12,
+  tapMaxDistance: 8,
 } as const;

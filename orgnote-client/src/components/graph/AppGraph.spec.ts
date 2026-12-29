@@ -25,6 +25,7 @@ type RendererGraphPayload = {
 
 interface RendererMock {
   nodeRelSize: ReturnType<typeof vi.fn>;
+  enableNodeDrag: ReturnType<typeof vi.fn>;
   nodeVal: ReturnType<typeof vi.fn>;
   zoom: ReturnType<typeof vi.fn>;
   maxZoom: ReturnType<typeof vi.fn>;
@@ -65,13 +66,14 @@ const resizeObserverObserve = vi.fn();
 const resizeObserverDisconnect = vi.fn();
 
 const callbacks = {
-  nodeClick: undefined as ((node: unknown) => void) | undefined,
+  nodeClick: undefined as ((node: unknown, up?: unknown, down?: unknown) => void) | undefined,
   nodeHover: undefined as ((node?: unknown) => void) | undefined,
   backgroundClick: undefined as (() => void) | undefined,
 };
 
 Object.assign(renderer, {
   nodeRelSize: vi.fn(returnRenderer),
+  enableNodeDrag: vi.fn(returnRenderer),
   nodeVal: vi.fn(returnRenderer),
   zoom: vi.fn(returnRenderer),
   maxZoom: vi.fn(returnRenderer),
@@ -316,6 +318,19 @@ test('AppGraph emits nodeClick when node is clicked', async () => {
   callbacks.nodeClick?.(graph.nodes[0]);
 
   expect(wrapper.emitted('nodeClick')?.[0]?.[0]).toMatchObject({ id: 'alpha' });
+});
+
+test('AppGraph ignores node click released after a pan', async () => {
+  const wrapper = mount(AppGraph, {
+    props: createProps(),
+  });
+
+  await flushGraphRender();
+
+  const down = { pointerId: 1, isPrimary: true, clientX: 0, clientY: 0 };
+  callbacks.nodeClick?.(graph.nodes[0], { ...down, clientX: 40 }, down);
+
+  expect(wrapper.emitted('nodeClick')).toBeUndefined();
 });
 
 test('AppGraph emits backgroundClick when renderer background is clicked', async () => {

@@ -7,6 +7,7 @@ import { graphConfig } from './graph-config';
 import type { GraphColorsComposable } from './use-graph-colors';
 
 type ForceGraphRenderer = ReturnType<ReturnType<typeof ForceGraph>>;
+
 type ForceGraphData = { nodes: GraphNodeViewModel[]; links: LinkObject[] };
 type TypedNode = GraphNodeViewModel & NodeObject;
 
@@ -72,6 +73,18 @@ const LABEL_SCREEN_GROWTH_RANGE = 0.26;
 const LABEL_MAX_SCREEN_SCALE = 1.55;
 const LABEL_COLLISION_PADDING_X = 6;
 const LABEL_COLLISION_PADDING_Y = 3;
+
+const COARSE_POINTER_QUERY = '(any-pointer: coarse)';
+
+const isPointerEvent = (event?: MouseEvent): event is PointerEvent =>
+  !!event && 'pointerId' in event;
+
+export const isTap = (up?: MouseEvent, down?: MouseEvent): boolean => {
+  if (!isPointerEvent(up) || !isPointerEvent(down)) return true;
+  if (!down.isPrimary || up.pointerId !== down.pointerId) return false;
+  const distance = Math.hypot(up.clientX - down.clientX, up.clientY - down.clientY);
+  return distance <= graphConfig.tapMaxDistance;
+};
 
 const truncateLabel = (value: string): string =>
   value.length <= graphConfig.labelMaxLength
@@ -347,6 +360,7 @@ export const useGraphRenderer = (opts: UseGraphRendererOptions) => {
     const cfg = getConfig();
     const linkForce = r.d3Force('link') as { distance?: (fn: () => number) => void } | undefined;
     linkForce?.distance?.(() => cfg.linkDistance);
+    // SAFETY: force-graph types d3Force as getter/setter overloads; we only call the getter form.
     const d3Force = r.d3Force as unknown as D3ForceAccessor;
     const chargeForce = d3Force('charge');
     chargeForce?.strength?.(cfg.chargeStrength);
@@ -504,15 +518,21 @@ export const useGraphRenderer = (opts: UseGraphRendererOptions) => {
     const cfg = getConfig();
     renderer = ForceGraph()(el)
       .nodeRelSize(cfg.nodeRelSize)
+      // force-graph crashes when two touches drag the same node (shared drag subject)
+      .enableNodeDrag(!window.matchMedia(COARSE_POINTER_QUERY).matches)
       .zoom(getInitialZoom(cfg, nodeCount))
       .maxZoom(getMaxZoom() ?? Infinity)
       .nodeLabel('')
       .linkColor(getEdgeColor)
       .linkWidth(cfg.linkWidth)
       .nodeId('id')
-      .onNodeClick((node) => onNodeClick(node as GraphNodeViewModel))
+      .onNodeClick((node, up, down?: MouseEvent) => {
+        if (isTap(up, down)) onNodeClick(node as GraphNodeViewModel);
+      })
       .onNodeHover(handleNodeHover)
-      .onBackgroundClick(onBackgroundClick)
+      .onBackgroundClick((up, down?: MouseEvent) => {
+        if (isTap(up, down)) onBackgroundClick();
+      })
       .onEngineStop(() => {
         if (!shouldFitOnEngineStop) return;
         shouldFitOnEngineStop = false;
