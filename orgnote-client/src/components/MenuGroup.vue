@@ -48,6 +48,7 @@ const hasTitle = computed(() => Boolean(props.title || slots.title));
 
 .menu-group-items {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--menu-group-items-gap);
   min-width: 0;
 }

@@ -5,7 +5,12 @@
     :disabled="isSystemPath"
     @open="handleContextMenuOpen"
   >
-    <menu-item :data-file-manager-active="active || undefined" :size="size" :active="active">
+    <menu-item
+      :data-file-manager-active="active || undefined"
+      :size="size"
+      :active="active"
+      :narrow="file?.type === 'directory' && !selectionMode"
+    >
       <app-flex class="file-info" row start align-center gap="sm">
         <app-checkbox
           v-if="selectionMode && !root"
@@ -16,6 +21,7 @@
         <app-icon
           :name="file?.type === 'directory' || root ? 'sym_o_folder' : 'sym_o_draft'"
           size="sm"
+          color="fg-muted"
         />
         <div class="name">
           <span v-if="root"> .. </span>

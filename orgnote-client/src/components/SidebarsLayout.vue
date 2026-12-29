@@ -24,6 +24,7 @@
       />
       <div
         v-if="$slots.left"
+        ref="leftDrawer"
         class="mobile-sidebar left"
         :class="{ opened: leftOpened }"
         :style="leftDrawerStyle"
@@ -40,6 +41,7 @@
       />
       <div
         v-if="$slots.right"
+        ref="rightDrawer"
         class="mobile-sidebar right"
         :class="{ opened: rightOpened }"
         :style="rightDrawerStyle"
@@ -51,7 +53,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, type CSSProperties, toRef } from 'vue';
+import { computed, onMounted, onUnmounted, type CSSProperties, toRef, useTemplateRef } from 'vue';
 import AppFlex from 'src/components/AppFlex.vue';
 import { useDrawerGesture, type PanEventDetails } from 'src/composables/use-drawer-gesture';
 import { useGlobalSwipe } from 'src/composables/use-global-swipe';
@@ -80,8 +82,11 @@ const emit = defineEmits<{
   closeRight: [];
 }>();
 
+const leftDrawer = useTemplateRef<HTMLElement>('leftDrawer');
+const rightDrawer = useTemplateRef<HTMLElement>('rightDrawer');
+
 const leftGesture = useDrawerGesture({
-  drawerWidth: props.leftWidth,
+  drawerWidth: () => leftDrawer.value?.offsetWidth || props.leftWidth,
   opened: toRef(() => props.leftOpened),
   side: 'left',
   onOpen: () => emit('openLeft'),
@@ -89,7 +94,7 @@ const leftGesture = useDrawerGesture({
 });
 
 const rightGesture = useDrawerGesture({
-  drawerWidth: props.rightWidth,
+  drawerWidth: () => rightDrawer.value?.offsetWidth || props.rightWidth,
   opened: toRef(() => props.rightOpened),
   side: 'right',
   onOpen: () => emit('openRight'),
@@ -251,7 +256,7 @@ const onCloseRight = () => {
 
   &.left {
     left: 0;
-    width: var(--sidebar-width);
+    width: min(var(--sidebar-width), var(--mobile-drawer-max-width));
     transform: translateX(-100%);
 
     &.opened {
@@ -261,7 +266,7 @@ const onCloseRight = () => {
 
   &.right {
     right: 0;
-    width: 85vw;
+    width: var(--mobile-drawer-max-width);
     max-width: 400px;
     transform: translateX(100%);
 

@@ -3,7 +3,7 @@ import { ref } from 'vue';
 import { useDrawerGesture, type PanEventDetails } from './use-drawer-gesture';
 
 const createGesture = (options?: {
-  drawerWidth?: number;
+  drawerWidth?: number | (() => number);
   opened?: boolean;
   side?: 'left' | 'right';
 }) => {
@@ -289,4 +289,15 @@ test('useDrawerGesture reset should restore open drawer state', () => {
 
   expect(gesture.isDragging.value).toBe(false);
   expect(gesture.progress.value).toBe(1);
+});
+
+test('useDrawerGesture should read drawer width from a getter on each move', () => {
+  const width = ref(300);
+  const { gesture } = createGesture({ side: 'left', drawerWidth: () => width.value });
+
+  gesture.handlePan(createPanEvent({ isFirst: true, direction: 'right' }));
+  width.value = 200;
+  gesture.handlePan(createPanEvent({ offset: { x: 100, y: 0 } }));
+
+  expect(gesture.progress.value).toBe(0.5);
 });

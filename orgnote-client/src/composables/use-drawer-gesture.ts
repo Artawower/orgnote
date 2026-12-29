@@ -1,5 +1,5 @@
-import { ref } from 'vue';
-import type { Ref } from 'vue';
+import { ref, toValue } from 'vue';
+import type { MaybeRefOrGetter, Ref } from 'vue';
 
 const VELOCITY_THRESHOLD = 0.3;
 const CLOSE_THRESHOLD_RATIO = 0.5;
@@ -7,7 +7,7 @@ const CLOSE_THRESHOLD_RATIO = 0.5;
 type DrawerSide = 'left' | 'right';
 
 interface DrawerGestureOptions {
-  drawerWidth: number;
+  drawerWidth: MaybeRefOrGetter<number>;
   opened: Ref<boolean>;
   side: DrawerSide;
   onOpen: () => void;
@@ -95,10 +95,11 @@ export const useDrawerGesture = (options: DrawerGestureOptions) => {
   };
 
   const handleDragMove = (offset: { x: number }): void => {
-    const basePosition = dragStartedWithOpenDrawer.value ? drawerWidth : 0;
+    const width = toValue(drawerWidth);
+    const basePosition = dragStartedWithOpenDrawer.value ? width : 0;
     const offsetX = side === 'left' ? offset.x : -offset.x;
-    const newPosition = Math.max(0, Math.min(drawerWidth, basePosition + offsetX));
-    progress.value = newPosition / drawerWidth;
+    const newPosition = Math.max(0, Math.min(width, basePosition + offsetX));
+    progress.value = newPosition / width;
   };
 
   const reset = (): void => {
