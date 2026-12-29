@@ -33,12 +33,13 @@
     .cm-line,
     .org-text,
     .header-text {
-      letter-spacing: 0.5px;
+      letter-spacing: 0;
       white-space: pre-wrap;
       font-size: var(--paragraph-font-size);
       font-family: var(--main-font-family);
       color: var(--fg);
-      -webkit-font-smoothing: auto;
+      -webkit-font-smoothing: antialiased;
+      -moz-osx-font-smoothing: grayscale;
     }
 
     .cm-line {

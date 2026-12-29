@@ -83,9 +83,7 @@
 - =--scroll-bar-color=:  var(--base4);
 * typography.scss
 ** Fonts
-- =--font-size-sm=:  14px;
-- =--font-size-md=:  16px;
-- =--font-size-lg=:  22px;
+- =--headline-font-weight=:  var(--font-weight-semibold);
 - =--headline-margin=:  18px 0;
 - =--paragraph-font-size=:  var(--font-size-md);
 - =--main-font-family=:  ui-sans-serif, -apple-system, BlinkMacSystemFont,
@@ -95,20 +93,30 @@
 - =--code-font-family=:  monospace, monospace;
 ** Note description
 - =--description-font-family=:  var(--main-font-family);
-- =--description-font-size=:  16px;
+- =--description-font-size=:  var(--font-size-md);
 - =--description-font-style=:  italic;
 - =--description-font-color=:  var(--base-5);
 - =--description-padding=:  18px 0px;
 ** Code
-- =--code-font-size=:  14px;
+- =--code-font-size=:  var(--font-size-sm);
 * variables.scss
 ** Main colors
-- =--headline-font-weight=:  500;
 - =--font-color-action=:  var(--blue);
 ** Font size
-- =--font-sm=:  12px;
-- =--font-md=:  16px;
-- =--font-lg=:  20px;
+- =--font-size-xs=:  0.75rem;
+- =--font-size-sm=:  0.875rem;
+- =--font-size-md=:  1rem;
+- =--font-size-lg=:  1.125rem;
+- =--font-size-xl=:  1.25rem;
+- =--font-size-2xl=:  1.5rem;
+- =--font-size-3xl=:  clamp(1.75rem, 1.5rem + 1vw, 2rem);
+- =--font-size-4xl=:  clamp(2rem, 1.6rem + 1.5vw, 2.5rem);
+- =--font-size-display=:  3rem;
+** Font weight
+- =--font-weight-regular=:  400;
+- =--font-weight-medium=:  500;
+- =--font-weight-semibold=:  600;
+- =--font-weight-bold=:  700;
 ** Ul
 - =--ul-font-size=:  20px;
 - =--ul-line-height=:  32px;

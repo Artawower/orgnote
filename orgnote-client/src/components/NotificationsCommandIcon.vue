@@ -30,8 +30,8 @@ const unreadCount = computed(() => notifications.value.filter((n) => !n.readAt).
   top: 0;
   right: 0;
   transform: translate(30%, -30%);
-  min-width: 14px;
-  height: 14px;
+  min-width: 16px;
+  height: 16px;
   border-radius: 9999px;
   background: var(--red);
   color: var(--white);

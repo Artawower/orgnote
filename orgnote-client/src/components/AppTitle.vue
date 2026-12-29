@@ -47,7 +47,7 @@ const sizeClass = computed(() => {
 <style lang="scss" scoped>
 .app-title {
   font-family: var(--headline-font-family);
-  font-weight: var(--font-weight-bold);
+  font-weight: var(--headline-font-weight);
   line-height: var(--line-height-sm);
   color: var(--fg);
 

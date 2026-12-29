@@ -1,5 +1,6 @@
 <template>
   <app-flex
+    class="property-drawer"
     :class="[`scope-${scope}`, { collapsed: isCollapsed }]"
     tabindex="-1"
     column
@@ -365,6 +366,10 @@ const commitEditAndExit = (): void => {
 </script>
 
 <style scoped lang="scss">
+.property-drawer {
+  font-family: var(--main-font-family);
+}
+
 .property-title {
   color: var(--fg-muted);
   font-size: inherit;

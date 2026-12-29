@@ -351,7 +351,7 @@ onBeforeUnmount(() => {
   &.title-editor {
     .input,
     .text {
-      font-size: 2rem;
+      font-size: var(--headline-font-size-1);
       font-weight: var(--headline-font-weight);
       font-family: var(--headline-font-family);
       line-height: var(--editor-headline-line-height);

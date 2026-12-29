@@ -147,7 +147,7 @@ const onInputChange = (e: Event): void => {
 }
 
 .display-time {
-  font-size: var(--font-size-4xl);
+  font-size: var(--font-size-display);
   font-weight: var(--font-weight-regular);
   color: var(--fg);
   letter-spacing: 4px;
@@ -177,7 +177,7 @@ const onInputChange = (e: Event): void => {
 
 .duration-input {
   width: 80px;
-  font-size: var(--font-size-4xl);
+  font-size: var(--font-size-display);
   font-weight: var(--font-weight-regular);
   text-align: right;
   line-height: 1;

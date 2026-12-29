@@ -13,22 +13,17 @@
 }
 
 body {
-  --font-size-xs: 10px;
-  --font-size-sm: 14px;
-  --font-size-md: 16px;
-  --font-size-lg: 22px;
-
   --main-font-family:
     ui-sans-serif, -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif;
   --editor-font-family-main: Menlo, charter, Georgia, Cambria, Times, serif;
   --paragraph-font-family: var(--main-font-family);
   --headline-font-family: var(--main-font-family);
-  --headline-font-weight: var(--font-weight-bold);
+  --headline-font-weight: var(--font-weight-semibold);
   --code-font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
   --code-font-size: var(--font-size-sm);
 
   --description-font-family: var(--main-font-family);
-  --description-font-size: 16px;
+  --description-font-size: var(--font-size-md);
   --description-font-style: unset;
   --description-font-color: var(--fg-muted);
   --description-padding: 18px 0px;
@@ -117,7 +112,7 @@ h6 {
 
 .title {
   font-size: var(--font-size-lg);
-  font-weight: var(--font-weight-bold);
+  font-weight: var(--headline-font-weight);
   line-height: 1;
 }
 

@@ -29,18 +29,20 @@ body {
   --margin-lg: 32px;
 
   // Font Sizes
-  --font-size-xs: 12px;
-  --font-size-sm: 14px;
-  --font-size-md: 16px;
-  --font-size-lg: 20px;
-  --font-size-xl: 24px;
-  --font-size-2xl: 32px;
-  --font-size-3xl: 48px;
-  --font-size-4xl: 56px;
+  --font-size-xs: 0.75rem;
+  --font-size-sm: 0.875rem;
+  --font-size-md: 1rem;
+  --font-size-lg: 1.125rem;
+  --font-size-xl: 1.25rem;
+  --font-size-2xl: 1.5rem;
+  --font-size-3xl: clamp(1.75rem, 1.5rem + 1vw, 2rem);
+  --font-size-4xl: clamp(2rem, 1.6rem + 1.5vw, 2.5rem);
+  --font-size-display: 3rem;
 
   // Font Weights
   --font-weight-regular: 400;
   --font-weight-medium: 500;
+  --font-weight-semibold: 600;
   --font-weight-bold: 700;
 
   // Line Heights
@@ -477,11 +479,11 @@ body {
   --editor-headline-line-height: 1.4;
 
   // Headline font sizes
-  --headline-font-size-1: 2rem;
-  --headline-font-size-2: 1.8rem;
-  --headline-font-size-3: 1.6rem;
-  --headline-font-size-4: 1.4rem;
-  --headline-font-size-5: 1.2rem;
+  --headline-font-size-1: clamp(1.5rem, 1.3rem + 0.8vw, 1.75rem);
+  --headline-font-size-2: 1.375rem;
+  --headline-font-size-3: 1.25rem;
+  --headline-font-size-4: 1.125rem;
+  --headline-font-size-5: 1rem;
   --headline-font-size-6: 1rem;
 
   --inline-code-bg: var(--bg-elevated);

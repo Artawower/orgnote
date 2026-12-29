@@ -46,12 +46,13 @@
 
   .cm-line {
     padding: 0 0 0 var(--editor-line-left-padding);
-    letter-spacing: 0.5px;
+    letter-spacing: 0;
     white-space: pre-wrap;
     font-size: var(--paragraph-font-size);
     font-family: var(--main-font-family);
     color: var(--fg);
-    -webkit-font-smoothing: auto;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
     line-height: var(--editor-line-height);
   }
 
