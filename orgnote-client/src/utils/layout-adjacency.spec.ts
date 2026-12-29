@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 import type { LayoutNode, LayoutOrientation } from 'orgnote-api';
-import { getAdjacentPaneId } from './layout-adjacency';
+import { getAdjacentPaneId, isPaneOnEdge } from './layout-adjacency';
 
 const pane = (paneId: string): LayoutNode => ({
   type: 'pane',
@@ -66,4 +66,48 @@ test('getAdjacentPaneId returns undefined without another pane', () => {
   expect(getAdjacentPaneId(pane('only'), 'only')).toBeUndefined();
   expect(getAdjacentPaneId(undefined, 'only')).toBeUndefined();
   expect(getAdjacentPaneId(pane('only'), undefined)).toBeUndefined();
+});
+
+test('isPaneOnEdge treats every pane of a top/bottom split as right edge', () => {
+  const layout = split('root', 'vertical', [pane('top'), pane('bottom')]);
+
+  expect(isPaneOnEdge(layout, 'top', 'right')).toBe(true);
+  expect(isPaneOnEdge(layout, 'bottom', 'right')).toBe(true);
+});
+
+test('isPaneOnEdge excludes left and middle columns from the right edge', () => {
+  const layout = split('root', 'horizontal', [pane('left'), pane('middle'), pane('right')]);
+
+  expect(isPaneOnEdge(layout, 'left', 'right')).toBe(false);
+  expect(isPaneOnEdge(layout, 'middle', 'right')).toBe(false);
+  expect(isPaneOnEdge(layout, 'right', 'right')).toBe(true);
+});
+
+test('isPaneOnEdge treats every pane of a left/right split as bottom edge', () => {
+  const layout = split('root', 'horizontal', [pane('left'), pane('right')]);
+
+  expect(isPaneOnEdge(layout, 'left', 'bottom')).toBe(true);
+  expect(isPaneOnEdge(layout, 'right', 'bottom')).toBe(true);
+});
+
+test('isPaneOnEdge resolves nested grid edges', () => {
+  expect(isPaneOnEdge(gridLayout, 'top-right', 'right')).toBe(true);
+  expect(isPaneOnEdge(gridLayout, 'bottom-right', 'right')).toBe(true);
+  expect(isPaneOnEdge(gridLayout, 'top-left', 'right')).toBe(false);
+  expect(isPaneOnEdge(gridLayout, 'bottom-left', 'bottom')).toBe(true);
+  expect(isPaneOnEdge(gridLayout, 'top-right', 'bottom')).toBe(false);
+});
+
+test('isPaneOnEdge marks only the first row of a three-row split as top edge', () => {
+  const layout = split('root', 'vertical', [pane('top'), pane('middle'), pane('bottom')]);
+
+  expect(isPaneOnEdge(layout, 'top', 'top')).toBe(true);
+  expect(isPaneOnEdge(layout, 'middle', 'top')).toBe(false);
+  expect(isPaneOnEdge(layout, 'bottom', 'top')).toBe(false);
+  expect(isPaneOnEdge(gridLayout, 'top-right', 'top')).toBe(true);
+});
+
+test('isPaneOnEdge returns false for missing layout or pane', () => {
+  expect(isPaneOnEdge(undefined, 'only', 'right')).toBe(false);
+  expect(isPaneOnEdge(pane('only'), 'other', 'bottom')).toBe(false);
 });

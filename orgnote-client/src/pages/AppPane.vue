@@ -2,6 +2,7 @@
   <container-layout
     v-if="currentPane"
     class="pane-container"
+    :class="{ 'edge-right': isRightEdgePane && !opened, 'edge-bottom': isBottomEdgePane }"
     :body-scroll="false"
     @pointerdown.capture="handlePaneClick"
     @click="handlePaneClick"
@@ -16,14 +17,12 @@
         <template #navigation>
           <action-button
             icon="keyboard_arrow_left"
-            size="sm"
             color="fg-muted"
             :disabled="!canGoBack"
             @click="handleNavigation('back')"
           />
           <action-button
             icon="keyboard_arrow_right"
-            size="sm"
             color="fg-muted"
             :disabled="!canGoForward"
             @click="handleNavigation('forward')"
@@ -53,7 +52,6 @@
         <template #actions>
           <command-action-button
             :command="DefaultCommands.NEW_TAB"
-            size="sm"
             :data="{ paneId: props.paneId }"
           />
         </template>
@@ -61,7 +59,6 @@
           <command-action-button
             v-if="!opened"
             :command="DefaultCommands.TOGGLE_RIGHT_SIDEBAR"
-            size="sm"
           />
         </template>
       </nav-tabs>
@@ -101,6 +98,7 @@ import { useTabHistory } from 'src/composables/use-tab-history';
 import ContextMenu from 'src/components/ContextMenu.vue';
 import { useTabContextMenu } from 'src/composables/use-tab-context-menu';
 import { usePaneTabDrop } from 'src/composables/use-pane-tab-drop';
+import { isPaneOnEdge } from 'src/utils/layout-adjacency';
 
 const props = defineProps<{
   paneId: string;
@@ -136,11 +134,19 @@ const isPaneActive = computed(() => {
 
 const isSinglePane = computed(() => Object.keys(pane.panes).length === 1);
 
-const isTopRightPane = computed(() => {
-  if (isSinglePane.value) return true;
-  const position = layout.getPanePosition(props.paneId);
-  return position?.horizontal === 'right' && position?.vertical !== 'bottom';
-});
+const isRightEdgePane = computed(
+  () => isSinglePane.value || isPaneOnEdge(layout.layout, props.paneId, 'right'),
+);
+
+const isBottomEdgePane = computed(
+  () => isSinglePane.value || isPaneOnEdge(layout.layout, props.paneId, 'bottom'),
+);
+
+const isTopRightPane = computed(
+  () =>
+    isSinglePane.value ||
+    (isRightEdgePane.value && isPaneOnEdge(layout.layout, props.paneId, 'top')),
+);
 
 const isTabActive = (tabId: string): boolean => {
   return tabId === activeTabId.value && isPaneActive.value;
@@ -196,6 +202,16 @@ const { opened } = storeToRefs(api.ui.useRightSidebar());
 .pane-container {
   position: relative;
   background: var(--nav-tabs-bg);
+
+  @include tablet-above {
+    &.edge-right {
+      padding-right: var(--content-edge-gap);
+    }
+
+    &.edge-bottom {
+      padding-bottom: var(--content-edge-gap);
+    }
+  }
 }
 
 .pane-body {
@@ -208,7 +224,7 @@ const { opened } = storeToRefs(api.ui.useRightSidebar());
 
   @include tablet-above {
     overflow: hidden;
-    border-radius: var(--border-radius-md) var(--border-radius-md) 0 0;
+    border-radius: var(--border-radius-md);
   }
 }
 </style>

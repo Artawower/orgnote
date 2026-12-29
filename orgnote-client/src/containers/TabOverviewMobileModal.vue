@@ -9,10 +9,10 @@ import { watch } from 'vue';
 
 const modal = api.ui.useModal();
 
-const { desktopAbove } = api.ui.useScreenDetection();
+const { tabletAbove } = api.ui.useScreenDetection();
 
-watch(desktopAbove, (desktopAbove) => {
-  if (!desktopAbove) {
+watch(tabletAbove, (isTabletAbove) => {
+  if (!isTabletAbove) {
     return;
   }
   modal.close();

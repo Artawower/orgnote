@@ -2,21 +2,19 @@
   <app-flex class="file-manager" :class="{ compact }" column start align-start gap="md">
     <div class="actions">
       <action-buttons v-if="selectionMode && !pickDir" horizontal position="left">
-        <command-action-button :command="DefaultCommands.COPY_FILE" :size="iconSize" />
-        <command-action-button :command="DefaultCommands.MOVE_FILE" :size="iconSize" />
-        <command-action-button :command="DefaultCommands.DELETE_FILE" :size="iconSize" />
-        <command-action-button :command="DefaultCommands.DESELECT_ALL_FILES" :size="iconSize" />
+        <command-action-button :command="DefaultCommands.COPY_FILE" />
+        <command-action-button :command="DefaultCommands.MOVE_FILE" />
+        <command-action-button :command="DefaultCommands.DELETE_FILE" />
+        <command-action-button :command="DefaultCommands.DESELECT_ALL_FILES" />
       </action-buttons>
       <action-buttons v-else horizontal :position="compact ? 'left' : 'right'">
         <command-action-button
           v-if="pendingOperation"
           :command="DefaultCommands.EXECUTE_PENDING_FILE_OPERATION"
-          :size="iconSize"
         />
         <command-action-button
           v-if="pendingOperation"
           :command="DefaultCommands.CANCEL_PENDING_FILE_OPERATION"
-          :size="iconSize"
         />
         <action-button
           @click="emits('dirPicked', targetPath)"
@@ -26,21 +24,11 @@
           <template #text>{{ t(I18N.PICK_FOLDER) }}</template>
         </action-button>
 
-        <command-action-button
-          v-if="compact"
-          :command="DefaultCommands.MAXIMIZE_FILE_MANAGER"
-          :size="iconSize"
-        >
-        </command-action-button>
-        <command-action-button
-          v-if="!compact"
-          :command="DefaultCommands.CREATE_NOTE"
-          :size="iconSize"
-        ></command-action-button>
-        <command-action-button :command="DefaultCommands.CREATE_FOLDER" :size="iconSize">
-        </command-action-button>
-        <command-action-button :command="DefaultCommands.SORT_FILES" :size="iconSize" />
-        <action-button @click="emits('close')" v-if="closable" icon="close" :size="iconSize" />
+        <command-action-button v-if="compact" :command="DefaultCommands.MAXIMIZE_FILE_MANAGER" />
+        <command-action-button v-if="!compact" :command="DefaultCommands.CREATE_NOTE" />
+        <command-action-button :command="DefaultCommands.CREATE_FOLDER" />
+        <command-action-button :command="DefaultCommands.SORT_FILES" />
+        <action-button @click="emits('close')" v-if="closable" icon="close" />
       </action-buttons>
     </div>
     <div class="file-manager-wrapper">
@@ -93,7 +81,6 @@
 </template>
 
 <script lang="ts" setup>
-import type { StyleSize } from 'orgnote-api';
 import { DefaultCommands, getParentDir, I18N, join, parseBufferUri, withRoot } from 'orgnote-api';
 import type { DiskFile } from 'orgnote-api';
 import { api } from 'src/boot/api';
@@ -187,8 +174,6 @@ const closeMobileSidebar = () => {
 const moveUp = () => {
   targetPath.value = withRoot(getParentDir(targetPath.value));
 };
-
-const iconSize = computed<StyleSize>(() => (props.compact ? 'sm' : 'md'));
 
 const activeFilePath = computed<string | undefined>(() => {
   const uri = paneStore.activeBufferUri;

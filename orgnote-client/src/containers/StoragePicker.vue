@@ -17,7 +17,7 @@
       </menu-item>
     </menu-group>
 
-    <app-card v-if="currentFsName && !hideWarning" type="danger">
+    <app-card v-if="currentFsName && !hideWarning && fileSystems.length > 1" type="warning">
       <template #cardTitle>
         <div class="capitalize">{{ t(I18N.STORAGE_CHANGE_WARNING) }}</div>
       </template>

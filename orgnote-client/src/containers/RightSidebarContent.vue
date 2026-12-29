@@ -8,12 +8,7 @@
   >
     <template #header>
       <app-flex end align-center gap="sm">
-        <command-action-button
-          v-for="cmd of commands"
-          :command="cmd"
-          :key="cmd"
-          :size="tabletBelow ? 'md' : 'sm'"
-        />
+        <command-action-button v-for="cmd of commands" :command="cmd" :key="cmd" />
       </app-flex>
     </template>
     <div class="right-sidebar-body">

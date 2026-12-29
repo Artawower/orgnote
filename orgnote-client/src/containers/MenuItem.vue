@@ -3,7 +3,13 @@
     class="menu-item"
     role="button"
     :aria-disabled="disabled"
-    :class="[{ disabled }, type, `prefer-${prefer}`, `size-${size}`, { active }]"
+    :class="[
+      { disabled, multiline: !!slots.content },
+      type,
+      `prefer-${prefer}`,
+      `size-${size}`,
+      { active },
+    ]"
     :style="{ '--current-menu-item-height': itemHeight, gap: 'var(--menu-item-content-gap)' }"
     column
     start
@@ -130,6 +136,11 @@ const itemHeight = computed(() => itemHeightMap[props.size]);
     opacity: 0.5;
     cursor: not-allowed;
     pointer-events: none;
+  }
+
+  // Equals the visual padding of a single-line row, whose header is one icon tall.
+  &.multiline {
+    padding-block: calc((var(--current-menu-item-height) - var(--icon-size-sm)) / 2);
   }
 }
 

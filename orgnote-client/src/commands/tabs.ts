@@ -72,7 +72,7 @@ export function getTabsCommands(): Command[] {
       icon: 'sym_o_tab_group',
       title: I18N.SHOW_TAB_SWITCHER,
       hide: (api: OrgNoteApi) => {
-        return api.ui.useScreenDetection().desktopAbove.value;
+        return api.ui.useScreenDetection().tabletAbove.value;
       },
       handler: async (api: OrgNoteApi) => {
         const modal = api.ui.useModal();

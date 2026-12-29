@@ -16,6 +16,7 @@ body {
 
   // Content offset (for floating headers)
   --content-top-offset: 0px;
+  --content-edge-gap: var(--padding-md);
 
   --padding-xs: 2px;
   --padding-sm: 4px;
@@ -190,7 +191,7 @@ body {
   --button-sm-padding: 0 var(--padding-md);
   --button-sm-min-width: 72px;
 
-  --button-md-height: var(--control-height-md);
+  --button-md-height: var(--control-height);
   --button-md-padding: 0 var(--padding-lg);
   --button-md-min-width: 120px;
 
@@ -229,6 +230,8 @@ body {
   --control-height-xl: 40px;
   --control-height-touch: 44px;
   --control-height-bar: 48px;
+  // md controls use this on purpose, not --control-height-md.
+  --control-height: var(--control-height-xl);
 
   // Input surface
   --input-bg: var(--bg-secondary);
@@ -243,10 +246,10 @@ body {
 
   // Search input
   --search-input-field-padding: 0 var(--padding-md);
-  --search-input-field-height: var(--control-height-xl);
+  --search-input-field-height: var(--control-height);
 
   // Dropdown
-  --dropdown-height: var(--control-height-md);
+  --dropdown-height: var(--control-height);
   --dropdown-label-min-width: 180px;
   --dropdown-radius: var(--border-radius-md);
   --dropdown-hover-bg: var(--bg-hover);
@@ -377,10 +380,11 @@ body {
   --splitter-bg: var(--bg-secondary);
   --splitter-hover-bg: var(--accent);
   --splitter-hover-scale: 4;
+  --splitter-line-size: 2px;
   --splitter-transition-duration: 0.15s;
 
   // Navigation
-  --nav-item-height: var(--control-height-md);
+  --nav-item-height: var(--control-height);
   --nav-item-radius: var(--border-radius-md);
 
   // Tab
@@ -388,7 +392,7 @@ body {
   --nav-tabs-padding: var(--padding-md) var(--padding-md) var(--tab-connection-depth);
   --tab-connection-depth: var(--padding-sm);
   --tab-padding: 0 var(--padding-md);
-  --tab-height: var(--nav-item-height);
+  --tab-height: var(--control-height-md);
   --tab-bg: transparent;
   --tab-border: 0;
   --tab-border-radius: var(--nav-item-radius);
@@ -624,15 +628,13 @@ body {
         var(--device-padding-bottom, 0px) + var(--padding-xl, 0)
     );
 
-    --nav-item-height: var(--control-height-touch);
-    --search-input-field-height: var(--control-height-touch);
+    --control-height: var(--control-height-touch);
     --btn-action-sm-size: var(--control-height-md);
     --btn-action-md-size: var(--control-height-touch);
     --btn-action-lg-size: var(--control-height-touch);
     --btn-action-xl-size: var(--control-height-bar);
     --button-xs-height: var(--control-height-md);
     --button-sm-height: var(--control-height-touch);
-    --button-md-height: var(--control-height-touch);
     --button-lg-height: var(--control-height-bar);
     --menu-item-height-xs: var(--control-height-md);
     --menu-item-height-sm: var(--control-height-touch);

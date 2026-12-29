@@ -1,6 +1,6 @@
 <template>
   <app-flex class="notifications-icon-wrapper" inline>
-    <app-icon name="sym_o_notifications" size="sm" />
+    <app-icon name="sym_o_notifications" :size="size" />
     <app-flex center v-if="unreadCount" class="notifications-dot">
       {{ unreadCount > 99 ? '99+' : unreadCount }}
     </app-flex>
@@ -13,6 +13,9 @@ import { storeToRefs } from 'pinia';
 import { api } from 'src/boot/api';
 import AppIcon from './AppIcon.vue';
 import AppFlex from './AppFlex.vue';
+import type { StyleSize } from 'orgnote-api';
+
+withDefaults(defineProps<{ size?: StyleSize }>(), { size: 'sm' });
 
 const notificationsStore = api.core.useNotifications();
 const { notifications } = storeToRefs(notificationsStore);

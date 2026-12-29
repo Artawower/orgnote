@@ -26,6 +26,8 @@ defineProps<EmptyStateProps>();
 .empty-state {
   text-align: center;
   height: 100%;
+  padding: var(--padding-xl) var(--padding-lg);
+  box-sizing: border-box;
 }
 
 .title {

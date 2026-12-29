@@ -7,6 +7,7 @@
       :icon="getIcon(item)"
       :disabled="isDisabled(item)"
       class="context-menu-item"
+      size="md"
       flat
     >
       {{ getLabel(item) }}

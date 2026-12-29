@@ -173,7 +173,6 @@ watch(
 
 .state-wrapper {
   height: 100%;
-  padding: var(--page-padding);
 }
 
 .graph-canvas {

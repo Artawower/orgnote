@@ -10,8 +10,8 @@
     :aria-label="resolvedAriaLabel"
     :alignment="props.alignment"
   >
-    <template v-if="iconComponent" #icon>
-      <component :is="iconComponent" />
+    <template v-if="iconComponent" #icon="{ size }">
+      <component :is="iconComponent" :size="size" />
     </template>
     <template v-if="includeText || text" #text>{{
       text || camelCaseToWords(command.command)

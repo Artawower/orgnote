@@ -1,6 +1,6 @@
 import { reviewConflicts } from './review-conflicts';
 import { exportSyncConflict } from './export-sync-conflict';
-import type { Command, CommandIcon } from 'orgnote-api';
+import type { Command, CommandIcon, StyleSize } from 'orgnote-api';
 import { DefaultCommands, KEYBINDING_CONTEXTS, RouteNames, i18n, I18N } from 'orgnote-api';
 import { api } from 'src/boot/api';
 import { reporter } from 'src/boot/report';
@@ -9,7 +9,7 @@ import TheSettings from 'src/containers/TheSettings.vue';
 import { createSettingsRouter } from 'src/containers/modal-settings-routes';
 import AppIcon from 'src/components/AppIcon.vue';
 import { to } from 'orgnote-api/utils';
-import { defineAsyncComponent, defineComponent, h } from 'vue';
+import { defineAsyncComponent, defineComponent, h, type PropType } from 'vue';
 import AppAvatar from 'src/components/AppAvatar.vue';
 import { downloadTextFile } from 'src/utils/download-text-file';
 import type { Router } from 'vue-router';
@@ -91,13 +91,14 @@ const createSettingsHeaderTitle = (settingsRouter: Router) => {
 
 const SettingsCommandIcon = defineComponent({
   name: 'SettingsCommandIcon',
-  setup() {
+  props: { size: { type: String as PropType<StyleSize>, default: 'sm' } },
+  setup(props) {
     const auth = api.core.useAuth();
 
     return () => {
       const avatarUrl = auth.user?.avatarUrl;
       if (!avatarUrl) {
-        return h(AppIcon, { name: 'sym_o_settings', size: 'sm' });
+        return h(AppIcon, { name: 'sym_o_settings', size: props.size });
       }
 
       return h(AppAvatar, { url: avatarUrl, size: 'xs' });
@@ -250,7 +251,7 @@ export function getSettingsCommands(): Command[] {
     {
       command: DefaultCommands.LANGUAGE_SETTINGS,
       group: 'settings',
-      icon: 'language',
+      icon: 'sym_o_language',
       handler: () => openSettingsRoute(RouteNames.LanguageSettings),
       isActive: () => isActiveRoute(RouteNames.LanguageSettings),
       context: {
@@ -333,7 +334,7 @@ export function getSettingsCommands(): Command[] {
     {
       command: DefaultCommands.KEYBINDINGS_SETTINGS,
       group: 'settings',
-      icon: 'keyboard',
+      icon: 'sym_o_keyboard',
       handler: () => openSettingsRoute(RouteNames.KeybindingSettings),
       isActive: () => isActiveRoute(RouteNames.KeybindingSettings),
       context: {
@@ -376,7 +377,7 @@ export function getSettingsCommands(): Command[] {
     {
       command: DefaultCommands.ENCRYPTION_SETTINGS,
       group: 'settings',
-      icon: 'sym_o_extension',
+      icon: 'sym_o_encrypted',
       handler: () => openSettingsRoute(RouteNames.EncryptionSettings),
       isActive: () => isActiveRoute(RouteNames.EncryptionSettings),
       context: {
@@ -386,7 +387,7 @@ export function getSettingsCommands(): Command[] {
     {
       command: DefaultCommands.API_SETTINGS,
       group: 'settings',
-      icon: 'sym_o_hub',
+      icon: 'sym_o_api',
       handler: () => openSettingsRoute(RouteNames.ApiSettings),
       isActive: () => isActiveRoute(RouteNames.ApiSettings),
       context: {

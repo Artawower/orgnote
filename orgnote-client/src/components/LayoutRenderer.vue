@@ -126,6 +126,17 @@ watch(
   &.vertical {
     flex-direction: column;
   }
+
+  @include tablet-above {
+    --splitter-size: var(--content-edge-gap);
+    --splitter-hover-scale: 1;
+
+    // Must stay outside :hover: it masks the background fade down to a thin line.
+    :deep(.resize-splitter) {
+      box-shadow: inset 0 0 0 calc((var(--splitter-size) - var(--splitter-line-size)) / 2)
+        var(--splitter-bg);
+    }
+  }
 }
 
 .layout-split-child {

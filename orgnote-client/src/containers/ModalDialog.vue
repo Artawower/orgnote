@@ -55,7 +55,7 @@
               <h1 v-else-if="modalData.config?.title" class="title capitalize">
                 {{ t(modalData.config.title) }}
               </h1>
-              <action-button @click="modal.close" icon="close" size="sm" />
+              <action-button @click="modal.close" icon="close" />
             </app-flex>
             <div class="content">
               <app-flex

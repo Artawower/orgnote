@@ -282,8 +282,8 @@ export function getGlobalCommands(router: Router): Command[] {
       keybindingContext: KEYBINDING_CONTEXTS.SHELL,
       defaultHotkeys: [{ key: 'b', modifiers: ['Mod'] }],
       icon: () => {
-        // TODO: feat/stable-beta also make as ref
-        return sidebarStore.opened ? 'arrow_circle_left' : 'menu';
+        if (sidebarStore.opened) return 'sym_o_left_panel_close';
+        return api.ui.useScreenDetection().tabletBelow.value ? 'menu' : 'sym_o_left_panel_open';
       },
       handler: (api) => {
         if (!sidebarStore.opened) {
@@ -303,7 +303,7 @@ export function getGlobalCommands(router: Router): Command[] {
     {
       command: DefaultCommands.CLOSE_SIDEBAR,
       group: 'global',
-      icon: 'arrow_circle_left',
+      icon: 'sym_o_left_panel_close',
       handler: () => {
         sidebarStore.close();
       },
@@ -311,7 +311,7 @@ export function getGlobalCommands(router: Router): Command[] {
     {
       command: DefaultCommands.OPEN_SIDEBAR,
       group: 'global',
-      icon: 'menu',
+      icon: 'sym_o_left_panel_open',
       handler: (api) => {
         api.core.useCommands().execute(DefaultCommands.EDITOR_HIDE_KEYBOARD);
         if (!sidebarStore.component) {

@@ -13,7 +13,7 @@ export function createScreenDetection() {
     ? (getNumericCssVar('--desktop') ?? DESKTOP_BREAKPOINT)
     : DESKTOP_BREAKPOINT;
 
-  const desktopAbove = computed(() => width.value > desktop);
+  const desktopAbove = computed(() => width.value >= desktop);
   const desktopBelow = computed(() => width.value < desktop);
   const tabletBelow = computed(() => width.value < tablet);
   const tabletAbove = computed(() => width.value >= tablet);
