@@ -1,5 +1,7 @@
 import { buildBufferUri, RouteNames, type BufferScheme } from 'orgnote-api';
-import type { RouteLocationNormalizedLoaded } from 'vue-router';
+import type { RouteLocation } from 'vue-router';
+
+type BufferRoute = Pick<RouteLocation, 'name' | 'params'>;
 
 const ROUTE_SCHEME_MAPPING: Record<string, BufferScheme> = {
   [RouteNames.File]: 'file',
@@ -13,12 +15,12 @@ const DEFAULT_SCHEME: BufferScheme = 'file';
 const normalizePathParam = (path: string | string[]): string =>
   Array.isArray(path) ? path.join('/') : path;
 
-const getSchemeFromRoute = (route: RouteLocationNormalizedLoaded): BufferScheme => {
+const getSchemeFromRoute = (route: BufferRoute): BufferScheme => {
   const routeName = route.name?.toString() ?? '';
   return ROUTE_SCHEME_MAPPING[routeName] ?? DEFAULT_SCHEME;
 };
 
-export const extractPathFromRoute = (route: RouteLocationNormalizedLoaded): string | undefined => {
+export const extractPathFromRoute = (route: BufferRoute): string | undefined => {
   if (!route?.params?.path) return;
 
   const path = route.params.path;
