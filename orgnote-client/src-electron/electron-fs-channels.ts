@@ -6,6 +6,7 @@ export const ELECTRON_FS_CHANNELS = {
   readDir: 'electron-fs:read-dir',
   fileInfo: 'electron-fs:file-info',
   rename: 'electron-fs:rename',
+  renameNoReplace: 'electron-fs:rename-no-replace',
   deleteFile: 'electron-fs:delete-file',
   rmdir: 'electron-fs:rmdir',
   mkdir: 'electron-fs:mkdir',

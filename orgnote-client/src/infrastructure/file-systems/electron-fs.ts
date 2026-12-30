@@ -1,4 +1,4 @@
-import { ErrorFileNotFound } from 'orgnote-api';
+import { ErrorFileAlreadyExists, ErrorFileNotFound } from 'orgnote-api';
 import type { DiskFile, FileSystem, FileSystemChange, FileSystemParams } from 'orgnote-api';
 
 export const ELECTRON_FS_NAME = 'Electron file system';
@@ -58,6 +58,11 @@ export const useElectronFs = (): FileSystem => {
     await getElectronFsApi().rename(path, newPath);
   };
 
+  const renameNoReplace: FileSystem['renameNoReplace'] = async (path, newPath) => {
+    const result = await getElectronFsApi().renameNoReplace(path, newPath);
+    if (result === 'exists') throw new ErrorFileAlreadyExists(newPath);
+  };
+
   const deleteFile: FileSystem['deleteFile'] = async (path) => {
     await getElectronFsApi().deleteFile(path);
   };
@@ -114,6 +119,7 @@ export const useElectronFs = (): FileSystem => {
     readDir,
     fileInfo,
     rename,
+    renameNoReplace,
     deleteFile,
     rmdir,
     mkdir,

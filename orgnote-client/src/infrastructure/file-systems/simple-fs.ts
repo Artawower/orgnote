@@ -5,6 +5,7 @@ import { reporter } from 'src/boot/report';
 import {
   SyncScanError,
   ErrorDirectoryNotFound,
+  ErrorFileAlreadyExists,
   ErrorFileNotFound,
   getFileName,
   splitPath,
@@ -154,7 +155,7 @@ export const useSimpleFs = (): FileSystem => {
     }
   };
 
-  const rename: FileSystem['rename'] = async (from, to) => {
+  const moveEntry = async (from: string, to: string, replace: boolean): Promise<void> => {
     const oldPath = toAbsolutePath(from);
     const newPath = toAbsolutePath(to);
     if (oldPath === newPath) return;
@@ -163,6 +164,7 @@ export const useSimpleFs = (): FileSystem => {
       const source = await fs.get(oldPath);
       if (!source) throw new ErrorFileNotFound(oldPath);
       const destination = await fs.get(newPath);
+      if (destination && !replace) throw new ErrorFileAlreadyExists(newPath);
       if (destination?.type === 'directory') throw new ErrorDirectoryAlreadyExist(newPath);
       const parent = getFileDirPath(newPath);
       if (parent !== '/' && (await fs.get(parent))?.type !== 'directory') {
@@ -177,6 +179,10 @@ export const useSimpleFs = (): FileSystem => {
     });
     emitRename(newPath, oldPath);
   };
+
+  const rename: FileSystem['rename'] = (from, to) => moveEntry(from, to, true);
+
+  const renameNoReplace: FileSystem['renameNoReplace'] = (from, to) => moveEntry(from, to, false);
 
   const moveDirectory = async (oldPath: string, moved: File) => {
     if (oldPath === '/' || moved.path.startsWith(`${oldPath}/`)) {
@@ -335,6 +341,7 @@ export const useSimpleFs = (): FileSystem => {
     fileInfo,
     writeFile,
     rename,
+    renameNoReplace,
     deleteFile,
     readDir,
     rmdir,

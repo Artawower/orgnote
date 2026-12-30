@@ -97,9 +97,20 @@ export const useBufferViewStateStore = defineStore('buffer-view-state', () => {
     viewerTokens.delete(viewerId);
   };
 
+  const moveBuffer = (fromUri: string, toUri: string): void => {
+    clearMatching((scope) => scope.bufferUri === toUri);
+    [...entries.values()]
+      .filter((stored) => stored.scope.bufferUri === fromUri)
+      .forEach((stored) => {
+        clearScope(stored.scope);
+        setState({ ...stored.scope, bufferUri: toUri }, stored.value);
+      });
+  };
+
   return {
     createHandle,
     clearTab,
     clearViewer,
+    moveBuffer,
   };
 });

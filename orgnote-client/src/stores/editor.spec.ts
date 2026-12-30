@@ -4,6 +4,10 @@ import { useEditorStore } from './editor';
 import { WidgetType } from 'orgnote-api';
 import { NodeType } from 'orgnote-api/parser';
 
+const { reportError } = vi.hoisted(() => ({ reportError: vi.fn() }));
+
+vi.mock('src/boot/report', () => ({ reporter: { reportError } }));
+
 vi.mock('src/utils/dynamic-component', () => ({
   useDynamicComponent: () => ({
     mount: vi.fn(() => ({ destroy: vi.fn() })),
@@ -12,6 +16,7 @@ vi.mock('src/utils/dynamic-component', () => ({
 
 beforeEach(() => {
   setActivePinia(createPinia());
+  reportError.mockReset();
 });
 
 test('useEditorStore.addWidgets: adds inline widget to registry', () => {
@@ -542,4 +547,43 @@ test('useEditorStore.selection: returns empty string after clearActiveContext', 
 
   expect(store.selection).toBe('');
   expect(store.hasSelection).toBe(false);
+});
+
+const titleEvent = { uri: 'file:///notes/a.org', previousTitle: 'A', title: 'B' };
+
+test('useEditorStore.notifyTitleCommitted calls every title subscriber', async () => {
+  const store = useEditorStore();
+  const first = vi.fn();
+  const second = vi.fn();
+  store.afterTitleCommitted(first);
+  store.afterTitleCommitted(second);
+
+  await store.notifyTitleCommitted(titleEvent);
+
+  expect(first).toHaveBeenCalledWith(titleEvent);
+  expect(second).toHaveBeenCalledWith(titleEvent);
+});
+
+test('useEditorStore.afterTitleCommitted stops calling an unsubscribed callback', async () => {
+  const store = useEditorStore();
+  const callback = vi.fn();
+  const unsubscribe = store.afterTitleCommitted(callback);
+
+  unsubscribe();
+  await store.notifyTitleCommitted(titleEvent);
+
+  expect(callback).not.toHaveBeenCalled();
+});
+
+test('useEditorStore.notifyTitleCommitted reports a failing subscriber and still calls the others', async () => {
+  const store = useEditorStore();
+  const failure = new TypeError('rename failed');
+  const other = vi.fn();
+  store.afterTitleCommitted(() => Promise.reject(failure));
+  store.afterTitleCommitted(other);
+
+  await store.notifyTitleCommitted(titleEvent);
+
+  expect(reportError).toHaveBeenCalledWith(failure);
+  expect(other).toHaveBeenCalledWith(titleEvent);
 });

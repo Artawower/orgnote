@@ -20,6 +20,7 @@ const StatefulViewer = defineComponent({
 
 let viewerEntry: BufferViewerEntry;
 const updateBuffer = vi.fn();
+const renamedPath = '/notes/renamed.org';
 const buffer = {
   uri: 'file:///notes/example.org',
   path: '/notes/example.org',
@@ -119,4 +120,22 @@ test('FilePage does not pass state handles to viewers without opt-in metadata', 
   const wrapper = mountFilePage();
 
   expect(wrapper.getComponent(StatefulViewer).props('viewState')).toBeUndefined();
+});
+
+test('FilePage keeps the same viewer mounted when its buffer is renamed', async () => {
+  const wrapper = mountFilePage();
+  const handleBefore = wrapper.getComponent(StatefulViewer).props('viewState');
+  handleBefore.set({ custom: { expanded: true } });
+
+  buffer.uri = `file://${renamedPath}`;
+  buffer.path = renamedPath;
+  route.value = { name: RouteNames.File, params: { path: renamedPath, tabId: 'tab-1' } };
+  await vi.waitFor(() =>
+    expect(wrapper.getComponent(StatefulViewer).props('viewState')).not.toBe(handleBefore),
+  );
+
+  expect(viewerMounted).toHaveBeenCalledOnce();
+  expect(viewerUnmounted).not.toHaveBeenCalled();
+  buffer.uri = 'file:///notes/example.org';
+  buffer.path = '/notes/example.org';
 });

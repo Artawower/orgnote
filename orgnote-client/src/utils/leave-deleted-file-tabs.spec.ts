@@ -3,6 +3,7 @@ import { shallowRef } from 'vue';
 import { createMemoryHistory, createRouter, type Router } from 'vue-router';
 import { RouteNames, type Buffer, type FileSystemChange, type OrgNoteApi, type Tab } from 'orgnote-api';
 import { leaveDeletedFileTabs } from './leave-deleted-file-tabs';
+import { markRenaming, unmarkRenaming } from './renaming-paths';
 
 const Stub = { render: () => null };
 
@@ -141,4 +142,15 @@ test('leaveDeletedFileTabs ignores other files and non-delete changes', async ()
   await leaveDeletedFileTabs(api, { type: 'rename', path: '/x.org', previousPath: '/notes/b.org' });
 
   expect(currentPath(tab)).toBe('notes/b.org');
+});
+
+test('leaveDeletedFileTabs keeps tabs on a file that is being renamed', async () => {
+  const tab = await createTab('tab', ['/notes/previous.org', '/notes/deleted.org']);
+  markRenaming('/notes/deleted.org');
+
+  await leaveDeletedFileTabs(createApi([tab]), { type: 'delete', path: '/notes/deleted.org' });
+  unmarkRenaming('/notes/deleted.org');
+  await new Promise((resolve) => setTimeout(resolve, 50));
+
+  expect(currentPath(tab)).toBe('/notes/deleted.org');
 });

@@ -27,6 +27,7 @@ import FileNotSupported from 'src/components/FileNotSupported.vue';
 import MainHeader from 'src/containers/MainHeader.vue';
 import { extractPathFromRoute } from 'src/utils/extract-path-from-route';
 import { useBufferViewStateStore } from 'src/stores/buffer-view-state';
+import { getBufferInstanceKey } from 'src/utils/buffer-instance-key';
 
 const router = inject<ShallowRef<Router>>(TAB_ROUTER_KEY);
 
@@ -86,9 +87,8 @@ const viewStateBinding = computed(() => {
 });
 
 const viewerInstanceKey = computed(() => {
-  const bufferUri = buffer.value?.uri;
   const viewerId = viewerEntry.value?.meta.id;
-  return bufferUri && viewerId ? `${bufferUri}:${viewerId}` : undefined;
+  return buffer.value && viewerId ? `${getBufferInstanceKey(buffer.value)}:${viewerId}` : undefined;
 });
 
 const showReader = computed(() => viewerComponent.value && buffer.value);

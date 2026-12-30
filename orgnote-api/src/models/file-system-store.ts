@@ -6,6 +6,7 @@ import { Ref } from 'vue';
 // No-overwrite guarantees cover operations through this store only, not other tabs or external writers.
 export interface RenameOptions {
   overwrite?: boolean;
+  sessionId?: number;
 }
 
 export interface CreateFileOptions {

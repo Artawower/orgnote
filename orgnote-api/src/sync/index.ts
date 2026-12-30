@@ -102,4 +102,9 @@ export type {
   BaseContentEntry,
   BaseContentStore,
 } from './types';
-export { SyncReplanError, SyncConflictError, withSyncPathLock } from './guard';
+export {
+  SyncReplanError,
+  SyncConflictError,
+  withSyncPathLock,
+  withSyncPathLocks,
+} from './guard';

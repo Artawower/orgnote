@@ -20,7 +20,7 @@ import { createImagePasteExtension } from 'src/utils/org-editor/extensions/image
 import { useDynamicComponent } from 'src/utils/dynamic-component';
 import { computed, shallowRef, toValue, watch } from 'vue';
 import { editorLanguages } from './editor-languages';
-import { type OrgNodeGetter } from './facets';
+import { bufferUriFacet, type OrgNodeGetter } from './facets';
 import {
   createFacetExtensions,
   editorScrollMargins,
@@ -34,6 +34,7 @@ export interface UseEditorStateOptions {
   readonly?: boolean;
   readonlyGetter?: () => boolean;
   filePathGetter?: () => string | undefined;
+  bufferUriGetter?: () => string | undefined;
   editorViewGetter: () => EditorView | undefined;
   onContentUpdate: (content: string) => void;
 }
@@ -173,6 +174,7 @@ export const useEditorState = (options: UseEditorStateOptions) => {
       extensions: [
         ...createBaseRichEditorExtensions(options.editorViewGetter, options.onContentUpdate),
         ...(options.filePathGetter ? [createImagePasteExtension(options.filePathGetter)] : []),
+        ...(options.bufferUriGetter ? [bufferUriFacet.of(options.bufferUriGetter)] : []),
         ...createActiveContextExtensions({
           editorViewGetter: options.editorViewGetter,
           filePathGetter: options.filePathGetter,

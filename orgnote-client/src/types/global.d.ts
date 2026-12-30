@@ -21,6 +21,7 @@ export interface ElectronFsAPI {
   readDir: (path: string) => Promise<DiskFile[]>;
   fileInfo: (path: string) => Promise<DiskFile | undefined>;
   rename: (path: string, nextPath: string) => Promise<void>;
+  renameNoReplace: (path: string, nextPath: string) => Promise<'moved' | 'exists'>;
   deleteFile: (path: string) => Promise<void>;
   rmdir: (path: string) => Promise<void>;
   mkdir: (path: string) => Promise<void>;

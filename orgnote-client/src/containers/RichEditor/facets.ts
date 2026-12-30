@@ -38,6 +38,12 @@ export const readonlyFacet = Facet.define<boolean, boolean>({
   combine: (inputs) => inputs[0] ?? false,
 });
 
+type BufferUriGetter = () => string | undefined;
+
+export const bufferUriFacet = Facet.define<BufferUriGetter, BufferUriGetter>({
+  combine: (inputs) => inputs[0] ?? (() => undefined),
+});
+
 export const inlineWidgetsFacet = Facet.define<InlineEmbeddedWidgets, InlineEmbeddedWidgets>({
   combine: (inputs) => mergeWidgetArrays(inputs),
 });

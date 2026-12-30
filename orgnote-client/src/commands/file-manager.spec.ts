@@ -1,6 +1,13 @@
 import { test, expect, vi } from 'vitest';
 import { getFileManagerCommands } from './file-manager';
-import { DefaultCommands, I18N, RouteNames, type Command, type OrgNoteApi } from 'orgnote-api';
+import {
+  DefaultCommands,
+  ErrorFileAlreadyExists,
+  I18N,
+  RouteNames,
+  type Command,
+  type OrgNoteApi,
+} from 'orgnote-api';
 import type { Router } from 'vue-router';
 import type { Tab } from 'orgnote-api';
 import { FileManagerRef } from 'src/containers/file-manager-ref';
@@ -49,6 +56,13 @@ type BuildMockApiOverrides = {
   fileSystem?: {
     rename?: ReturnType<typeof vi.fn>;
     copyFile?: ReturnType<typeof vi.fn>;
+    fileInfo?: ReturnType<typeof vi.fn>;
+  };
+  buffers?: {
+    renameFile?: ReturnType<typeof vi.fn>;
+  };
+  notifications?: {
+    notify?: ReturnType<typeof vi.fn>;
   };
 };
 
@@ -90,6 +104,7 @@ const buildMockApi = (overrides: BuildMockApiOverrides = {}) => {
   };
 
   const fileSystemManager = {
+    currentSession: { id: 4 },
     currentFs: {
       isDirExist: vi.fn(async () => true),
       isFileExist: vi.fn(async () => false),
@@ -100,7 +115,18 @@ const buildMockApi = (overrides: BuildMockApiOverrides = {}) => {
   const fileSystem = {
     rename: vi.fn(),
     copyFile: vi.fn(),
+    fileInfo: vi.fn(async () => ({ type: 'file' })),
     ...overrides.fileSystem,
+  };
+
+  const buffers = {
+    renameFile: vi.fn(),
+    ...overrides.buffers,
+  };
+
+  const notifications = {
+    notify: vi.fn(),
+    ...overrides.notifications,
   };
 
   const api: Partial<OrgNoteApi> = {
@@ -112,6 +138,8 @@ const buildMockApi = (overrides: BuildMockApiOverrides = {}) => {
       useEditor: () => editor,
       useFileSystemManager: () => fileSystemManager,
       useFileSystem: () => fileSystem,
+      useBuffers: () => buffers,
+      useNotifications: () => notifications,
     } as unknown as OrgNoteApi['core'],
     ui: {
       useSidebar: () => sidebar,
@@ -125,6 +153,8 @@ const buildMockApi = (overrides: BuildMockApiOverrides = {}) => {
     commands,
     fileSystem,
     sidebar,
+    buffers,
+    notifications,
   };
 };
 
@@ -497,24 +527,61 @@ test('REVEAL_IN_FILE_MANAGER keeps an open file manager visible', async () => {
   expect(openComponent).not.toHaveBeenCalled();
 });
 
-test('RENAME_FILE command reopens active note with new path', async () => {
+test('RENAME_FILE command renames a file through the buffer store', async () => {
   const { useFileRenameCompletion } = await import('src/composables/file-rename-completion');
   vi.mocked(useFileRenameCompletion).mockResolvedValue('/test/renamed.org');
+  const { api, buffers, fileSystem } = buildMockApi({ fileManager: { focusFile: undefined } });
 
-  const execute = vi.fn();
-  const { api } = buildMockApi({
-    fileManager: { focusFile: undefined },
-    pane: { activeBufferUri: 'file:///test/old.org' },
-    commands: { execute },
-  });
-
-  const renameCommand = getCommandOrThrow(DefaultCommands.RENAME_FILE);
-  await renameCommand.handler(api, {
+  await getCommandOrThrow(DefaultCommands.RENAME_FILE).handler(api, {
     data: { path: '/test/old.org' },
     meta: {},
   });
 
-  expect(execute).toHaveBeenCalledWith(DefaultCommands.OPEN_NOTE, { path: '/test/renamed.org' });
+  expect(buffers.renameFile).toHaveBeenCalledWith('/test/old.org', '/test/renamed.org', {
+    sessionId: 4,
+  });
+  expect(fileSystem.rename).not.toHaveBeenCalled();
+});
+
+test('RENAME_FILE command renames a directory and reopens the active note inside it', async () => {
+  const { useFileRenameCompletion } = await import('src/composables/file-rename-completion');
+  vi.mocked(useFileRenameCompletion).mockResolvedValue('/renamed');
+  const execute = vi.fn();
+  const { api, buffers, fileSystem } = buildMockApi({
+    fileManager: { focusFile: undefined },
+    pane: { activeBufferUri: 'file:///old/note.org' },
+    commands: { execute },
+    fileSystem: { fileInfo: vi.fn(async () => ({ type: 'directory' })) },
+  });
+
+  await getCommandOrThrow(DefaultCommands.RENAME_FILE).handler(api, {
+    data: { path: '/old' },
+    meta: {},
+  });
+
+  expect(fileSystem.rename).toHaveBeenCalledWith('/old', '/renamed', { sessionId: 4 });
+  expect(buffers.renameFile).not.toHaveBeenCalled();
+  expect(execute).toHaveBeenCalledWith(DefaultCommands.OPEN_NOTE, { path: '/renamed/note.org' });
+});
+
+test('RENAME_FILE command tells the user when the new name is taken', async () => {
+  const { useFileRenameCompletion } = await import('src/composables/file-rename-completion');
+  vi.mocked(useFileRenameCompletion).mockResolvedValue('/test/taken.org');
+  const { api, notifications } = buildMockApi({
+    fileManager: { focusFile: undefined },
+    buffers: {
+      renameFile: vi.fn().mockRejectedValue(new ErrorFileAlreadyExists('/test/taken.org')),
+    },
+  });
+
+  await getCommandOrThrow(DefaultCommands.RENAME_FILE).handler(api, {
+    data: { path: '/test/old.org' },
+    meta: {},
+  });
+
+  expect(notifications.notify).toHaveBeenCalledWith(
+    expect.objectContaining({ level: 'warning' }),
+  );
 });
 
 test('EXECUTE_PENDING_FILE_OPERATION reopens active moved note', async () => {
@@ -571,4 +638,23 @@ test('EXECUTE_PENDING_FILE_OPERATION uses router.replace to avoid stale history'
     },
   });
   expect(execute).not.toHaveBeenCalled();
+});
+
+test('RENAME_FILE command keeps the session from before the prompt', async () => {
+  const { useFileRenameCompletion } = await import('src/composables/file-rename-completion');
+  const { api, buffers } = buildMockApi({ fileManager: { focusFile: undefined } });
+  const manager = api.core.useFileSystemManager() as { currentSession: { id: number } };
+  vi.mocked(useFileRenameCompletion).mockImplementation(async () => {
+    manager.currentSession = { id: 99 };
+    return '/test/renamed.org';
+  });
+
+  await getCommandOrThrow(DefaultCommands.RENAME_FILE).handler(api, {
+    data: { path: '/test/old.org' },
+    meta: {},
+  });
+
+  expect(buffers.renameFile).toHaveBeenCalledWith('/test/old.org', '/test/renamed.org', {
+    sessionId: 4,
+  });
 });

@@ -112,3 +112,18 @@ test('AppBuffer releases a buffer that finishes loading after unmount', async ()
   expect(bufferMocks.releaseBuffer).toHaveBeenCalledOnce();
   expect(bufferMocks.releaseBuffer).toHaveBeenCalledWith(uri);
 });
+
+test('AppBuffer keeps its buffer reference when the route follows a rename of that buffer', async () => {
+  const buffer = createBuffer(buildBufferUri('file', '/notes/a.org'));
+  bufferMocks.getOrCreateBuffer.mockResolvedValue(buffer);
+  const currentRoute = shallowRef(createRoute('/notes/a.org'));
+  mountAppBuffer(currentRoute);
+  await flushPromises();
+
+  buffer.uri = buildBufferUri('file', '/notes/b.org');
+  currentRoute.value = createRoute('/notes/b.org');
+  await flushPromises();
+
+  expect(bufferMocks.getOrCreateBuffer).toHaveBeenCalledOnce();
+  expect(bufferMocks.releaseBuffer).not.toHaveBeenCalled();
+});

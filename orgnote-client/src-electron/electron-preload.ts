@@ -49,6 +49,8 @@ contextBridge.exposeInMainWorld('electron', {
       ipcRenderer.invoke(ELECTRON_FS_CHANNELS.fileInfo, path),
     rename: (path: string, nextPath: string): Promise<void> =>
       ipcRenderer.invoke(ELECTRON_FS_CHANNELS.rename, path, nextPath),
+    renameNoReplace: (path: string, nextPath: string): Promise<'moved' | 'exists'> =>
+      ipcRenderer.invoke(ELECTRON_FS_CHANNELS.renameNoReplace, path, nextPath),
     deleteFile: (path: string): Promise<void> => ipcRenderer.invoke(ELECTRON_FS_CHANNELS.deleteFile, path),
     rmdir: (path: string): Promise<void> => ipcRenderer.invoke(ELECTRON_FS_CHANNELS.rmdir, path),
     mkdir: (path: string): Promise<void> => ipcRenderer.invoke(ELECTRON_FS_CHANNELS.mkdir, path),

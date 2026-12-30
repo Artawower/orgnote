@@ -86,6 +86,8 @@ export interface FileSystem {
   readDir: (path: string) => Promise<DiskFile[]>;
   fileInfo: (path: string) => Promise<DiskFile | undefined>;
   rename: (path: string, newPath: string) => Promise<void>;
+  // Rename that throws ErrorFileAlreadyExists instead of ever replacing an existing destination.
+  renameNoReplace?: (path: string, newPath: string) => Promise<void>;
   deleteFile: (path: string) => Promise<void>;
   rmdir: (path: string) => Promise<void>;
   mkdir: (path: string) => Promise<void>;

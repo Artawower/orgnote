@@ -11,9 +11,12 @@ import type {
   MultilineEmbeddedWidget,
   OrgLineClass,
   ActiveEditorContext,
+  TitleCommitCallback,
+  TitleCommittedEvent,
 } from 'orgnote-api';
 import { WidgetType } from 'orgnote-api';
-import { editOrgDocument } from 'orgnote-api/utils';
+import { editOrgDocument, to } from 'orgnote-api/utils';
+import { reporter } from 'src/boot/report';
 
 interface WidgetRegistry {
   [WidgetType.Inline]: InlineEmbeddedWidgets;
@@ -134,6 +137,28 @@ export const useEditorStore = defineStore<'editor', EditorStore>('editor', () =>
     return true;
   };
 
+  const titleCommitCallbacks = new Set<TitleCommitCallback>();
+
+  const afterTitleCommitted: EditorStore['afterTitleCommitted'] = (callback) => {
+    titleCommitCallbacks.add(callback);
+    return () => {
+      titleCommitCallbacks.delete(callback);
+    };
+  };
+
+  const notifyTitleCommitCallback = async (
+    callback: TitleCommitCallback,
+    event: TitleCommittedEvent,
+  ): Promise<void> => {
+    const result = await to(() => Promise.resolve(callback(event)))();
+    if (result.isErr()) reporter.reportError(result.error);
+  };
+
+  const notifyTitleCommitted: EditorStore['notifyTitleCommitted'] = async (event) => {
+    await Promise.all(
+      [...titleCommitCallbacks].map((callback) => notifyTitleCommitCallback(callback, event)),
+    );
+  };
 
   return {
     inlineWidgets,
@@ -151,5 +176,7 @@ export const useEditorStore = defineStore<'editor', EditorStore>('editor', () =>
     clearActiveContext,
     selection,
     hasSelection,
+    afterTitleCommitted,
+    notifyTitleCommitted,
   };
 });

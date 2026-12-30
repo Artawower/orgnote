@@ -1,6 +1,6 @@
 import { defineStore } from 'pinia';
 import type {
-  CreateFileOptions,
+  RenameOptions,
   FileSystemStore,
   DiskFile,
   FileSystemChange,
@@ -203,46 +203,77 @@ export const useFileSystemStore = defineStore<'file-system', FileSystemStore>(
     const assertExpectedSession = (
       target: FileSystemTarget,
       path: string,
-      options?: CreateFileOptions,
+      sessionId?: number,
     ): void => {
-      if (options?.sessionId !== undefined && target.session?.id !== options.sessionId) {
+      if (sessionId !== undefined && target.session?.id !== sessionId) {
         throw new FileSystemChangedError(path);
       }
+    };
+
+    const ensureParentDir = async (fs: FileSystem, path: string): Promise<void> => {
+      const dir = getFileDirPath(path);
+      if (dir === VAULT_ROOT || (await fs.isDirExist(dir))) return;
+      await fs.mkdir(dir);
     };
 
     const createFile: FileSystemStore['createFile'] = async (path, content, options) => {
       const realPath = normalizePath(path);
       const target = captureFileSystemTarget();
-      assertExpectedSession(target, realPath, options);
-      await initFolderForFile(realPath);
+      assertExpectedSession(target, realPath, options?.sessionId);
       const change = await runExclusiveForFile(realPath, () =>
-        runOnTarget(target, realPath, async (fs) => {
-          await assertDestinationFree(fs, realPath);
-          return await writeWith(fs, realPath, content);
-        }),
+        runOnTarget(target, realPath, (fs) => createOnTarget(fs, realPath, content)),
       );
       await notifyChange(change);
     };
 
-    const rename: FileSystemStore['rename'] = async (path, newPath, options) => {
-      const previousPath = normalizePath(path);
-      const realPath = normalizePath(newPath);
-      const target = captureFileSystemTarget();
-      const shouldGuard = options?.overwrite === false;
-      await runExclusiveForTrees([previousPath, realPath], () =>
-        runOnTarget(target, previousPath, async (fs) => {
-          if (shouldGuard) await assertDestinationFree(fs, realPath);
-          await fs.rename(previousPath, realPath);
-        }),
-      );
-      const info = await safeFs.value.fileInfo(realPath);
+    const createOnTarget = async (
+      fs: FileSystem,
+      realPath: string,
+      content: string | Uint8Array,
+    ): Promise<FileSystemChange | undefined> => {
+      await assertDestinationFree(fs, realPath);
+      await ensureParentDir(fs, realPath);
+      return writeWith(fs, realPath, content);
+    };
+
+    const moveWithoutReplace = async (fs: FileSystem, from: string, to: string): Promise<void> => {
+      await ensureParentDir(fs, to);
+      if (fs.renameNoReplace) return fs.renameNoReplace(from, to);
+      await assertDestinationFree(fs, to);
+      await fs.rename(from, to);
+    };
+
+    const notifyRename = async (previousPath: string, realPath: string): Promise<void> => {
+      const info = await to(() => safeFs.value.fileInfo(realPath))();
       await fileWatcher.emitChange({
         path: realPath,
         type: 'rename',
         previousPath,
-        mtime: info?.mtime,
+        mtime: info.isOk() ? info.value?.mtime : undefined,
       });
     };
+
+    const renameEntry = async (
+      path: string | string[],
+      newPath: string | string[],
+      options?: RenameOptions,
+    ): Promise<void> => {
+      const previousPath = normalizePath(path);
+      const realPath = normalizePath(newPath);
+      const guarded = options?.overwrite === false;
+      const target = captureFileSystemTarget();
+      assertExpectedSession(target, realPath, options?.sessionId);
+      await runExclusiveForTrees([previousPath, realPath], () =>
+        runOnTarget(target, previousPath, (fs) =>
+          guarded ? moveWithoutReplace(fs, previousPath, realPath) : fs.rename(previousPath, realPath),
+        ),
+      );
+      if (!guarded) return notifyRename(previousPath, realPath);
+      // Not awaited: callers may hold path locks that a rename listener could wait on.
+      void notifyRename(previousPath, realPath).catch((error) => reporter.reportError(error));
+    };
+
+    const renameWithFolderRetry = withSafeFolderCreation(renameEntry);
 
     const deleteFile = async (path: string | string[]) => {
       const realPath = normalizePath(path);
@@ -316,6 +347,10 @@ export const useFileSystemStore = defineStore<'file-system', FileSystemStore>(
     const copyFile = async (src: string | string[], dest: string | string[]): Promise<void> => {
       const srcPath = normalizePath(src);
       const destPath = normalizePath(dest);
+      await runExclusiveForTrees([destPath], () => copyEntry(srcPath, destPath));
+    };
+
+    const copyEntry = async (srcPath: string, destPath: string): Promise<void> => {
 
       const srcInfo = await safeFs.value.fileInfo(srcPath);
       if (srcInfo?.type === 'directory') {
@@ -443,7 +478,10 @@ export const useFileSystemStore = defineStore<'file-system', FileSystemStore>(
       createFile,
       syncFile: withSafeFolderCreation(syncFile),
       updateFile,
-      rename: withSafeFolderCreation(rename),
+      rename: (path, newPath, options) =>
+        options?.overwrite === false
+          ? renameEntry(path, newPath, options)
+          : renameWithFolderRetry(path, newPath, options),
       deleteFile: withSafeFolderCreation(deleteFile),
       removeAllFiles,
       mkdir: withSafeFolderCreation(mkdir),

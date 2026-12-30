@@ -7,13 +7,7 @@ export const useFileRenameCompletion = async (
   const result = await getNewFileName(api, filePath);
   const filePathDoesNotChanged = filePath === result || !result;
 
-  if (filePathDoesNotChanged) {
-    return '';
-  }
-
-  const fm = api.core.useFileSystem();
-  await fm.rename(filePath, result);
-  return result;
+  return filePathDoesNotChanged ? '' : result;
 };
 
 const getNewFileName = async (api: OrgNoteApi, filePath: string) => {

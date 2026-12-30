@@ -1,4 +1,5 @@
 import { beforeEach, expect, test, vi } from 'vitest';
+import { ErrorFileAlreadyExists } from 'orgnote-api';
 import { useElectronFs } from './electron-fs';
 import type { ElectronAPI } from 'src/types/global';
 
@@ -7,6 +8,7 @@ const createElectronApi = () => ({
   auth: vi.fn(),
   onNavigate: vi.fn(),
   fs: {
+    renameNoReplace: vi.fn(),
     selectDirectory: vi.fn(),
     mountRoot: vi.fn(),
     readFile: vi.fn(),
@@ -108,4 +110,25 @@ test('electron fs readFile restores structured missing errors without parsing IP
   const denied = new Error('ENOENT: not a structured error');
   electronApi.fs.readFile.mockRejectedValueOnce(denied);
   await expect(fs.readFile('/blocked')).rejects.toBe(denied);
+});
+
+test('electron fs renameNoReplace turns a taken destination into ErrorFileAlreadyExists', async () => {
+  electronApi.fs.renameNoReplace.mockResolvedValue('exists');
+
+  await expect(useElectronFs().renameNoReplace?.('/a.org', '/b.org')).rejects.toBeInstanceOf(
+    ErrorFileAlreadyExists,
+  );
+});
+
+test('electron fs renameNoReplace resolves when the file moved', async () => {
+  electronApi.fs.renameNoReplace.mockResolvedValue('moved');
+
+  await expect(useElectronFs().renameNoReplace?.('/a.org', '/b.org')).resolves.toBeUndefined();
+});
+
+test('electron fs renameNoReplace passes through other errors even if they mention EEXIST', async () => {
+  const failure = new TypeError('cannot read /vault/EEXIST-notes/a.org');
+  electronApi.fs.renameNoReplace.mockRejectedValue(failure);
+
+  await expect(useElectronFs().renameNoReplace?.('/a.org', '/b.org')).rejects.toBe(failure);
 });

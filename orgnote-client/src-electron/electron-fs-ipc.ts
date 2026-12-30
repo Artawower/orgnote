@@ -30,6 +30,14 @@ const stripRootSlash = (logicalPath: string): string => logicalPath.replace(/^\/
 
 const isNotFound = (error: Error): boolean => 'code' in error && error.code === 'ENOENT';
 
+const EXISTS_CODE = 'EEXIST';
+const LINK_UNSUPPORTED_CODES = new Set(['EPERM', 'ENOTSUP', 'EOPNOTSUPP', 'EXDEV', 'EMLINK', 'ENOSYS']);
+
+type NoReplaceResult = 'moved' | 'exists';
+
+const errorCode = (error: Error): string | undefined =>
+  'code' in error && typeof error.code === 'string' ? error.code : undefined;
+
 const selectDirectory = async (window?: BrowserWindow): Promise<string | undefined> => {
   const options: OpenDialogOptions = { properties: ['openDirectory', 'createDirectory'] };
   const result = window
@@ -169,6 +177,58 @@ const createElectronFsIpcRuntime = (
     await fs.rename(resolvedPath, nextPath);
   };
 
+  const isSameEntry = async (first: string, second: string): Promise<boolean> => {
+    const [a, b] = await Promise.all([fs.stat(first), fs.stat(second)]);
+    return a.dev === b.dev && a.ino === b.ino;
+  };
+
+  const unlinkOrRollback = async (source: string, destination: string): Promise<void> => {
+    const removed = await to(() => fs.unlink(source))();
+    if (removed.isOk()) return;
+    await fs.unlink(destination);
+    throw removed.error;
+  };
+
+  const renameIntoReservation = async (
+    source: string,
+    destination: string,
+  ): Promise<NoReplaceResult> => {
+    const reserved = await to(() => fs.open(destination, 'wx'))();
+    if (reserved.isErr()) {
+      if (errorCode(reserved.error) === EXISTS_CODE) return 'exists';
+      throw reserved.error;
+    }
+    await reserved.value.close();
+    const moved = await to(() => fs.rename(source, destination))();
+    if (moved.isOk()) return 'moved';
+    await fs.rm(destination, { force: true });
+    throw moved.error;
+  };
+
+  const renameExisting = async (source: string, destination: string): Promise<NoReplaceResult> => {
+    if (!(await isSameEntry(source, destination))) return 'exists';
+    await fs.rename(source, destination);
+    return 'moved';
+  };
+
+  // A hard link fails with EEXIST instead of replacing, which plain fs.rename cannot guarantee.
+  const renameNoReplace = async (
+    logicalPath: string,
+    nextLogicalPath: string,
+  ): Promise<NoReplaceResult> => {
+    const source = await resolveSafePath(logicalPath);
+    const destination = await prepareDestination(nextLogicalPath);
+    const linked = await to(() => fs.link(source, destination))();
+    if (linked.isOk()) {
+      await unlinkOrRollback(source, destination);
+      return 'moved';
+    }
+    const code = errorCode(linked.error);
+    if (code === EXISTS_CODE) return renameExisting(source, destination);
+    if (code && LINK_UNSUPPORTED_CODES.has(code)) return renameIntoReservation(source, destination);
+    throw linked.error;
+  };
+
   const deleteFile = async (logicalPath: string): Promise<void> => {
     const resolvedPath = await resolveSafePath(logicalPath);
     await fs.rm(resolvedPath, { force: false });
@@ -259,6 +319,7 @@ const createElectronFsIpcRuntime = (
     ipcMain.handle(ELECTRON_FS_CHANNELS.readDir, (_event, logicalPath: string) => readDir(logicalPath));
     ipcMain.handle(ELECTRON_FS_CHANNELS.fileInfo, (_event, logicalPath: string) => fileInfo(logicalPath));
     ipcMain.handle(ELECTRON_FS_CHANNELS.rename, (_event, logicalPath: string, nextLogicalPath: string) => rename(logicalPath, nextLogicalPath));
+    ipcMain.handle(ELECTRON_FS_CHANNELS.renameNoReplace, (_event, logicalPath: string, nextLogicalPath: string) => renameNoReplace(logicalPath, nextLogicalPath));
     ipcMain.handle(ELECTRON_FS_CHANNELS.deleteFile, (_event, logicalPath: string) => deleteFile(logicalPath));
     ipcMain.handle(ELECTRON_FS_CHANNELS.rmdir, (_event, logicalPath: string) => rmdir(logicalPath));
     ipcMain.handle(ELECTRON_FS_CHANNELS.mkdir, (_event, logicalPath: string) => mkdir(logicalPath));

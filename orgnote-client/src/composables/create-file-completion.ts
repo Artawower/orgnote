@@ -4,11 +4,9 @@ import {
   isOrgFile,
   type CreateNoteOptions,
   type DiskFile,
-  type FileSystem,
   type OrgNoteApi,
 } from 'orgnote-api';
 import { textToUint8Array, to } from 'orgnote-api/utils';
-import { FileSystemChangedError } from 'src/infrastructure/file-systems/file-system-changed-error';
 import { buildNoteContent } from 'src/utils/create-note-from-link';
 import { createDirPath } from 'src/utils/create-dir-path';
 import { createDirItemsGetter } from 'src/utils/dir-items-getter';
@@ -39,27 +37,11 @@ const renderNoteContent = async (path: string, options: CreateNoteOptions): Prom
   return buildNoteContent(crypto.randomUUID(), options.title);
 };
 
-interface StorageTarget {
-  readonly fs?: FileSystem;
-  readonly sessionId?: number;
-}
-
-const captureStorageTarget = (api: OrgNoteApi): StorageTarget => {
-  const manager = api.core.useFileSystemManager();
-  return { fs: manager.currentFs, sessionId: manager.currentSession?.id };
-};
-
-const assertSameStorage = (api: OrgNoteApi, target: StorageTarget, path: string): void => {
-  const current = captureStorageTarget(api);
-  const isSame = current.fs === target.fs && current.sessionId === target.sessionId;
-  if (!isSame) throw new FileSystemChangedError(path);
-};
-
 export const createNoteFile = async (
   api: OrgNoteApi,
   options: CreateNoteOptions = {},
 ): Promise<string> => {
-  const target = captureStorageTarget(api);
+  const sessionId = api.core.useFileSystemManager().currentSession?.id;
   const filePath = options.path ?? (await pickNewOrgFilePath(api));
 
   if (!filePath) {
@@ -67,9 +49,8 @@ export const createNoteFile = async (
   }
 
   const content = await renderNoteContent(filePath, options);
-  assertSameStorage(api, target, filePath);
   const created = await to(api.core.useFileContent().create)(filePath, textToUint8Array(content), {
-    sessionId: target.sessionId,
+    sessionId,
   });
   if (created.isOk()) return filePath;
   const isPromptedCollision = !options.path && created.error instanceof ErrorFileAlreadyExists;

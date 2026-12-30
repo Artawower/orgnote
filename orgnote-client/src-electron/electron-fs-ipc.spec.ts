@@ -410,3 +410,101 @@ test('readDir shares the stat budget across concurrent listings', async () => {
   listings.forEach((entries) => expect(entries).toHaveLength(FILES_PER_DIRECTORY));
   expect(peak).toBeLessThanOrEqual(16);
 });
+
+test('electron fs renameNoReplace refuses an existing destination and keeps both files', async () => {
+  await invoke(ELECTRON_FS_CHANNELS.mountRoot, vaultPath);
+  await fs.writeFile(path.join(vaultPath, 'dir-0/taken.org'), 'theirs');
+
+  expect(
+    await invoke(ELECTRON_FS_CHANNELS.renameNoReplace, '/dir-0/note-0.org', '/dir-0/taken.org'),
+  ).toBe('exists');
+
+  expect(await fs.readFile(path.join(vaultPath, 'dir-0/note-0.org'), 'utf8')).toBe('* note');
+  expect(await fs.readFile(path.join(vaultPath, 'dir-0/taken.org'), 'utf8')).toBe('theirs');
+});
+
+test('electron fs renameNoReplace moves a file to a free destination', async () => {
+  await invoke(ELECTRON_FS_CHANNELS.mountRoot, vaultPath);
+
+  await invoke(ELECTRON_FS_CHANNELS.renameNoReplace, '/dir-0/note-0.org', '/dir-0/moved.org');
+
+  expect(await fs.readFile(path.join(vaultPath, 'dir-0/moved.org'), 'utf8')).toBe('* note');
+  await expect(fs.stat(path.join(vaultPath, 'dir-0/note-0.org'))).rejects.toMatchObject({
+    code: 'ENOENT',
+  });
+});
+
+const codedError = (code: string): Error => Object.assign(new Error(code), { code });
+
+test('electron fs renameNoReplace falls back to a reservation when hard links are unsupported', async () => {
+  await invoke(ELECTRON_FS_CHANNELS.mountRoot, vaultPath);
+  vi.spyOn(fs, 'link').mockRejectedValueOnce(codedError('ENOTSUP'));
+
+  await invoke(ELECTRON_FS_CHANNELS.renameNoReplace, '/dir-0/note-0.org', '/dir-0/moved.org');
+
+  expect(await fs.readFile(path.join(vaultPath, 'dir-0/moved.org'), 'utf8')).toBe('* note');
+  await expect(fs.stat(path.join(vaultPath, 'dir-0/note-0.org'))).rejects.toMatchObject({
+    code: 'ENOENT',
+  });
+});
+
+test('electron fs renameNoReplace fallback still refuses an existing destination', async () => {
+  await invoke(ELECTRON_FS_CHANNELS.mountRoot, vaultPath);
+  await fs.writeFile(path.join(vaultPath, 'dir-0/taken.org'), 'theirs');
+  vi.spyOn(fs, 'link').mockRejectedValueOnce(codedError('EXDEV'));
+
+  expect(
+    await invoke(ELECTRON_FS_CHANNELS.renameNoReplace, '/dir-0/note-0.org', '/dir-0/taken.org'),
+  ).toBe('exists');
+  expect(await fs.readFile(path.join(vaultPath, 'dir-0/taken.org'), 'utf8')).toBe('theirs');
+});
+
+test('electron fs renameNoReplace removes the new name when the old one cannot be removed', async () => {
+  await invoke(ELECTRON_FS_CHANNELS.mountRoot, vaultPath);
+  vi.spyOn(fs, 'unlink').mockRejectedValueOnce(codedError('EBUSY'));
+
+  await expect(
+    invoke(ELECTRON_FS_CHANNELS.renameNoReplace, '/dir-0/note-0.org', '/dir-0/moved.org'),
+  ).rejects.toMatchObject({ code: 'EBUSY' });
+  expect(await fs.readFile(path.join(vaultPath, 'dir-0/note-0.org'), 'utf8')).toBe('* note');
+  await expect(fs.stat(path.join(vaultPath, 'dir-0/moved.org'))).rejects.toMatchObject({
+    code: 'ENOENT',
+  });
+});
+
+test('electron fs renameNoReplace allows a case-only rename of the same file', async () => {
+  await invoke(ELECTRON_FS_CHANNELS.mountRoot, vaultPath);
+  const source = path.join(vaultPath, 'dir-0/note-0.org');
+  vi.spyOn(fs, 'link').mockRejectedValueOnce(codedError('EEXIST'));
+  vi.spyOn(fs, 'stat').mockImplementation(async () => ({ dev: 1, ino: 2 }) as never);
+  const rename = vi.spyOn(fs, 'rename').mockResolvedValueOnce(undefined);
+
+  await invoke(ELECTRON_FS_CHANNELS.renameNoReplace, '/dir-0/note-0.org', '/dir-0/Note-0.org');
+
+  expect(rename).toHaveBeenCalledWith(source, path.join(vaultPath, 'dir-0/Note-0.org'));
+});
+
+test('electron fs renameNoReplace does not fall back when only the unlink fails', async () => {
+  await invoke(ELECTRON_FS_CHANNELS.mountRoot, vaultPath);
+  vi.spyOn(fs, 'unlink').mockRejectedValueOnce(codedError('EPERM'));
+  const open = vi.spyOn(fs, 'open');
+
+  await expect(
+    invoke(ELECTRON_FS_CHANNELS.renameNoReplace, '/dir-0/note-0.org', '/dir-0/moved.org'),
+  ).rejects.toMatchObject({ code: 'EPERM' });
+  expect(open).not.toHaveBeenCalled();
+  expect(await fs.readFile(path.join(vaultPath, 'dir-0/note-0.org'), 'utf8')).toBe('* note');
+});
+
+test('electron fs renameNoReplace reports a different file at a case-variant name as taken', async () => {
+  await invoke(ELECTRON_FS_CHANNELS.mountRoot, vaultPath);
+  vi.spyOn(fs, 'link').mockRejectedValueOnce(codedError('EEXIST'));
+  let statCall = 0;
+  vi.spyOn(fs, 'stat').mockImplementation(async () => ({ dev: 1, ino: ++statCall }) as never);
+  const rename = vi.spyOn(fs, 'rename');
+
+  expect(
+    await invoke(ELECTRON_FS_CHANNELS.renameNoReplace, '/dir-0/note-0.org', '/dir-0/Note-0.org'),
+  ).toBe('exists');
+  expect(rename).not.toHaveBeenCalled();
+});

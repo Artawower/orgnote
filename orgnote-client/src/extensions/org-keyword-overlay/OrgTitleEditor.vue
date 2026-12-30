@@ -31,6 +31,8 @@ import {
   EMBEDDED_WIDGET_DIRECTION,
   getEmbeddedWidgetBridge,
 } from 'src/utils/org-editor/embedded-widget-runtime';
+import { api } from 'src/boot/api';
+import { bufferUriFacet } from 'src/containers/RichEditor/facets';
 import { titleWidgetId as buildTitleWidgetId } from './title-widget-id';
 import { getKeywordMarker, getKeywordName, getKeywordValue } from './utils';
 
@@ -115,12 +117,20 @@ const dispatchKeywordUpdate = (next: string, anchor?: number, anchorAssoc = 1): 
 
   if (!shouldUpdate && mappedAnchor === undefined) return;
 
+  const previousTitle = normalizeKeywordValue(getKeywordValue(node));
   props.editorView.dispatch({
     ...(changes ? { changes } : {}),
     ...(mappedAnchor !== undefined
       ? { selection: { anchor: mappedAnchor }, scrollIntoView: true }
       : {}),
   });
+  notifyTitleChange(previousTitle, normalizeKeywordValue(next));
+};
+
+const notifyTitleChange = (previousTitle: string, title: string): void => {
+  const uri = props.editorView.state.facet(bufferUriFacet)();
+  if (!uri || title === previousTitle) return;
+  void api.core.useEditor().notifyTitleCommitted({ uri, previousTitle, title });
 };
 
 const suppressNextAutoFocus = (): void => {

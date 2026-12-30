@@ -469,10 +469,10 @@ test('dropFileSystem queued behind an update is cancelled when the file system c
   expect(results[1]?.status).toBe('rejected');
 });
 
-const mountGuardFs = (initialFiles: Record<string, string>) => {
+const mountGuardFs = (initialFiles: Record<string, string>, overrides: Partial<FileSystem> = {}) => {
   const files = new Map(Object.entries(initialFiles));
   const mockFs: FileSystem = {
-    readFile: createReadFile(''),
+    readFile: (async (path: string) => files.get(path)) as FileSystem['readFile'],
     writeFile: vi.fn(async (path: string, content: string | Uint8Array) => {
       files.set(path, String(content));
     }),
@@ -490,6 +490,7 @@ const mountGuardFs = (initialFiles: Record<string, string>) => {
     isDirExist: vi.fn(async () => true),
     isFileExist: vi.fn(async () => true),
     utimeSync: vi.fn(async () => undefined),
+    ...overrides,
   };
   useSettingsStore().settings.vault = '/';
   const fsManager = useFileSystemManagerStore();
@@ -657,4 +658,64 @@ test('rename without overwrite keeps both NFC and NFD variants', async () => {
   );
   expect(files.get(nfd)).toBe('D');
   expect(files.get(nfc)).toBe('C');
+});
+
+test('rename without overwrite rejects a session replaced by a remount', async () => {
+  const files = mountGuardFs({ '/a.org': 'A' });
+  const staleSessionId = await mountGuardFsSession();
+  await mountGuardFsSession('mock-fs-2');
+
+  await expect(
+    useFileSystemStore().rename('/a.org', '/b.org', { overwrite: false, sessionId: staleSessionId }),
+  ).rejects.toBeInstanceOf(FileSystemChangedError);
+  expect(files.get('/a.org')).toBe('A');
+});
+
+test('rename without overwrite reports success even if the stat after the move fails', async () => {
+  const files = mountGuardFs({ '/a.org': 'A' });
+  const fs = useFileSystemManagerStore().currentFs as FileSystem;
+  vi.mocked(fs.fileInfo).mockResolvedValueOnce(undefined).mockRejectedValueOnce(new TypeError('stat'));
+
+  await useFileSystemStore().rename('/a.org', '/b.org', { overwrite: false });
+
+  expect(files.get('/b.org')).toBe('A');
+  expect(fs.rename).toHaveBeenCalledOnce();
+});
+
+test('a guarded rename waits for a copy onto the same destination and then refuses it', async () => {
+  let markCopyStarted!: () => void;
+  let releaseCopy!: () => void;
+  const copyStarted = new Promise<void>((resolve) => (markCopyStarted = resolve));
+  const copyReleased = new Promise<void>((resolve) => (releaseCopy = resolve));
+  const files: Map<string, string> = mountGuardFs(
+    { '/a.org': 'A', '/c.org': 'C' },
+    {
+      writeFile: vi.fn(async (path: string, content: string | Uint8Array) => {
+        markCopyStarted();
+        await copyReleased;
+        files.set(path, String(content));
+      }),
+    },
+  );
+  const store = useFileSystemStore();
+
+  const copied = store.copyFile('/c.org', '/b.org');
+  await copyStarted;
+  const renamed = store.rename('/a.org', '/b.org', { overwrite: false });
+  releaseCopy();
+
+  await expect(copied).resolves.toBeUndefined();
+  await expect(renamed).rejects.toBeInstanceOf(ErrorFileAlreadyExists);
+  expect(files.get('/b.org')).toBe('C');
+  expect(files.get('/a.org')).toBe('A');
+});
+test('rename without overwrite uses the adapter no-replace rename when it has one', async () => {
+  const renameNoReplace = vi.fn(async () => undefined);
+  mountGuardFs({ '/a.org': 'A' }, { renameNoReplace });
+  const fs = useFileSystemManagerStore().currentFs as FileSystem;
+
+  await useFileSystemStore().rename('/a.org', '/b.org', { overwrite: false });
+
+  expect(renameNoReplace).toHaveBeenCalledWith('/a.org', '/b.org');
+  expect(fs.rename).not.toHaveBeenCalled();
 });

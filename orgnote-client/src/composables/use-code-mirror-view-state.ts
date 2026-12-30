@@ -33,8 +33,14 @@ const syncViewScope = (
   current: CodeMirrorViewScope,
   previous: CodeMirrorViewScope,
 ): void => {
-  const isScopeChanged =
-    current.documentKey !== previous.documentKey || current.viewState !== previous.viewState;
+  const isDocumentChanged = current.documentKey !== previous.documentKey;
+  const isHandleChanged = current.viewState !== previous.viewState;
+  if (!isDocumentChanged && isHandleChanged) {
+    saveCodeMirrorViewState(options.getEditorView(), current.viewState);
+    options.syncDocument(current.content ?? '', current.documentKey);
+    return;
+  }
+  const isScopeChanged = isDocumentChanged || isHandleChanged;
   if (isScopeChanged) saveCodeMirrorViewState(options.getEditorView(), previous.viewState);
   options.syncDocument(current.content ?? '', current.documentKey);
   const view = options.getEditorView();

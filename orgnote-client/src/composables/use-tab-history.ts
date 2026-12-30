@@ -2,6 +2,7 @@ import { computed, watch, shallowRef, type ShallowRef, type ComputedRef } from '
 import type { Router } from 'vue-router';
 import { isPresent, to } from 'orgnote-api/utils';
 import { api } from 'src/boot/api';
+import { isHistoryReplace } from 'src/utils/tab-history-replace';
 
 interface TabHistoryResult {
   canGoBack: ComputedRef<boolean>;
@@ -53,6 +54,10 @@ export const useTabHistory = (tabRouter: ShallowRef<Router | undefined>): TabHis
       const hist = routeHistory.value;
       const idx = historyIndex.value;
 
+      if (tabRouter.value && isHistoryReplace(tabRouter.value, newRoute.fullPath)) {
+        routeHistory.value = hist.map((path, i) => (i === idx ? newRoute.fullPath : path));
+        return;
+      }
       if (isBackNavigation(hist, idx, newRoute.fullPath)) {
         historyIndex.value = idx - 1;
         return;

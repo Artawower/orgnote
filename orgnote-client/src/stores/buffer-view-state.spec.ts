@@ -94,3 +94,17 @@ test('clearTab removes every state owned by the closed tab', () => {
   ).toBeUndefined();
   expect(otherTab.get()).toEqual({ cursor: 3 });
 });
+
+test('moveBuffer carries saved view state to the renamed buffer uri', () => {
+  const store = useBufferViewStateStore();
+  const scope = { tabId: 'tab', viewerId: 'viewer', version: 1 };
+  store.createHandle({ ...scope, bufferUri: 'file:///a.org' }).set({ custom: { cursor: 5 } });
+  store.createHandle({ ...scope, bufferUri: 'file:///b.org' }).set({ custom: { cursor: 99 } });
+
+  store.moveBuffer('file:///a.org', 'file:///b.org');
+
+  expect(store.createHandle({ ...scope, bufferUri: 'file:///b.org' }).get()).toEqual({
+    custom: { cursor: 5 },
+  });
+  expect(store.createHandle({ ...scope, bufferUri: 'file:///a.org' }).get()).toBeUndefined();
+});

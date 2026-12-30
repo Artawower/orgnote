@@ -23,6 +23,16 @@ export interface ActiveDocumentEditOptions {
   readonly scrollIntoView?: boolean;
 }
 
+export interface TitleCommittedEvent {
+  readonly uri: string;
+  readonly previousTitle: string;
+  readonly title: string;
+}
+
+export type TitleCommitCallback = (event: TitleCommittedEvent) => void | Promise<void>;
+
+export type TitleCommitUnsubscribe = () => void;
+
 export interface EditorStore {
   inlineWidgets: ComputedRef<InlineEmbeddedWidgets>;
   multilineWidgets: ComputedRef<MultilineEmbeddedWidgets>;
@@ -46,6 +56,9 @@ export interface EditorStore {
   setActiveContext: (ctx: Partial<ActiveEditorContext>) => void;
   updateActiveContext: (ctx: Partial<ActiveEditorContext>) => void;
   clearActiveContext: () => void;
+
+  afterTitleCommitted: (callback: TitleCommitCallback) => TitleCommitUnsubscribe;
+  notifyTitleCommitted: (event: TitleCommittedEvent) => Promise<void>;
 }
 
 export type EditorStoreDefinition = StoreDefinition<EditorStore>;

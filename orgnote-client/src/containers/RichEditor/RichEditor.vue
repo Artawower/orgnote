@@ -24,6 +24,7 @@ import type { CodeMirrorViewState } from 'src/utils/editor-view-state';
 const props = defineProps<{
   readonly?: boolean;
   filePath?: string;
+  bufferUri?: string;
   documentKey?: string;
   viewState?: BufferViewStateHandle<CodeMirrorViewState>;
 }>();
@@ -37,6 +38,7 @@ const editorConfig = computed(() => configStore.config.editor);
 const { getEditorView, initView, destroyView, syncDocument, setReadonly } = useEditorView({
   readonlyGetter: () => props.readonly ?? false,
   filePathGetter: () => props.filePath,
+  bufferUriGetter: () => props.bufferUri,
   onContentUpdate: (content: string) => {
     model.value = content;
   },

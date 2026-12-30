@@ -16,11 +16,13 @@ export class SyncConflictError extends Error {
 
 const writers = new Map<string, Promise<void>>();
 
-export const withSyncPathLock = async <T>(
-  path: string,
+const syncPathLockKey = (path: string): string =>
+  path.replace(/^\/+/, '').normalize().toLowerCase().normalize();
+
+const withKeyedLock = async <T>(
+  key: string,
   write: () => Promise<T>
 ): Promise<T> => {
-  const key = path.replace(/^\/+/, '').normalize().toLowerCase();
   const previous = writers.get(key);
   let release!: () => void;
   const done = new Promise<void>((resolve) => {
@@ -34,3 +36,23 @@ export const withSyncPathLock = async <T>(
   if (result.isErr()) throw result.error;
   return result.value;
 };
+
+const withKeyedLocks = <T>(
+  keys: readonly string[],
+  write: () => Promise<T>
+): Promise<T> => {
+  const [first, ...rest] = keys;
+  if (first === undefined) return write();
+  return withKeyedLock(first, () => withKeyedLocks(rest, write));
+};
+
+export const withSyncPathLocks = <T>(
+  paths: readonly string[],
+  write: () => Promise<T>
+): Promise<T> =>
+  withKeyedLocks([...new Set(paths.map(syncPathLockKey))].sort(), write);
+
+export const withSyncPathLock = <T>(
+  path: string,
+  write: () => Promise<T>
+): Promise<T> => withKeyedLock(syncPathLockKey(path), write);

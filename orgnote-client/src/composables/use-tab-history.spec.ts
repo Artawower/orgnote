@@ -15,6 +15,7 @@ vi.mock('src/boot/api', () => ({
 }));
 
 import { useTabHistory } from './use-tab-history';
+import { withHistoryReplace } from 'src/utils/tab-history-replace';
 
 const createMockRoute = (fullPath: string): RouteLocationNormalizedLoaded =>
   ({
@@ -265,4 +266,46 @@ test('useTabHistory detects forward navigation correctly', async () => {
 
   expect(canGoBack.value).toBe(true);
   expect(canGoForward.value).toBe(false);
+});
+
+const replaceTo = (router: Router, path: string) =>
+  withHistoryReplace(router, path, () => navigateTo(router, path));
+
+test('useTabHistory replaces the current entry for a marked replace navigation', async () => {
+  const router = createMockRouter('/x');
+  const tabRouter = shallowRef<Router | undefined>(router);
+  const { canGoBack, canGoForward } = useTabHistory(tabRouter);
+
+  await navigateTo(router, '/a');
+  await replaceTo(router, '/b');
+  await navigateTo(router, '/x');
+
+  expect(canGoBack.value).toBe(false);
+  expect(canGoForward.value).toBe(true);
+});
+
+test('useTabHistory treats a replace as a replacement in every tracker of the router', async () => {
+  const router = createMockRouter('/x');
+  const tabRouter = shallowRef<Router | undefined>(router);
+  const first = useTabHistory(tabRouter);
+  const second = useTabHistory(tabRouter);
+
+  await navigateTo(router, '/a');
+  await replaceTo(router, '/b');
+  await navigateTo(router, '/x');
+
+  expect(first.canGoForward.value).toBe(true);
+  expect(second.canGoForward.value).toBe(true);
+  expect(second.canGoBack.value).toBe(false);
+});
+
+test('useTabHistory treats later navigations as pushes after an untracked replace', async () => {
+  const router = createMockRouter('/x');
+  await withHistoryReplace(router, '/never', async () => undefined);
+  const tabRouter = shallowRef<Router | undefined>(router);
+  const { canGoBack } = useTabHistory(tabRouter);
+
+  await navigateTo(router, '/never');
+
+  expect(canGoBack.value).toBe(true);
 });

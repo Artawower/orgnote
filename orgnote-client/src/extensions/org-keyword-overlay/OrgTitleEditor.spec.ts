@@ -9,10 +9,17 @@ import {
   EMBEDDED_WIDGET_DIRECTION,
   getEmbeddedWidgetBridge,
 } from 'src/utils/org-editor/embedded-widget-runtime';
+import { bufferUriFacet } from 'src/containers/RichEditor/facets';
 import OrgTitleEditor from './OrgTitleEditor.vue';
+
+const { notifyTitleCommitted } = vi.hoisted(() => ({ notifyTitleCommitted: vi.fn() }));
 
 vi.mock('vue-i18n', () => ({
   useI18n: () => ({ t: (key: string) => key }),
+}));
+
+vi.mock('src/boot/api', () => ({
+  api: { core: { useEditor: () => ({ notifyTitleCommitted }) } },
 }));
 
 const titleText = '#+TITLE: Hello';
@@ -35,8 +42,12 @@ const createEditorView = (anchor = `${titleText}\n`.length, hasFocus = false) =>
   focus: vi.fn(),
 });
 
-const createMutableEditorView = (doc: string) => {
-  let state = EditorState.create({ doc, selection: { anchor: doc.length } });
+const createMutableEditorView = (doc: string, bufferUri?: string) => {
+  let state = EditorState.create({
+    doc,
+    selection: { anchor: doc.length },
+    extensions: bufferUri ? [bufferUriFacet.of(() => bufferUri)] : [],
+  });
   return {
     get state() {
       return state;
@@ -56,6 +67,7 @@ const waitForAnimationFrame = (): Promise<void> =>
 
 afterEach(() => {
   vi.restoreAllMocks();
+  notifyTitleCommitted.mockReset();
 });
 
 test('OrgTitleEditor autofocuses on mount when editor selection is inside title', async () => {
@@ -322,4 +334,61 @@ test('OrgTitleEditor focuses synchronously when bridge enters from the line belo
 
   expect(focused).toBe(true);
   expect(focus).toHaveBeenCalledTimes(1);
+});
+
+const mountTitleEditor = (doc: string, bufferUri?: string) => {
+  const editorView = markRaw(createMutableEditorView(doc, bufferUri));
+  const wrapper = mount(OrgTitleEditor, {
+    props: { node: createTitleNode(doc), editorView: editorView as never },
+  });
+  return { wrapper, editorView };
+};
+
+const blurTitle = async (wrapper: ReturnType<typeof mount>, value: string): Promise<void> => {
+  const textArea = wrapper.find('textarea');
+  await textArea.setValue(value);
+  await textArea.trigger('blur');
+};
+
+test('OrgTitleEditor reports a committed title change with the buffer uri', async () => {
+  const { wrapper } = mountTitleEditor('#+TITLE: Untitled', 'file:///notes/Untitled.org');
+  await nextTick();
+
+  await blurTitle(wrapper, '  Architecture   notes ');
+
+  expect(notifyTitleCommitted).toHaveBeenCalledOnce();
+  expect(notifyTitleCommitted).toHaveBeenCalledWith({
+    uri: 'file:///notes/Untitled.org',
+    previousTitle: 'Untitled',
+    title: 'Architecture notes',
+  });
+});
+
+test('OrgTitleEditor reports a title change committed with Enter once', async () => {
+  const { wrapper } = mountTitleEditor('#+TITLE: Untitled', 'file:///notes/Untitled.org');
+  await nextTick();
+
+  await pressEnterInTitle(wrapper, 'Plan');
+  await wrapper.find('textarea').trigger('blur');
+
+  expect(notifyTitleCommitted).toHaveBeenCalledOnce();
+  expect(notifyTitleCommitted).toHaveBeenCalledWith(expect.objectContaining({ title: 'Plan' }));
+});
+
+test('OrgTitleEditor does not report an unchanged title', async () => {
+  const { wrapper } = mountTitleEditor('#+TITLE: Untitled', 'file:///notes/Untitled.org');
+  await nextTick();
+
+  await blurTitle(wrapper, ' Untitled ');
+
+  expect(notifyTitleCommitted).not.toHaveBeenCalled();
+});
+
+test('OrgTitleEditor does not report a title change without a buffer uri', async () => {
+  const { wrapper } = mountTitleEditor('#+TITLE: Untitled');
+  await nextTick();
+
+  await blurTitle(wrapper, 'Plan');
+
+  expect(notifyTitleCommitted).not.toHaveBeenCalled();
 });

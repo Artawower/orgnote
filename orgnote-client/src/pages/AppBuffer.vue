@@ -7,7 +7,7 @@
 import { api } from 'src/boot/api';
 import { useRoute } from 'vue-router';
 import { computed, watch, onUnmounted, ref, inject, type ShallowRef } from 'vue';
-import type { Buffer as OrgBuffer } from 'orgnote-api';
+import { parseBufferUri, type Buffer as OrgBuffer } from 'orgnote-api';
 import { TAB_ROUTER_KEY } from 'src/constants/context-providers';
 import type { Router } from 'vue-router';
 import ErrorDisplay from 'src/components/ErrorDisplay.vue';
@@ -26,6 +26,9 @@ const filePath = computed(() => {
 
 const activeBuffer = ref<OrgBuffer | undefined>();
 
+const isActiveBufferUri = (uri: string | null | undefined): boolean =>
+  !!uri && activeBuffer.value?.uri === parseBufferUri(uri).raw;
+
 const cleanup = () => {
   const buf = activeBuffer.value;
   activeBuffer.value = undefined;
@@ -36,6 +39,7 @@ const cleanup = () => {
 watch(
   filePath,
   async (next, _previous, onCleanup) => {
+    if (isActiveBufferUri(next)) return;
     cleanup();
     if (!next) return;
 

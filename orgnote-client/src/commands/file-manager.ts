@@ -1,5 +1,7 @@
 import {
   DefaultCommands,
+  ErrorBufferRenameRejected,
+  ErrorFileAlreadyExists,
   I18N,
   KEYBINDING_CONTEXTS,
   RouteNames,
@@ -258,6 +260,39 @@ const safeSyncActiveFileAfterRename = async (
   }
 };
 
+interface RenameRequest {
+  readonly path: string;
+  readonly nextPath: string;
+  readonly sessionId?: number;
+}
+
+const renameDirectory = async (api: OrgNoteApi, request: RenameRequest): Promise<void> => {
+  await api.core
+    .useFileSystem()
+    .rename(request.path, request.nextPath, { sessionId: request.sessionId });
+  await syncActiveFileAfterRename(api, request.path, request.nextPath);
+};
+
+const renameTarget = async (api: OrgNoteApi, request: RenameRequest): Promise<void> => {
+  const info = await api.core.useFileSystem().fileInfo(request.path);
+  if (info?.type === 'directory') return renameDirectory(api, request);
+  await api.core
+    .useBuffers()
+    .renameFile(request.path, request.nextPath, { sessionId: request.sessionId });
+};
+
+const notifyRenameFailure = (api: OrgNoteApi, error: Error): void => {
+  if (error instanceof ErrorFileAlreadyExists) {
+    api.core.useNotifications().notify({ message: I18N.RENAME_NAME_TAKEN, level: 'warning' });
+    return;
+  }
+  if (error instanceof ErrorBufferRenameRejected) {
+    api.core.useNotifications().notify({ message: I18N.RENAME_REJECTED, level: 'warning' });
+    return;
+  }
+  reporter.reportError(error);
+};
+
 const getMoveDestinationPath = (sourcePath: string, destinationDir: string): string =>
   join(destinationDir, getFileName(sourcePath));
 
@@ -411,11 +446,13 @@ export function getFileManagerCommands(): Command[] {
         if (!targetPath) {
           return;
         }
+        const sessionId = api.core.useFileSystemManager().currentSession?.id;
         const nextPath = await useFileRenameCompletion(api, targetPath);
         if (!nextPath) {
           return;
         }
-        await syncActiveFileAfterRename(api, targetPath, nextPath);
+        const renamed = await to(renameTarget)(api, { path: targetPath, nextPath, sessionId });
+        if (renamed.isErr()) notifyRenameFailure(api, renamed.error);
       },
     },
     {

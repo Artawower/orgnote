@@ -1,7 +1,7 @@
 import 'fake-indexeddb/auto';
 import { test, expect, afterEach, vi } from 'vitest';
 import { useSimpleFs } from './simple-fs';
-import type { FileSystem, FileSystemChange } from 'orgnote-api';
+import { ErrorFileAlreadyExists, type FileSystem, type FileSystemChange } from 'orgnote-api';
 import Dexie from 'dexie';
 
 const createFileSystem = (): FileSystem => useSimpleFs();
@@ -315,4 +315,29 @@ test('simple-fs readDir loads only direct children of literal directory names', 
   expect(entries[0]).not.toHaveProperty('content');
   expect(reads.mock.calls.map(([key]) => key)).toEqual(['/[a]/a.org', '/[a]/nested']);
   expect((await fs.readDir('/')).map(({ path }) => path)).toEqual(['/[a]', '/a']);
+});
+
+test('simple-fs renameNoReplace keeps an existing destination file', async () => {
+  const fs = createFileSystem();
+  await ensureInitialized(fs);
+  await fs.writeFile('/a.org', 'A');
+  await fs.writeFile('/b.org', 'B');
+
+  await expect(fs.renameNoReplace?.('/a.org', '/b.org')).rejects.toBeInstanceOf(
+    ErrorFileAlreadyExists,
+  );
+
+  expect(await fs.readFile('/a.org', 'utf8')).toBe('A');
+  expect(await fs.readFile('/b.org', 'utf8')).toBe('B');
+});
+
+test('simple-fs renameNoReplace moves a file to a free destination', async () => {
+  const fs = createFileSystem();
+  await ensureInitialized(fs);
+  await fs.writeFile('/a.org', 'A');
+
+  await fs.renameNoReplace?.('/a.org', '/b.org');
+
+  expect(await fs.readFile('/b.org', 'utf8')).toBe('A');
+  expect(await fs.fileInfo('/a.org')).toBeUndefined();
 });

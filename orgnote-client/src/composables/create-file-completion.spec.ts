@@ -1,6 +1,5 @@
 import { ErrorFileAlreadyExists, type OrgNoteApi } from 'orgnote-api';
 import { beforeEach, expect, test, vi } from 'vitest';
-import { FileSystemChangedError } from 'src/infrastructure/file-systems/file-system-changed-error';
 import { createNoteFile } from './create-file-completion';
 
 const create = vi.fn();
@@ -88,16 +87,15 @@ test('createNoteFile rethrows unexpected errors such as missing encryption', asy
   );
 });
 
-test('createNoteFile does not write into a vault switched during rendering', async () => {
+test('createNoteFile pins the session from before rendering for the store to check', async () => {
   const renderContent = vi.fn(async () => {
     manager.currentSession = { id: 2 };
     return 'content';
   });
 
-  await expect(
-    createNoteFile(api, { path: '/notes/a.org', renderContent }),
-  ).rejects.toBeInstanceOf(FileSystemChangedError);
-  expect(create).not.toHaveBeenCalled();
+  await createNoteFile(api, { path: '/notes/a.org', renderContent });
+
+  expect(create.mock.calls[0]?.[2]).toEqual({ sessionId: 1 });
 });
 
 test('createNoteFile asks the store to verify the session it started in', async () => {

@@ -190,3 +190,32 @@ test('restart ignores stale polling scan results', async () => {
 
   await store.stop();
 });
+
+test('watch unsubscribe stops delivering changes to the listener', async () => {
+  const store = useFileWatcherStore();
+  const listener = vi.fn();
+  const unsubscribe = store.watch('/notes/a.org', listener);
+
+  await store.emitChange({ path: '/notes/a.org', type: 'modify', mtime: 1 });
+  unsubscribe();
+  await store.emitChange({ path: '/notes/a.org', type: 'modify', mtime: 2 });
+
+  expect(listener).toHaveBeenCalledOnce();
+});
+
+test('emitted rename does not make the next scan report the old path as deleted', async () => {
+  mocks.readDirResults = [{ ...createFile('/a.org'), mtime: 1 }];
+  const store = useFileWatcherStore();
+  const listener = vi.fn();
+  store.watch('/', listener, { recursive: true });
+  await store.start();
+  await vi.runOnlyPendingTimersAsync();
+
+  mocks.readDirResults = [{ ...createFile('/b.org'), mtime: 1 }];
+  await store.emitChange({ path: '/b.org', previousPath: '/a.org', type: 'rename', mtime: 1 });
+  listener.mockClear();
+  await vi.runOnlyPendingTimersAsync();
+
+  expect(listener).not.toHaveBeenCalledWith(expect.objectContaining({ path: '/a.org', type: 'delete' }));
+  await store.stop();
+});

@@ -19,6 +19,7 @@ import { localGraphManifest } from './local-graph/manifest';
 import { orgAgendaManifest } from './org-agenda/manifest';
 import { orgTemplatesManifest } from './org-templates/manifest';
 import { noteAutocreateManifest } from './note-autocreate/manifest';
+import { titleFileSyncManifest } from './title-file-sync/manifest';
 
 type ExtensionLoader = () => Promise<Extension>;
 
@@ -54,6 +55,8 @@ export const BUILTIN_LOADERS: Record<string, ExtensionLoader> = {
     import('./org-templates').then((m) => m.orgTemplatesExtension),
   [noteAutocreateManifest.name]: () =>
     import('./note-autocreate').then((m) => m.noteAutocreateExtension),
+  [titleFileSyncManifest.name]: () =>
+    import('./title-file-sync').then((m) => m.titleFileSyncExtension),
 };
 
 export const BUILTIN_META: ExtensionMeta[] = [
@@ -77,4 +80,5 @@ export const BUILTIN_META: ExtensionMeta[] = [
   { manifest: orgAgendaManifest, active: true },
   { manifest: orgTemplatesManifest, active: true },
   { manifest: noteAutocreateManifest, active: true },
+  { manifest: titleFileSyncManifest, active: true },
 ];

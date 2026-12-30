@@ -122,7 +122,7 @@ export const useFileWatcherStore = defineStore<'file-watcher', FileWatcherStore>
 
     const isWatching = ref(false);
     const snapshot = shallowRef<Snapshot>(new Map());
-    const subscriptions = ref<PathSubscription[]>([]);
+    const subscriptions = shallowRef<PathSubscription[]>([]);
     const localChanges = createLocalChangeFilter();
 
     const notifySubscribers = async (change: FileSystemChange): Promise<void> => {
@@ -176,9 +176,9 @@ export const useFileWatcherStore = defineStore<'file-watcher', FileWatcherStore>
         snapshot.value = updated;
         return;
       }
-      if (change.mtime === undefined) return;
       const updated = new Map(snapshot.value);
-      updated.set(change.path, change.mtime);
+      if (change.previousPath) updated.delete(change.previousPath);
+      if (change.mtime !== undefined) updated.set(change.path, change.mtime);
       snapshot.value = updated;
     };
 

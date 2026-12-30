@@ -20,6 +20,8 @@ import { isBufferDirty, matchesBufferOriginal } from 'src/infrastructure/sync/sy
 import { reporter } from 'src/boot/report';
 import { useFileGuardStore } from './file-guard';
 import { DEFAULT_SAVE_DELAY_MS, DEFAULT_VALIDATION_DELAY_MS } from 'src/constants/config';
+import { useBufferViewStateStore } from './buffer-view-state';
+import { createBufferRename } from './buffer-rename';
 
 const SAVE_IGNORE_WINDOW_MS = 300;
 
@@ -75,16 +77,19 @@ export const useBufferStore = defineStore<string, BufferStore>('buffers', (): Bu
 
   const getProvider = (scheme: BufferScheme): BufferProvider | undefined => providerStore.get(scheme);
 
-  const saveBuffer = async (buffer: OrgBuffer): Promise<void> => {
+  const saveBuffer = async (buffer: OrgBuffer): Promise<boolean> => {
+    if (!isBufferDirty(buffer)) return true;
     const provider = getProvider(buffer.scheme);
     const write = provider?.write?.bind(provider);
-    if (!provider || !write || !isBufferDirty(buffer)) return;
+    if (!provider || !write) return false;
 
     buffer.isSaving = true;
     const isFile = buffer.scheme === 'file';
     const key = isFile ? buffer.path : buffer.uri;
+    let movedWhileWaiting = false;
     const result = await to(withSyncPathLock, 'Failed to save file')(key, async () => {
-      if (!isBufferDirty(buffer)) return;
+      movedWhileWaiting = isFile && buffer.path !== key;
+      if (movedWhileWaiting || !isBufferDirty(buffer)) return;
       const content = new Uint8Array(buffer.rawContent);
       if (isFile && !matchesBufferOriginal(buffer, await provider.read(buffer.path))) {
         throw new Error('File changed on disk. Local edits remain unsaved.');
@@ -97,7 +102,10 @@ export const useBufferStore = defineStore<string, BufferStore>('buffers', (): Bu
       syncAfterBufferSave();
     });
     buffer.isSaving = false;
-    if (result.isErr()) reporter.reportError(result.error);
+    if (result.isOk() && movedWhileWaiting) return saveBuffer(buffer);
+    if (result.isOk()) return true;
+    reporter.reportError(result.error);
+    return false;
   };
 
   const latestLoadIds = new Map<string, number>();
@@ -194,21 +202,19 @@ export const useBufferStore = defineStore<string, BufferStore>('buffers', (): Bu
     };
   };
 
-  const createEmptyBuffer = (uri: string, scheme: BufferScheme, path: string): OrgBuffer => {
-    const provider = providerStore.get(scheme);
-    const context = provider?.getContext?.(path);
+  const bufferTitleFor = (scheme: BufferScheme, path: string): string =>
+    providerStore.get(scheme)?.getContext?.(path)?.title ?? (path.split('/').pop() || 'Untitled');
 
+  const createEmptyBuffer = (uri: string, scheme: BufferScheme, path: string): OrgBuffer => {
     const state = reactive({
       rawContent: new Uint8Array() as Uint8Array,
     });
-
-    const defaultTitle = path.split('/').pop() || 'Untitled';
 
     return reactive({
       uri,
       scheme,
       path,
-      title: context?.title ?? defaultTitle,
+      title: bufferTitleFor(scheme, path),
       get rawContent() {
         return state.rawContent;
       },
@@ -247,7 +253,7 @@ export const useBufferStore = defineStore<string, BufferStore>('buffers', (): Bu
     reporter.reportWarning(details);
   };
 
-  const validateAndSaveBuffer = async (buffer: OrgBuffer): Promise<void> => {
+  const validateAndSaveBuffer = async (buffer: OrgBuffer): Promise<boolean> => {
     const validation = buffer.guard!.validation!;
 
     validation.status = 'validating';
@@ -261,7 +267,7 @@ export const useBufferStore = defineStore<string, BufferStore>('buffers', (): Bu
       validation.status = 'invalid';
       validation.errors = [{ message: result.error.message, severity: 'error' }];
       reporter.reportError(result.error);
-      return;
+      return false;
     }
 
     validation.errors = result.value;
@@ -269,11 +275,12 @@ export const useBufferStore = defineStore<string, BufferStore>('buffers', (): Bu
 
     if (result.value.length > 0) {
       reportValidationErrors(result.value);
-      return;
+      return false;
     }
 
-    await saveBuffer(buffer);
+    const saved = await saveBuffer(buffer);
     validation.lastValidContent = buffer.text;
+    return saved;
   };
 
   const registerAutoSaveDisposer = (
@@ -397,7 +404,7 @@ export const useBufferStore = defineStore<string, BufferStore>('buffers', (): Bu
 
   const getBufferByUri = (uri: string): OrgBuffer | undefined => {
     const { raw } = parseBufferUri(uri);
-    return buffers.value.get(raw);
+    return buffers.value.get(raw) ?? bufferRename.aliasFor(raw);
   };
 
   const saveBufferByUri = async (uri: string): Promise<void> => {
@@ -440,6 +447,49 @@ export const useBufferStore = defineStore<string, BufferStore>('buffers', (): Bu
     return true;
   };
 
+  const fileBuffers = (path: string): OrgBuffer[] =>
+    allBuffers.value.filter((b) => b.scheme === 'file' && toAbsolutePath(b.path) === path);
+
+  const saveWithGuards = (buffer: OrgBuffer): Promise<boolean> =>
+    buffer.guard?.validation ? validateAndSaveBuffer(buffer) : saveBuffer(buffer);
+
+  const matchesDisk = async (buffer: OrgBuffer): Promise<boolean> => {
+    const provider = getProvider(buffer.scheme);
+    if (!provider) return false;
+    const read = await to(() => provider.read(buffer.path))();
+    return read.isOk() && matchesBufferOriginal(buffer, read.value);
+  };
+
+  const isOpen = (buffer: OrgBuffer): boolean => buffers.value.get(buffer.uri) === buffer;
+
+  const holdAutoSave = (buffer: OrgBuffer) => {
+    stopAutoSave(buffer.uri);
+    return (): void => {
+      if (!isOpen(buffer)) return;
+      setupAutoSave(buffer);
+      if (!buffer.guard?.readonly && isBufferDirty(buffer)) void saveWithGuards(buffer);
+    };
+  };
+
+  const rebind = (buffer: OrgBuffer, previousUri: string): void => {
+    stopWatch(previousUri);
+    buffers.value.set(buffer.uri, buffer);
+    buffers.value.delete(previousUri);
+    buffer.title = bufferTitleFor(buffer.scheme, buffer.path);
+    buffer.guard = buildBufferGuard(buffer.uri, 'file', buffer.path);
+    const unwatch = setupWatcher(buffer);
+    if (unwatch) bufferUnwatchers.set(buffer.uri, unwatch);
+    useBufferViewStateStore().moveBuffer(previousUri, buffer.uri);
+  };
+
+  const bufferRename = createBufferRename({
+    fileBuffers,
+    save: saveWithGuards,
+    matchesDisk,
+    holdAutoSave,
+    rebind,
+  });
+
   const saveAllBuffers = async (): Promise<void> => {
     await Promise.all(allBuffers.value.map(saveBuffer));
   };
@@ -458,6 +508,8 @@ export const useBufferStore = defineStore<string, BufferStore>('buffers', (): Bu
     closeBuffer,
     getBufferByUri,
     saveAllBuffers,
+    renameFile: bufferRename.renameFile,
+    getFileBuffers: fileBuffers,
     cleanup: cleanupUnusedBuffers,
   };
 });
