@@ -9,7 +9,7 @@ import {
 import { NodeType, type OrgNode } from 'orgnote-api/parser';
 import { openInternalLinkCompletion } from 'src/composables/internal-link-completion';
 import { editOrgDocument, to } from 'orgnote-api/utils';
-import { cursorLineDown, cursorLineUp, redo, undo } from '@codemirror/commands';
+import { cursorLineDown, cursorLineUp, redo, selectAll, undo } from '@codemirror/commands';
 import type { EditorView } from '@codemirror/view';
 import { useOrgEditor, isEditorActive } from 'src/composables/use-org-editor';
 import { getActiveFilePath } from 'src/utils/get-active-file-path';
@@ -35,6 +35,12 @@ const withEditorView = (api: OrgNoteApi, fn: (view: EditorView) => void): void =
   const view = getActiveEditorView(api);
   if (!view) return;
   fn(view);
+};
+
+// iOS Safari's native Select All fails when the note starts with a block widget
+const selectAllInEditor = (view: EditorView): void => {
+  selectAll(view);
+  view.focus();
 };
 
 const findRootPropertyNode = (root: OrgNode | undefined): OrgNode | undefined => {
@@ -349,6 +355,13 @@ export const getEditorCommands = (): Command[] => {
       group: EDITOR_COMMAND_GROUP,
       hide: isEditorNotActive,
       handler: (api) => withEditorView(api, cursorLineDown),
+    },
+    {
+      command: DefaultCommands.EDITOR_SELECT_ALL,
+      icon: 'sym_o_select_all',
+      group: EDITOR_COMMAND_GROUP,
+      hide: isEditorNotActive,
+      handler: (api) => withEditorView(api, selectAllInEditor),
     },
     {
       command: DefaultCommands.EDITOR_HIDE_KEYBOARD,

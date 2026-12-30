@@ -7,11 +7,13 @@ import { ADD_TITLE_COMMAND } from './title-command';
 import { startKeyboardHideWindow } from 'src/utils/android-keyboard-hide';
 import { ref } from 'vue';
 
-const { mockCursorLineUp, mockCursorLineDown, mockRequestPropertyAddRow } = vi.hoisted(() => ({
-  mockCursorLineUp: vi.fn(),
-  mockCursorLineDown: vi.fn(),
-  mockRequestPropertyAddRow: vi.fn(),
-}));
+const { mockCursorLineUp, mockCursorLineDown, mockSelectAll, mockRequestPropertyAddRow } =
+  vi.hoisted(() => ({
+    mockCursorLineUp: vi.fn(),
+    mockCursorLineDown: vi.fn(),
+    mockSelectAll: vi.fn(),
+    mockRequestPropertyAddRow: vi.fn(),
+  }));
 
 let capturedCompletionConfig: CompletionConfig<FileMeta> | null = null;
 let mockCompletionResult: unknown;
@@ -88,6 +90,7 @@ vi.mock('@codemirror/commands', () => ({
   redo: vi.fn(),
   cursorLineUp: mockCursorLineUp,
   cursorLineDown: mockCursorLineDown,
+  selectAll: mockSelectAll,
 }));
 
 vi.mock('src/utils/platform-specific', async (importOriginal) => {
@@ -390,6 +393,17 @@ test('editor-commands EDITOR_CARET_DOWN moves cursor to next line', async () => 
   await command.handler(api, { data: {}, meta: {} });
 
   expect(mockCursorLineDown).toHaveBeenCalledWith({});
+});
+
+test('editor-commands EDITOR_SELECT_ALL selects whole document and focuses editor', async () => {
+  const view = { focus: vi.fn() };
+  const api = createMockApi(view);
+  const command = getEditorCommands().find((c) => c.command === DefaultCommands.EDITOR_SELECT_ALL)!;
+
+  await command.handler(api, { data: {}, meta: {} });
+
+  expect(mockSelectAll).toHaveBeenCalledWith(view);
+  expect(view.focus).toHaveBeenCalled();
 });
 
 const findHideKeyboardCommand = () => {

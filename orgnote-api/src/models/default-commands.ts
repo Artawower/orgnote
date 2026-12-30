@@ -198,6 +198,7 @@ export enum DefaultCommands {
   EDITOR_ADD_HEADLINE_PROPERTY = 'add headline property',
   EDITOR_CARET_UP = 'caret up',
   EDITOR_CARET_DOWN = 'caret down',
+  EDITOR_SELECT_ALL = 'select all',
   EDITOR_HIDE_KEYBOARD = 'hide keyboard',
 
   // History navigation

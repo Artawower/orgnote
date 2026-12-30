@@ -43,6 +43,7 @@ const DEFAULT_COMMANDS: Record<CommandContext, CommandName[]> = {
     DefaultCommands.EDITOR_REDO,
     DefaultCommands.EDITOR_CARET_UP,
     DefaultCommands.EDITOR_CARET_DOWN,
+    DefaultCommands.EDITOR_SELECT_ALL,
     DefaultCommands.EDITOR_INSERT_HEADLINE,
     DefaultCommands.EDITOR_INSERT_BOLD,
     DefaultCommands.EDITOR_INSERT_ITALIC,
