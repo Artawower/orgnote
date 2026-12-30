@@ -226,6 +226,8 @@
   width: var(--padding-lg);
   line-height: 1;
   z-index: 1;
+  /* iOS hit-tests selection handles into the bullet's text and aborts the drag */
+  pointer-events: none;
 }
 
 @media (max-width: 768px) {

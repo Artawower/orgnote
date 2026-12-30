@@ -217,6 +217,7 @@ export default defineConfig((ctx) => {
     devServer: {
       // https: true,
       host: '0.0.0.0',
+      allowedHosts: ['.ts.net'],
       https:
         process.env.VITE_DISABLE_HTTPS !== 'true' &&
         fs.existsSync('.certs/key.pem') &&
