@@ -4,7 +4,12 @@ import { expect, test, vi } from 'vitest';
 import type { OrgNoteApi } from 'orgnote-api';
 import { getEmbeddedWidgetBridge } from 'src/utils/org-editor/embedded-widget-runtime';
 import { titleWidgetId } from 'src/extensions/org-keyword-overlay/title-widget-id';
-import { ADD_TITLE_COMMAND, addTitleToEditor, createAddTitleCommand } from './title-command';
+import {
+  ADD_TITLE_COMMAND,
+  addTitleToEditor,
+  createAddTitleCommand,
+  focusNoteTitle,
+} from './title-command';
 
 const createMutableEditorView = (doc: string) => {
   let state = EditorState.create({ doc });
@@ -80,6 +85,62 @@ test('addTitleToEditor focuses an existing mounted title instead of duplicating 
   expect(view.state.doc.toString()).toBe(doc);
   expect(view.state.selection.main.head).toBe('#+TITLE: Existing'.length);
   expect(focus).toHaveBeenCalledWith({ position: 'end' });
+});
+
+const editorApi = (context: Record<string, unknown> | null) =>
+  ({ core: { useEditor: () => ({ activeContext: context }) } }) as unknown as OrgNoteApi;
+
+test('focusNoteTitle focuses the title of the editor showing the path', async () => {
+  const doc = '#+TITLE: Untitled 1\nBody';
+  const view = createMutableEditorView(doc);
+  const focus = registerTitleFocus(view, 0);
+  const api = editorApi({
+    filePath: 'notes/Untitled 1.org',
+    editorViewGetter: () => view,
+    orgNode: parseOrg(doc),
+  });
+
+  await focusNoteTitle(api, '/notes/Untitled 1.org');
+
+  expect(view.state.doc.toString()).toBe(doc);
+  expect(view.state.selection.main.head).toBe('#+TITLE: Untitled 1'.length);
+  expect(focus).toHaveBeenCalledWith({ position: 'end' });
+});
+
+test('focusNoteTitle ignores an editor showing another note', async () => {
+  vi.useFakeTimers();
+  const doc = '#+TITLE: Other\nBody';
+  const view = createMutableEditorView(doc);
+  const api = editorApi({
+    filePath: '/notes/other.org',
+    editorViewGetter: () => view,
+    orgNode: parseOrg(doc),
+  });
+
+  const focused = focusNoteTitle(api, '/notes/Untitled.org');
+  await vi.runAllTimersAsync();
+
+  await focused;
+  expect(view.dispatch).not.toHaveBeenCalled();
+  vi.useRealTimers();
+});
+
+test('focusNoteTitle never inserts a title when the note has none', async () => {
+  vi.useFakeTimers();
+  const view = createMutableEditorView('Body');
+  const api = editorApi({
+    filePath: '/notes/a.org',
+    editorViewGetter: () => view,
+    orgNode: parseOrg('Body'),
+  });
+
+  const focused = focusNoteTitle(api, '/notes/a.org');
+  await vi.runAllTimersAsync();
+
+  await focused;
+  expect(view.dispatch).not.toHaveBeenCalled();
+  expect(view.state.doc.toString()).toBe('Body');
+  vi.useRealTimers();
 });
 
 test('createAddTitleCommand reads active editor context', () => {

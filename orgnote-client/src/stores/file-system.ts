@@ -1,5 +1,6 @@
 import { defineStore } from 'pinia';
 import type {
+  CreateFileOptions,
   FileSystemStore,
   DiskFile,
   FileSystemChange,
@@ -7,6 +8,7 @@ import type {
   FileSystemSession,
 } from 'orgnote-api';
 import {
+  ErrorFileAlreadyExists,
   ErrorFileNotFound,
   ORGNOTE_EXTENSION_RUNTIME_ROOT_PATH,
   isOrgGpgFile,
@@ -193,12 +195,45 @@ export const useFileSystemStore = defineStore<'file-system', FileSystemStore>(
       await persistFile(realPath, content);
     };
 
-    const rename = async (path: string | string[], newPath: string | string[]): Promise<void> => {
+    const assertDestinationFree = async (fs: FileSystem, path: string): Promise<void> => {
+      // shortcut: atomic only against this app's file lock, not external writers; move to adapter-level exclusive ops if that matters
+      if (await fs.fileInfo(path)) throw new ErrorFileAlreadyExists(path);
+    };
+
+    const assertExpectedSession = (
+      target: FileSystemTarget,
+      path: string,
+      options?: CreateFileOptions,
+    ): void => {
+      if (options?.sessionId !== undefined && target.session?.id !== options.sessionId) {
+        throw new FileSystemChangedError(path);
+      }
+    };
+
+    const createFile: FileSystemStore['createFile'] = async (path, content, options) => {
+      const realPath = normalizePath(path);
+      const target = captureFileSystemTarget();
+      assertExpectedSession(target, realPath, options);
+      await initFolderForFile(realPath);
+      const change = await runExclusiveForFile(realPath, () =>
+        runOnTarget(target, realPath, async (fs) => {
+          await assertDestinationFree(fs, realPath);
+          return await writeWith(fs, realPath, content);
+        }),
+      );
+      await notifyChange(change);
+    };
+
+    const rename: FileSystemStore['rename'] = async (path, newPath, options) => {
       const previousPath = normalizePath(path);
       const realPath = normalizePath(newPath);
       const target = captureFileSystemTarget();
+      const shouldGuard = options?.overwrite === false;
       await runExclusiveForTrees([previousPath, realPath], () =>
-        runOnTarget(target, previousPath, (fs) => fs.rename(previousPath, realPath)),
+        runOnTarget(target, previousPath, async (fs) => {
+          if (shouldGuard) await assertDestinationFree(fs, realPath);
+          await fs.rename(previousPath, realPath);
+        }),
       );
       const info = await safeFs.value.fileInfo(realPath);
       await fileWatcher.emitChange({
@@ -405,6 +440,7 @@ export const useFileSystemStore = defineStore<'file-system', FileSystemStore>(
     const store: FileSystemStore = {
       readFile: withSafeFolderCreation(readFile),
       writeFile: withSafeFolderCreation(writeFile),
+      createFile,
       syncFile: withSafeFolderCreation(syncFile),
       updateFile,
       rename: withSafeFolderCreation(rename),

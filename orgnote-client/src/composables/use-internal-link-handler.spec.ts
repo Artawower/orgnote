@@ -1,10 +1,12 @@
 import { test, expect, vi, beforeEach } from 'vitest';
 import { parseOrg, type OrgNode } from 'orgnote-api/parser';
+import { ErrorFileAlreadyExists } from 'orgnote-api';
 
 const MOCK_SCROLL_Y_MARGIN = 42;
 
 const {
   mockGetById,
+  mockCreateFile,
   mockWriteFile,
   mockFileInfo,
   mockSave,
@@ -15,6 +17,7 @@ const {
   mockNavigateToPosition,
 } = vi.hoisted(() => ({
   mockGetById: vi.fn(),
+  mockCreateFile: vi.fn(),
   mockWriteFile: vi.fn(),
   mockFileInfo: vi.fn(),
   mockSave: vi.fn(),
@@ -32,6 +35,7 @@ let mockActiveContext: {
 } | null = null;
 let mockEditorConfig: { autoCreateMissingNotes?: boolean } = { autoCreateMissingNotes: true };
 let mockCurrentRouteName = 'File';
+const mockFileSystemManager: { currentSession?: { id: number } } = { currentSession: { id: 1 } };
 
 vi.mock('src/boot/api', () => ({
   api: {
@@ -39,6 +43,11 @@ vi.mock('src/boot/api', () => ({
       useFileMeta: () => ({
         getById: mockGetById,
         save: mockSave,
+      }),
+      useFileSystemManager: () => mockFileSystemManager,
+      useFileContent: () => ({
+        create: (path: string, bytes: Uint8Array) =>
+          mockCreateFile(path, new TextDecoder().decode(bytes)),
       }),
       useFileSystem: () => ({
         writeFile: mockWriteFile,
@@ -86,7 +95,9 @@ beforeEach(() => {
   mockActiveContext = { filePath: 'notes/current.org' };
   mockEditorConfig = { autoCreateMissingNotes: true };
   mockCurrentRouteName = 'File';
+  mockFileSystemManager.currentSession = { id: 1 };
   mockGetById.mockResolvedValue({ filePath: ['notes', 'existing.org'] });
+  mockCreateFile.mockResolvedValue(undefined);
   mockWriteFile.mockResolvedValue(undefined);
   mockFileInfo.mockResolvedValue(undefined);
   mockSave.mockResolvedValue(undefined);
@@ -96,7 +107,7 @@ test('useInternalLinkHandler handleClick opens existing note when found', async 
   const { handleClick } = useInternalLinkHandler();
   await handleClick('abc-123', 'My Note');
   expect(mockOpen).toHaveBeenCalledWith('file://notes/existing.org');
-  expect(mockWriteFile).not.toHaveBeenCalled();
+  expect(mockCreateFile).not.toHaveBeenCalled();
 });
 
 test('useInternalLinkHandler handleClick opens existing note in a new tab', async () => {
@@ -119,7 +130,7 @@ test('useInternalLinkHandler handleClick creates and opens note when not found',
   mockGetById.mockResolvedValue(undefined);
   const { handleClick } = useInternalLinkHandler();
   await handleClick('new-id', 'New Note');
-  expect(mockWriteFile).toHaveBeenCalledOnce();
+  expect(mockCreateFile).toHaveBeenCalledOnce();
   expect(mockSave).toHaveBeenCalledOnce();
   expect(mockOpen).toHaveBeenCalledOnce();
 });
@@ -128,7 +139,7 @@ test('useInternalLinkHandler handleClick writes correct content when creating no
   mockGetById.mockResolvedValue(undefined);
   const { handleClick } = useInternalLinkHandler();
   await handleClick('test-id', 'Test Title');
-  const content = mockWriteFile.mock.calls[0]?.[1] as string;
+  const content = mockCreateFile.mock.calls[0]?.[1] as string;
   expect(content).toContain(':ID: test-id');
   expect(content).toContain('#+TITLE: Test Title');
 });
@@ -158,7 +169,7 @@ test('useInternalLinkHandler handleClick reports error when no current file path
   const { handleClick } = useInternalLinkHandler();
   await handleClick('abc', 'Title');
   expect(mockReportError).toHaveBeenCalledOnce();
-  expect(mockWriteFile).not.toHaveBeenCalled();
+  expect(mockCreateFile).not.toHaveBeenCalled();
   expect(mockOpen).not.toHaveBeenCalled();
 });
 
@@ -168,22 +179,44 @@ test('useInternalLinkHandler handleClick reports error when activeContext is nul
   const { handleClick } = useInternalLinkHandler();
   await handleClick('abc', 'Title');
   expect(mockReportError).toHaveBeenCalledOnce();
-  expect(mockWriteFile).not.toHaveBeenCalled();
+  expect(mockCreateFile).not.toHaveBeenCalled();
 });
 
 test('useInternalLinkHandler handleClick reports error when note creation fails', async () => {
   mockGetById.mockResolvedValue(undefined);
-  mockWriteFile.mockRejectedValue(new Error('Disk full'));
+  mockCreateFile.mockRejectedValue(new Error('Disk full'));
   const { handleClick } = useInternalLinkHandler();
   await handleClick('abc', 'Title');
   expect(mockReportError).toHaveBeenCalledOnce();
   expect(mockOpen).not.toHaveBeenCalled();
 });
 
+test('useInternalLinkHandler handleClick keeps an existing file with the same name', async () => {
+  mockGetById.mockResolvedValue(undefined);
+  mockCreateFile.mockRejectedValue(new ErrorFileAlreadyExists('/notes/Title.org'));
+  const { handleClick } = useInternalLinkHandler();
+  await handleClick('abc', 'Title');
+  expect(mockReportError).toHaveBeenCalledOnce();
+  expect(mockSave).not.toHaveBeenCalled();
+  expect(mockOpen).not.toHaveBeenCalled();
+});
+
+test('useInternalLinkHandler handleClick does not save note metadata after a vault switch', async () => {
+  mockGetById.mockResolvedValue(undefined);
+  mockCreateFile.mockImplementation(async () => {
+    mockFileSystemManager.currentSession = { id: 2 };
+  });
+  const { handleClick } = useInternalLinkHandler();
+  await handleClick('abc', 'Title');
+  expect(mockSave).not.toHaveBeenCalled();
+  expect(mockOpen).not.toHaveBeenCalled();
+  expect(mockReportError).toHaveBeenCalledOnce();
+});
+
 test('useInternalLinkHandler handleClick does not create when existing note found', async () => {
   const { handleClick } = useInternalLinkHandler();
   await handleClick('abc', 'Title');
-  expect(mockWriteFile).not.toHaveBeenCalled();
+  expect(mockCreateFile).not.toHaveBeenCalled();
   expect(mockSave).not.toHaveBeenCalled();
 });
 
@@ -201,7 +234,7 @@ test('useInternalLinkHandler handleClick skips creation when autoCreateMissingNo
   mockEditorConfig = { autoCreateMissingNotes: false };
   const { handleClick } = useInternalLinkHandler();
   await handleClick('abc', 'Title');
-  expect(mockWriteFile).not.toHaveBeenCalled();
+  expect(mockCreateFile).not.toHaveBeenCalled();
   expect(mockSave).not.toHaveBeenCalled();
   expect(mockOpen).not.toHaveBeenCalled();
 });
@@ -211,7 +244,7 @@ test('useInternalLinkHandler handleClick skips creation when autoCreateMissingNo
   mockEditorConfig = {};
   const { handleClick } = useInternalLinkHandler();
   await handleClick('abc', 'Title');
-  expect(mockWriteFile).not.toHaveBeenCalled();
+  expect(mockCreateFile).not.toHaveBeenCalled();
   expect(mockOpen).not.toHaveBeenCalled();
 });
 
@@ -233,8 +266,8 @@ test('useInternalLinkHandler handleFileLink auto-creates missing local file', as
 
   await handleFileLink('./simple-note.org');
 
-  expect(mockWriteFile).toHaveBeenCalledOnce();
-  expect(mockWriteFile).toHaveBeenCalledWith(
+  expect(mockCreateFile).toHaveBeenCalledOnce();
+  expect(mockCreateFile).toHaveBeenCalledWith(
     '/notes/simple-note.org',
     expect.stringContaining('#+TITLE: simple-note'),
   );
@@ -264,7 +297,7 @@ test('useInternalLinkHandler handleFileLink does not auto-create when disabled',
 
   await handleFileLink('./simple-note.org');
 
-  expect(mockWriteFile).not.toHaveBeenCalled();
+  expect(mockCreateFile).not.toHaveBeenCalled();
   expect(mockSave).not.toHaveBeenCalled();
   expect(mockOpen).toHaveBeenCalledWith('file:///notes/simple-note.org');
 });
@@ -277,7 +310,7 @@ test('useInternalLinkHandler handleFileLink does not auto-create for remote sche
 
   await handleFileLink('./simple-note.org');
 
-  expect(mockWriteFile).not.toHaveBeenCalled();
+  expect(mockCreateFile).not.toHaveBeenCalled();
   expect(mockSave).not.toHaveBeenCalled();
   expect(mockOpen).toHaveBeenCalledWith('remote:///docs/simple-note.org');
 });

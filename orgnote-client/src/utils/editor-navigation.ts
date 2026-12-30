@@ -14,20 +14,25 @@ interface NavigateOptions {
 const getEditorView = (api: OrgNoteApi): EditorView | undefined =>
   api.core.useEditor().activeContext?.editorViewGetter?.();
 
-export const waitForEditorView = (
-  api: OrgNoteApi,
+export const pollFor = <T>(
+  get: () => T | undefined,
   timeoutMs = WAIT_TIMEOUT_MS,
-): Promise<EditorView | null> =>
+): Promise<T | undefined> =>
   new Promise((resolve) => {
     const deadline = Date.now() + timeoutMs;
     const poll = () => {
-      const view = getEditorView(api);
-      if (view) return resolve(view);
-      if (Date.now() >= deadline) return resolve(null);
+      const value = get();
+      if (value !== undefined) return resolve(value);
+      if (Date.now() >= deadline) return resolve(undefined);
       setTimeout(poll, POLL_INTERVAL_MS);
     };
     poll();
   });
+
+export const waitForEditorView = async (
+  api: OrgNoteApi,
+  timeoutMs = WAIT_TIMEOUT_MS,
+): Promise<EditorView | null> => (await pollFor(() => getEditorView(api), timeoutMs)) ?? null;
 
 export const getEditorScrollYMargin = (): number => {
   const headerHeight = getNumericCssVar('header-height') ?? 0;

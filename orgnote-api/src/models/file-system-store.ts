@@ -3,6 +3,15 @@ import { StoreDefinition } from './store';
 import { DiskFile } from './file-system';
 import { Ref } from 'vue';
 
+// No-overwrite guarantees cover operations through this store only, not other tabs or external writers.
+export interface RenameOptions {
+  overwrite?: boolean;
+}
+
+export interface CreateFileOptions {
+  sessionId?: number;
+}
+
 export interface FileSystemStore {
   readFile: <T extends 'utf8' | 'binary'>(
     path: string | string[],
@@ -12,6 +21,11 @@ export interface FileSystemStore {
     path: string | string[],
     content: string | Uint8Array,
     encryptionConfig?: OrgNoteEncryption
+  ): Promise<void>;
+  createFile(
+    path: string | string[],
+    content: string | Uint8Array,
+    options?: CreateFileOptions
   ): Promise<void>;
   syncFile<T extends string | Uint8Array>(
     path: string | string[],
@@ -23,7 +37,11 @@ export interface FileSystemStore {
     path: string | string[],
     transform: (content: Uint8Array) => Promise<Uint8Array | undefined>
   ): Promise<boolean>;
-  rename(path: string | string[], newPath: string | string[]): Promise<void>;
+  rename(
+    path: string | string[],
+    newPath: string | string[],
+    options?: RenameOptions
+  ): Promise<void>;
   deleteFile(path: string | string[]): Promise<void>;
   removeAllFiles: () => Promise<void>;
   mkdir(path: string | string[]): Promise<void>;

@@ -2,6 +2,7 @@ import { test, expect, vi, beforeEach } from 'vitest';
 
 const mockReadFile = vi.fn();
 const mockWriteFile = vi.fn();
+const mockCreateFile = vi.fn();
 const mockDecrypt = vi.fn();
 const mockEncrypt = vi.fn();
 
@@ -23,6 +24,7 @@ const mockEncryptionConfig: { config: { encryption: { type: string } } } = {
 };
 
 const mockFileSystem = {
+  createFile: mockCreateFile,
   writeFile: async (path: string, content: Uint8Array) => {
     if (!mockFileSystemManager.currentFs) {
       throw new Error('No file system selected');
@@ -54,7 +56,8 @@ vi.mock('src/boot/api', () => ({
   },
 }));
 
-const { useFileContent, EncryptionConfigRequiredError } = await import('./use-file-content');
+const { useFileContent, EncryptionConfigRequiredError, UnsupportedEncryptedFileNameError } =
+  await import('./use-file-content');
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -213,4 +216,51 @@ test('useFileContent update skips writing when the transform returns nothing', a
   expect(isWritten).toBe(false);
   expect(mockWriteFile).not.toHaveBeenCalled();
   expect(mockEncrypt).not.toHaveBeenCalled();
+});
+
+test('create stores encrypted bytes for .org.gpg files', async () => {
+  mockEncrypt.mockResolvedValue('-----BEGIN PGP MESSAGE-----');
+
+  await useFileContent().create('/notes/secret.org.gpg', new TextEncoder().encode('* Secret'));
+
+  expect(mockEncrypt).toHaveBeenCalledWith('* Secret');
+  const stored = new TextDecoder().decode(mockCreateFile.mock.calls[0]?.[1]);
+  expect(stored).toBe('-----BEGIN PGP MESSAGE-----');
+  expect(stored).not.toContain('Secret');
+});
+
+test('create does not create .org.gpg files when encryption is disabled', async () => {
+  mockEncryptionConfig.config.encryption.type = 'disabled';
+
+  await expect(
+    useFileContent().create('/notes/secret.org.gpg', new TextEncoder().encode('* Secret')),
+  ).rejects.toThrow(EncryptionConfigRequiredError);
+  expect(mockCreateFile).not.toHaveBeenCalled();
+});
+
+test('create passes plain content through for non-gpg files', async () => {
+  const content = new TextEncoder().encode('* Public');
+
+  await useFileContent().create('/notes/public.org', content);
+
+  expect(mockEncrypt).not.toHaveBeenCalled();
+  expect(mockCreateFile).toHaveBeenCalledWith('/notes/public.org', content, undefined);
+});
+
+test('create passes the expected session to the store', async () => {
+  const content = new TextEncoder().encode('* Public');
+
+  await useFileContent().create('/notes/public.org', content, { sessionId: 7 });
+
+  expect(mockCreateFile).toHaveBeenCalledWith('/notes/public.org', content, { sessionId: 7 });
+});
+
+test('create rejects case variants of the encrypted extension without writing', async () => {
+  for (const path of ['/notes/secret.Org.GPG', '/notes/secret.ORG.GPG', '/notes/secret.org.Gpg']) {
+    await expect(
+      useFileContent().create(path, new TextEncoder().encode('* Secret')),
+    ).rejects.toBeInstanceOf(UnsupportedEncryptedFileNameError);
+  }
+  expect(mockEncrypt).not.toHaveBeenCalled();
+  expect(mockCreateFile).not.toHaveBeenCalled();
 });

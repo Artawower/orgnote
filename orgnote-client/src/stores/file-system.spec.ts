@@ -1,11 +1,12 @@
 import { beforeEach, expect, test, vi } from 'vitest';
 import { createPinia, setActivePinia } from 'pinia';
 import type { DiskFile, FileSystem, FileSystemInfo } from 'orgnote-api';
-import { ErrorFileNotFound } from 'orgnote-api';
+import { ErrorFileAlreadyExists, ErrorFileNotFound } from 'orgnote-api';
 import { useFileSystemManagerStore } from './file-system-manager';
 import { useFileSystemStore } from './file-system';
 import { useSettingsStore } from './settings';
 import { useFileWatcherStore } from './file-watcher';
+import { FileSystemChangedError } from 'src/infrastructure/file-systems/file-system-changed-error';
 
 const createDiskFile = (path: string, mtime: number): DiskFile => ({
   path,
@@ -466,4 +467,194 @@ test('dropFileSystem queued behind an update is cancelled when the file system c
 
   expect(otherFs.hasFile('/work.org')).toBe(true);
   expect(results[1]?.status).toBe('rejected');
+});
+
+const mountGuardFs = (initialFiles: Record<string, string>) => {
+  const files = new Map(Object.entries(initialFiles));
+  const mockFs: FileSystem = {
+    readFile: createReadFile(''),
+    writeFile: vi.fn(async (path: string, content: string | Uint8Array) => {
+      files.set(path, String(content));
+    }),
+    readDir: vi.fn(async () => []),
+    fileInfo: vi.fn(async (path: string) =>
+      files.has(path) ? createDiskFile(path, 100) : undefined,
+    ),
+    rename: vi.fn(async (from: string, to: string) => {
+      files.set(to, files.get(from) ?? '');
+      files.delete(from);
+    }),
+    deleteFile: vi.fn(async () => undefined),
+    rmdir: vi.fn(async () => undefined),
+    mkdir: vi.fn(async () => undefined),
+    isDirExist: vi.fn(async () => true),
+    isFileExist: vi.fn(async () => true),
+    utimeSync: vi.fn(async () => undefined),
+  };
+  useSettingsStore().settings.vault = '/';
+  const fsManager = useFileSystemManagerStore();
+  fsManager.register({ name: 'mock-fs', fs: () => mockFs, type: 'web', initialVault: '/' });
+  fsManager.register({ name: 'mock-fs-2', fs: () => mockFs, type: 'web', initialVault: '/' });
+  fsManager.currentFsName = 'mock-fs';
+  return files;
+};
+
+test('createFile writes a new file and emits a change', async () => {
+  const files = mountGuardFs({});
+  const emitChange = vi.spyOn(useFileWatcherStore(), 'emitChange');
+
+  await useFileSystemStore().createFile('/notes/new.org', 'content');
+
+  expect(files.get('/notes/new.org')).toBe('content');
+  expect(emitChange).toHaveBeenCalledOnce();
+});
+
+test('createFile keeps the content of an existing file', async () => {
+  const files = mountGuardFs({ '/notes/new.org': 'original' });
+
+  await expect(useFileSystemStore().createFile('/notes/new.org', 'x')).rejects.toBeInstanceOf(
+    ErrorFileAlreadyExists,
+  );
+  expect(files.get('/notes/new.org')).toBe('original');
+});
+
+test('createFile keeps an existing empty file', async () => {
+  const files = mountGuardFs({ '/notes/empty.org': '' });
+
+  await expect(useFileSystemStore().createFile('/notes/empty.org', 'x')).rejects.toBeInstanceOf(
+    ErrorFileAlreadyExists,
+  );
+  expect(files.get('/notes/empty.org')).toBe('');
+});
+
+test('createFile rejects when no file system is selected', async () => {
+  useSettingsStore().settings.vault = '/';
+
+  await expect(useFileSystemStore().createFile('/notes/new.org', 'x')).rejects.toThrow();
+});
+
+test('concurrent createFile calls for one path create it once', async () => {
+  const files = mountGuardFs({});
+  const store = useFileSystemStore();
+
+  const results = await Promise.allSettled([
+    store.createFile('/a.org', 'first'),
+    store.createFile('/a.org', 'second'),
+  ]);
+
+  expect(results.map((result) => result.status)).toEqual(['fulfilled', 'rejected']);
+  expect(files.get('/a.org')).toBe('first');
+});
+
+test('rename without overwrite keeps the existing destination', async () => {
+  const files = mountGuardFs({ '/a.org': 'A', '/b.org': 'B' });
+
+  await expect(
+    useFileSystemStore().rename('/a.org', '/b.org', { overwrite: false }),
+  ).rejects.toBeInstanceOf(ErrorFileAlreadyExists);
+  expect(files.get('/a.org')).toBe('A');
+  expect(files.get('/b.org')).toBe('B');
+});
+
+test('rename without overwrite keeps a destination that differs only in case', async () => {
+  const files = mountGuardFs({ '/readme.org': 'A', '/README.org': 'B' });
+
+  await expect(
+    useFileSystemStore().rename('/readme.org', '/README.org', { overwrite: false }),
+  ).rejects.toBeInstanceOf(ErrorFileAlreadyExists);
+  expect(files.get('/README.org')).toBe('B');
+});
+
+test('rename without overwrite moves the file to a free destination', async () => {
+  const files = mountGuardFs({ '/a.org': 'A' });
+
+  await useFileSystemStore().rename('/a.org', '/b.org', { overwrite: false });
+
+  expect(files.get('/b.org')).toBe('A');
+  expect(files.has('/a.org')).toBe(false);
+});
+
+test('rename keeps overwriting by default', async () => {
+  const files = mountGuardFs({ '/a.org': 'A', '/b.org': 'B' });
+
+  await useFileSystemStore().rename('/a.org', '/b.org');
+
+  expect(files.get('/b.org')).toBe('A');
+});
+
+const mountGuardFsSession = async (fsName = 'mock-fs'): Promise<number> => {
+  const store = useFileSystemManagerStore();
+  await store.useFs(fsName);
+  const sessionId = store.currentSession?.id;
+  if (sessionId === undefined) throw new TypeError('Expected a mounted session');
+  return sessionId;
+};
+
+test('createFile accepts the current mounted session', async () => {
+  const files = mountGuardFs({});
+  const sessionId = await mountGuardFsSession();
+
+  await useFileSystemStore().createFile('/notes/new.org', 'x', { sessionId });
+
+  expect(files.get('/notes/new.org')).toBe('x');
+});
+
+test('createFile rejects a session replaced by a remount', async () => {
+  const files = mountGuardFs({});
+  const staleSessionId = await mountGuardFsSession();
+  const currentSessionId = await mountGuardFsSession('mock-fs-2');
+
+  expect(currentSessionId).not.toBe(staleSessionId);
+  await expect(
+    useFileSystemStore().createFile('/notes/new.org', 'x', { sessionId: staleSessionId }),
+  ).rejects.toBeInstanceOf(FileSystemChangedError);
+  expect(files.has('/notes/new.org')).toBe(false);
+});
+
+test('createFile treats empty options as no session expectation', async () => {
+  const files = mountGuardFs({});
+  await mountGuardFsSession();
+
+  await useFileSystemStore().createFile('/notes/new.org', 'x', {});
+
+  expect(files.get('/notes/new.org')).toBe('x');
+});
+
+test('createFile writes once when the parent folder is missing', async () => {
+  const files = mountGuardFs({});
+  const manager = useFileSystemManagerStore();
+  const fs = manager.currentFs as FileSystem;
+  vi.mocked(fs.isDirExist).mockResolvedValue(false);
+
+  await useFileSystemStore().createFile('/new-folder/a.org', 'x');
+
+  expect(fs.mkdir).toHaveBeenCalledWith('/new-folder');
+  expect(fs.writeFile).toHaveBeenCalledOnce();
+  expect(files.get('/new-folder/a.org')).toBe('x');
+});
+
+test('createFile does not replay a successful write when a later step fails', async () => {
+  const files = mountGuardFs({});
+  const fs = useFileSystemManagerStore().currentFs as FileSystem;
+  vi.mocked(fs.fileInfo)
+    .mockResolvedValueOnce(undefined)
+    .mockRejectedValueOnce(new ErrorFileNotFound('/a.org'));
+
+  await expect(useFileSystemStore().createFile('/a.org', 'x')).rejects.toBeInstanceOf(
+    ErrorFileNotFound,
+  );
+  expect(fs.writeFile).toHaveBeenCalledOnce();
+  expect(files.get('/a.org')).toBe('x');
+});
+
+test('rename without overwrite keeps both NFC and NFD variants', async () => {
+  const nfd = '/Café.org';
+  const nfc = '/Caf\u00e9.org';
+  const files = mountGuardFs({ [nfd]: 'D', [nfc]: 'C' });
+
+  await expect(useFileSystemStore().rename(nfd, nfc, { overwrite: false })).rejects.toBeInstanceOf(
+    ErrorFileAlreadyExists,
+  );
+  expect(files.get(nfd)).toBe('D');
+  expect(files.get(nfc)).toBe('C');
 });

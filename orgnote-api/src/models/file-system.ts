@@ -43,6 +43,13 @@ export class ErrorFileNotFound extends Error {
   }
 }
 
+export class ErrorFileAlreadyExists extends Error {
+  constructor(public readonly path: string) {
+    super('File already exists');
+    this.name = 'ErrorFileAlreadyExists';
+  }
+}
+
 export type FileSystemPlatform =
   | 'android'
   | 'ios'

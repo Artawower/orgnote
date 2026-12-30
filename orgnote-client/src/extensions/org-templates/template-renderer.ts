@@ -41,13 +41,13 @@ const humanizeTitle = (fileName: string): string =>
     .map(capitalizeWord)
     .join(' ');
 
-const createTemplateContext = (path: string): TemplateContext => {
+const createTemplateContext = (path: string, title?: string): TemplateContext => {
   const fileName = getFileName(path);
   return {
     path,
     fileName,
     directory: getFileDirPath(path),
-    title: humanizeTitle(fileName),
+    title: title || humanizeTitle(fileName),
     now: new Date(),
   };
 };
@@ -74,8 +74,8 @@ const resolveExpression = (
   return helper.resolve(context);
 };
 
-export const renderOrgTemplate = (template: string, path: string): string => {
-  const context = createTemplateContext(path);
+export const renderOrgTemplate = (template: string, path: string, title?: string): string => {
+  const context = createTemplateContext(path, title);
   return template.replace(TEMPLATE_EXPRESSION_PATTERN, (_, name: string, call: string) =>
     resolveExpression(context, name, Boolean(call)),
   );

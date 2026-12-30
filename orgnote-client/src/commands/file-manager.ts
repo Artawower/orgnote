@@ -7,12 +7,13 @@ import {
   join,
   type Command,
   type CommandHandlerParams,
+  type CreateNoteOptions,
   type FileSortConfig,
   type OrgNoteApi,
   type PendingFileOperation,
 } from 'orgnote-api';
 import { reporter } from 'src/boot/report';
-import { createFileCompletion } from 'src/composables/create-file-completion';
+import { createNoteFile } from 'src/composables/create-file-completion';
 import { createFolderCompletion } from 'src/composables/create-folder-completion';
 import { deleteFileCompletion } from 'src/composables/delete-file-completion';
 import { useFileRenameCompletion } from 'src/composables/file-rename-completion';
@@ -386,9 +387,9 @@ export function getFileManagerCommands(): Command[] {
       interactive: true,
       keybindingContext: KEYBINDING_CONTEXTS.SHELL,
       defaultHotkeys: [{ key: 'n', modifiers: ['Mod'] }],
-      handler: async (api: OrgNoteApi) => {
+      handler: async (api: OrgNoteApi, params?: CommandHandlerParams<CreateNoteOptions>) => {
         const fm = api.core.useFileManager();
-        const filePath = await createFileCompletion(api);
+        const filePath = await createNoteFile(api, params?.data);
         if (!filePath) {
           return;
         }

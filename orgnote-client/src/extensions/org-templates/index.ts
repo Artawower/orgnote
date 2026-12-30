@@ -3,11 +3,13 @@ import {
   isOrgFile,
   type CompletionSearchResult,
   type Command,
+  type CommandHandlerParams,
+  type CommandWrapperContext,
+  type CreateNoteOptions,
   type Extension,
   type OrgNoteApi,
 } from 'orgnote-api';
 import { metadata, object, optional, pipe, string } from 'valibot';
-import { pickNewOrgFilePath } from 'src/composables/create-file-completion';
 import { getFileDirPath } from 'src/utils/get-file-dir-path';
 import { to } from 'orgnote-api/utils';
 import {
@@ -87,15 +89,23 @@ const readTemplateContent = async (
   return typeof result.value === 'string' ? result.value : undefined;
 };
 
-const createNoteFromContent = async (
-  api: OrgNoteApi,
-  path: string,
-  content: string,
-): Promise<string> => {
-  await api.core.useFileSystem().writeFile(path, content);
-  await openCreatedPath(api, path);
-  return path;
-};
+const templateRenderer =
+  (template: string) =>
+  async (path: string, title?: string): Promise<string> =>
+    renderOrgTemplate(template, path, title);
+
+const defaultTemplateRenderer =
+  (template: string) =>
+  async (path: string, title?: string): Promise<string> =>
+    isOrgFile(path) ? renderOrgTemplate(template, path, title) : '';
+
+const withDefaultTemplate = (
+  params: CommandHandlerParams<CreateNoteOptions>,
+  template: string,
+): CommandHandlerParams<CreateNoteOptions> => ({
+  ...params,
+  data: { ...params.data, renderContent: defaultTemplateRenderer(template) },
+});
 
 const pickTemplate = async (api: OrgNoteApi): Promise<OrgTemplateFile | undefined> => {
   const templates = await listOrgTemplates(api);
@@ -141,9 +151,6 @@ const createNoteFromTemplate = async (api: OrgNoteApi): Promise<string | undefin
   const template = await pickTemplate(api);
   if (!template) return;
 
-  const notePath = await pickNewOrgFilePath(api);
-  if (!notePath) return;
-
   const templateContent = await readTemplateContent(api, template.path);
   if (templateContent === undefined) {
     api.core.useNotifications().notify({
@@ -153,7 +160,11 @@ const createNoteFromTemplate = async (api: OrgNoteApi): Promise<string | undefin
     return;
   }
 
-  return await createNoteFromContent(api, notePath, renderOrgTemplate(templateContent, notePath));
+  return await api.core
+    .useCommands()
+    .execute<CreateNoteOptions, string>(DefaultCommands.CREATE_NOTE, {
+      renderContent: templateRenderer(templateContent),
+    });
 };
 
 const createOrgTemplate = async (api: OrgNoteApi): Promise<string | undefined> => {
@@ -179,21 +190,20 @@ const createOrgTemplate = async (api: OrgNoteApi): Promise<string | undefined> =
   return path;
 };
 
-const createDefaultTemplateNote = async (
-  api: OrgNoteApi,
-  next: () => Promise<string | undefined>,
-): Promise<string | undefined> => {
+const createDefaultTemplateNote = async ({
+  api,
+  params,
+  next,
+}: CommandWrapperContext<CreateNoteOptions, string>): Promise<string | undefined> => {
+  if (params.data?.renderContent) return await next();
+
   const config = await ensureDefaultTemplateConfig(api);
   if (!isOrgTemplatePath(config.defaultTemplatePath)) return await next();
 
   const templateContent = await readTemplateContent(api, config.defaultTemplatePath);
   if (templateContent === undefined) return await next();
 
-  const notePath = await pickNewOrgFilePath(api);
-  if (!notePath) return;
-  if (!isOrgFile(notePath)) return await createNoteFromContent(api, notePath, '');
-
-  return await createNoteFromContent(api, notePath, renderOrgTemplate(templateContent, notePath));
+  return await next(withDefaultTemplate(params, templateContent));
 };
 
 const ORG_TEMPLATE_COMMANDS: Command[] = [
@@ -225,11 +235,14 @@ export const orgTemplatesExtension: Extension = {
 
     const commands = api.core.useCommands();
     commands.add(...ORG_TEMPLATE_COMMANDS);
-    const unwrapCreateNote = commands.wrap<unknown, string>(DefaultCommands.CREATE_NOTE, {
-      id: DEFAULT_CREATE_NOTE_WRAPPER_ID,
-      priority: 100,
-      handler: ({ next }) => createDefaultTemplateNote(api, next),
-    });
+    const unwrapCreateNote = commands.wrap<CreateNoteOptions, string>(
+      DefaultCommands.CREATE_NOTE,
+      {
+        id: DEFAULT_CREATE_NOTE_WRAPPER_ID,
+        priority: 100,
+        handler: createDefaultTemplateNote,
+      },
+    );
     unwrapCreateNoteByApi.set(api, unwrapCreateNote);
   },
   onUnmounted: async (api) => {

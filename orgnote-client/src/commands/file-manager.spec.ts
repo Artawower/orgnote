@@ -7,7 +7,7 @@ import { FileManagerRef } from 'src/containers/file-manager-ref';
 import { getFileDirPath } from 'src/utils/get-file-dir-path';
 
 vi.mock('src/composables/create-file-completion', () => ({
-  createFileCompletion: vi.fn(),
+  createNoteFile: vi.fn(),
 }));
 
 vi.mock('src/utils/get-file-dir-path', () => ({
@@ -138,10 +138,10 @@ const getCommandOrThrow = (name: string): Command => {
 };
 
 test('CREATE_NOTE command calls OPEN_NOTE after successful file creation', async () => {
-  const { createFileCompletion } = await import('src/composables/create-file-completion');
+  const { createNoteFile } = await import('src/composables/create-file-completion');
   const { getFileDirPath } = await import('src/utils/get-file-dir-path');
 
-  vi.mocked(createFileCompletion).mockResolvedValue('/test/my-note.org');
+  vi.mocked(createNoteFile).mockResolvedValue('/test/my-note.org');
   vi.mocked(getFileDirPath).mockReturnValue('/test');
 
   const { api, fileManager, commands } = buildMockApi({
@@ -157,9 +157,20 @@ test('CREATE_NOTE command calls OPEN_NOTE after successful file creation', async
   });
 });
 
+test('CREATE_NOTE command passes create note options to file creation', async () => {
+  const { createNoteFile } = await import('src/composables/create-file-completion');
+  vi.mocked(createNoteFile).mockResolvedValue('');
+  const { api } = buildMockApi();
+  const options = { path: '/notes/Untitled.org', title: 'Untitled' };
+
+  await getCommandOrThrow(DefaultCommands.CREATE_NOTE).handler(api, { data: options, meta: {} });
+
+  expect(createNoteFile).toHaveBeenCalledWith(api, options);
+});
+
 test('CREATE_NOTE command does not call OPEN_NOTE when file creation fails', async () => {
-  const { createFileCompletion } = await import('src/composables/create-file-completion');
-  vi.mocked(createFileCompletion).mockResolvedValue('');
+  const { createNoteFile } = await import('src/composables/create-file-completion');
+  vi.mocked(createNoteFile).mockResolvedValue('');
 
   const { api, commands } = buildMockApi({
     fileManager: { path: '' },

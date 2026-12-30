@@ -1,5 +1,6 @@
 import type { Command, OrgNoteApi } from 'orgnote-api';
-import { EDITOR_COMMAND_GROUP } from 'orgnote-api';
+import { EDITOR_COMMAND_GROUP, toAbsolutePath } from 'orgnote-api';
+import { pollFor } from 'src/utils/editor-navigation';
 import type { EditorView } from '@codemirror/view';
 import { NodeType, type OrgNode } from 'orgnote-api/parser';
 import {
@@ -84,11 +85,15 @@ const titleInsertion = (view: EditorView, root: OrgNode | null | undefined): Tit
   return titleInsertAtDocumentStart(view);
 };
 
+const focusExistingTitle = (view: EditorView, title: OrgNode): void => {
+  focusPosition(view, title.end);
+  focusTitleWidget(view, title.start);
+};
+
 export const addTitleToEditor = (view: EditorView, root: OrgNode | null | undefined): void => {
   const existingTitle = titleKeyword(root);
   if (existingTitle) {
-    focusPosition(view, existingTitle.end);
-    focusTitleWidget(view, existingTitle.start);
+    focusExistingTitle(view, existingTitle);
     return;
   }
 
@@ -100,6 +105,26 @@ export const addTitleToEditor = (view: EditorView, root: OrgNode | null | undefi
     scrollIntoView: true,
   });
   view.focus();
+};
+
+interface TitleTarget {
+  readonly view: EditorView;
+  readonly title: OrgNode;
+}
+
+const titleTargetForPath = (api: OrgNoteApi, path: string): TitleTarget | undefined => {
+  const context = api.core.useEditor().activeContext;
+  if (!context?.filePath || toAbsolutePath(context.filePath) !== toAbsolutePath(path)) return;
+  const view = context.editorViewGetter();
+  const title = titleKeyword(context.orgNode);
+  if (!view || !title) return;
+  return { view, title };
+};
+
+export const focusNoteTitle = async (api: OrgNoteApi, path: string): Promise<void> => {
+  const target = await pollFor(() => titleTargetForPath(api, path));
+  if (!target) return;
+  focusExistingTitle(target.view, target.title);
 };
 
 export const createAddTitleCommand = (): Command => ({

@@ -1,6 +1,7 @@
 export * from './file-meta';
 export * from './file-index';
 export * from './command';
+export * from './create-note';
 export * from './completion';
 export * from './extension';
 export * from './extension-assets';

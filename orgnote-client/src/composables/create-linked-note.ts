@@ -1,5 +1,6 @@
 import { splitPath, type OrgNoteApi } from 'orgnote-api';
-import { to } from 'orgnote-api/utils';
+import { textToUint8Array, to } from 'orgnote-api/utils';
+import { FileSystemChangedError } from 'src/infrastructure/file-systems/file-system-changed-error';
 import { buildNoteContent, buildNoteFilePath } from 'src/utils/create-note-from-link';
 
 export interface LinkedNote {
@@ -26,6 +27,9 @@ export class LinkedNoteCreationError extends Error {
   }
 }
 
+const currentSessionId = (api: OrgNoteApi): number | undefined =>
+  api.core.useFileSystemManager().currentSession?.id;
+
 const mapCreationError = (filePath: string) => (cause: unknown) =>
   cause instanceof LinkedNoteCreationError
     ? cause
@@ -33,11 +37,11 @@ const mapCreationError = (filePath: string) => (cause: unknown) =>
 
 export const persistLinkedNote = (api: OrgNoteApi, params: PersistLinkedNoteParams) =>
   to(async () => {
-    const fileSystem = api.core.useFileSystem();
-    const existingFile = await fileSystem.fileInfo(params.filePath);
-    if (existingFile) throw new LinkedNoteCreationError(params.filePath, 'File already exists');
-
-    await fileSystem.writeFile(params.filePath, params.content);
+    const sessionId = currentSessionId(api);
+    await api.core
+      .useFileContent()
+      .create(params.filePath, textToUint8Array(params.content), { sessionId });
+    if (currentSessionId(api) !== sessionId) throw new FileSystemChangedError(params.filePath);
     await api.core.useFileMeta().save({
       id: params.id,
       title: params.title,

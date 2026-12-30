@@ -18,6 +18,7 @@ import { orgTasksSidebarManifest } from './org-tasks-sidebar/manifest';
 import { localGraphManifest } from './local-graph/manifest';
 import { orgAgendaManifest } from './org-agenda/manifest';
 import { orgTemplatesManifest } from './org-templates/manifest';
+import { noteAutocreateManifest } from './note-autocreate/manifest';
 
 type ExtensionLoader = () => Promise<Extension>;
 
@@ -51,6 +52,8 @@ export const BUILTIN_LOADERS: Record<string, ExtensionLoader> = {
   [orgAgendaManifest.name]: () => import('./org-agenda').then((m) => m.orgAgendaExtension),
   [orgTemplatesManifest.name]: () =>
     import('./org-templates').then((m) => m.orgTemplatesExtension),
+  [noteAutocreateManifest.name]: () =>
+    import('./note-autocreate').then((m) => m.noteAutocreateExtension),
 };
 
 export const BUILTIN_META: ExtensionMeta[] = [
@@ -73,4 +76,5 @@ export const BUILTIN_META: ExtensionMeta[] = [
   { manifest: localGraphManifest, active: true },
   { manifest: orgAgendaManifest, active: true },
   { manifest: orgTemplatesManifest, active: true },
+  { manifest: noteAutocreateManifest, active: true },
 ];

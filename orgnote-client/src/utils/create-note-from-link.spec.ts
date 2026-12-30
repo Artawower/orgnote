@@ -46,5 +46,15 @@ test('buildNoteFilePath handles nested directory', () => {
 
 test('buildNoteFilePath sanitizes path separators from title', () => {
   const path = buildNoteFilePath('Title/With/Slashes', 'notes/current.org');
-  expect(path.split('/').length).toBe(2);
+  expect(path).toBe('notes/Title With Slashes.org');
+});
+
+test('buildNoteFilePath removes characters that are invalid in file names', () => {
+  expect(buildNoteFilePath('Meeting: 10:30?', 'notes/current.org')).toBe(
+    'notes/Meeting 10 30.org',
+  );
+});
+
+test('buildNoteFilePath falls back to Untitled for titles without usable characters', () => {
+  expect(buildNoteFilePath(' / ', 'notes/current.org')).toBe('notes/Untitled.org');
 });

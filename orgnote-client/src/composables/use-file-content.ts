@@ -1,4 +1,4 @@
-import type { FileContent, FileContentTransform } from 'orgnote-api';
+import type { CreateFileOptions, FileContent, FileContentTransform } from 'orgnote-api';
 import { isOrgGpgFile } from 'orgnote-api';
 import { uint8ArrayToText, textToUint8Array, isArmoredPgp } from 'orgnote-api/utils';
 import { api } from 'src/boot/api';
@@ -10,6 +10,18 @@ export class EncryptionConfigRequiredError extends Error {
     );
   }
 }
+
+export class UnsupportedEncryptedFileNameError extends Error {
+  constructor() {
+    super('Encrypted notes must use the lowercase .org.gpg extension.');
+    this.name = 'UnsupportedEncryptedFileNameError';
+  }
+}
+
+const ENCRYPTED_SUFFIX_ANY_CASE = /\.org\.gpg$/i;
+
+const isEncryptedSuffixCaseVariant = (path: string): boolean =>
+  ENCRYPTED_SUFFIX_ANY_CASE.test(path) && !isOrgGpgFile(path);
 
 const isEncryptionEnabled = (): boolean =>
   api.core.useConfig().config.encryption.type !== 'disabled';
@@ -54,6 +66,16 @@ export const useFileContent = (): FileContent => {
     await api.core.useFileSystem().writeFile(path, await encodeContentForStorage(path, content));
   };
 
+  const createFile = async (
+    path: string,
+    content: Uint8Array,
+    options?: CreateFileOptions,
+  ): Promise<void> => {
+    if (isEncryptedSuffixCaseVariant(path)) throw new UnsupportedEncryptedFileNameError();
+    const encoded = await encodeContentForStorage(path, content);
+    await api.core.useFileSystem().createFile(path, encoded, options);
+  };
+
   const updateFile = (path: string, transform: FileContentTransform): Promise<boolean> =>
     api.core.useFileSystem().updateFile(path, async (raw) => {
       const nextContent = await transform(await decodeStoredContent(path, raw));
@@ -64,6 +86,7 @@ export const useFileContent = (): FileContent => {
   return {
     read: readFile,
     write: writeFile,
+    create: createFile,
     update: updateFile,
   };
 };

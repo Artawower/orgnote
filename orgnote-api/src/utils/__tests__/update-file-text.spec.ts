@@ -8,6 +8,7 @@ const createFileContent = (initialText: string) => {
   const fileContent: FileContent = {
     read: vi.fn(async () => stored),
     write,
+    create: vi.fn(),
     update: async (_path: string, transform: FileContentTransform) => {
       const next = await transform(stored);
       if (!next) return false;

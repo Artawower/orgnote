@@ -1,10 +1,11 @@
 import { beforeEach, expect, test, vi } from 'vitest';
 import { ref } from 'vue';
-import type {
-  CompletionConfig,
-  CompletionSearchResult,
-  FileMeta,
-  OrgNoteApi,
+import {
+  ErrorFileAlreadyExists,
+  type CompletionConfig,
+  type CompletionSearchResult,
+  type FileMeta,
+  type OrgNoteApi,
 } from 'orgnote-api';
 import { openInternalLinkCompletion } from './internal-link-completion';
 
@@ -22,7 +23,7 @@ const closeCompletion = vi.fn();
 const fileInfo = vi.fn();
 const insertInternalLink = vi.fn();
 const saveFileMeta = vi.fn();
-const writeFile = vi.fn();
+const createFile = vi.fn();
 let completionConfig: CompletionConfig<unknown> | undefined;
 let completionResult: unknown;
 
@@ -54,7 +55,11 @@ const api = {
       getAll: async () => files,
       save: saveFileMeta,
     }),
-    useFileSystem: () => ({ fileInfo, writeFile }),
+    useFileSystem: () => ({ fileInfo }),
+    useFileSystemManager: () => ({ currentSession: { id: 1 } }),
+    useFileContent: () => ({
+      create: (path: string, bytes: Uint8Array) => createFile(path, new TextDecoder().decode(bytes)),
+    }),
   },
 } as unknown as OrgNoteApi;
 
@@ -128,7 +133,7 @@ test('internal link completion creates and inserts an exact-title note', async (
 
   await openInternalLinkCompletion(api, editor);
 
-  expect(writeFile).toHaveBeenCalledWith(
+  expect(createFile).toHaveBeenCalledWith(
     '/docs/Project Apollo.org',
     expect.stringContaining('#+TITLE: Project Apollo'),
   );
@@ -142,10 +147,10 @@ test('internal link completion creates and inserts an exact-title note', async (
 test('internal link completion does not overwrite a conflicting file', async () => {
   completionResult = { kind: 'create', title: 'Project Apollo' };
   fileInfo.mockResolvedValue({ type: 'file' });
+  createFile.mockRejectedValue(new ErrorFileAlreadyExists('/docs/Project Apollo.org'));
 
   await openInternalLinkCompletion(api, editor);
 
-  expect(writeFile).not.toHaveBeenCalled();
   expect(saveFileMeta).not.toHaveBeenCalled();
   expect(insertInternalLink).not.toHaveBeenCalled();
   expect(reportError).toHaveBeenCalledOnce();
@@ -153,7 +158,7 @@ test('internal link completion does not overwrite a conflicting file', async () 
 
 test('internal link completion skips link insertion when creation fails', async () => {
   completionResult = { kind: 'create', title: 'Project Apollo' };
-  writeFile.mockRejectedValue(new Error('Disk full'));
+  createFile.mockRejectedValue(new Error('Disk full'));
 
   await openInternalLinkCompletion(api, editor);
 
