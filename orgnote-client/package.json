@@ -1,6 +1,6 @@
 {
   "name": "orgnote-client",
-  "version": "0.71.3",
+  "version": "0.72.0",
   "description": "Org Roam implementation for web and mobile devices.",
   "productName": "orgnote",
   "author": "OrgNote <app.orgnote@gmail.com>",
