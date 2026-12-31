@@ -92,6 +92,14 @@ test('open with choice type sets mini to false', async () => {
   );
 });
 
+test('open treats a completion without a type as a choice list', () => {
+  const store = useCompletionStore();
+
+  store.open({ placeholder: 'Select', itemsGetter: () => ({ result: [], total: 0 }) });
+
+  expect(store.activeCompletion?.type).toBe('choice');
+});
+
 test('open with searchText pre-fills query', async () => {
   const store = useCompletionStore();
 

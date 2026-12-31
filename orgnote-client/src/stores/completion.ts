@@ -122,6 +122,7 @@ export const useCompletionStore = defineStore<'completion-store', CompletionStor
       const [result, resolve] = createPromise<TReturn>();
       const completionConfig = {
         ...config,
+        type: config.type ?? 'choice',
         itemRenderer: config.itemRenderer ? markRaw(config.itemRenderer) : undefined,
       } as CompletionConfig<unknown>;
       const completion = shallowReactive<Completion<unknown>>({

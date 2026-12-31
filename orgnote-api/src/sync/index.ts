@@ -75,7 +75,7 @@ export {
   hasConflict,
 } from './operations';
 
-export { canMerge as isSyncReviewText } from './merge/file-merge';
+export { canReviewText as isSyncReviewText } from './merge/file-merge';
 export { mergeFile, mergeText, mergeToml } from './merge';
 
 export { SyncOperationType, MergeOutcome, isMergeableFile } from './types';

@@ -1,5 +1,5 @@
 import { SyncReplanError, withSyncPathLock } from '../guard';
-import { canMerge } from '../merge/file-merge';
+import { canReviewText } from '../merge/file-merge';
 import { confirmDeletion } from '../operations/delete-local';
 import {
   archiveLocal,
@@ -29,7 +29,7 @@ const selected = (review: ConflictReview, request: ConflictResolution) => {
     choice === 'manual' &&
     review.text &&
     draft &&
-    canMerge(review.path, draft)
+    canReviewText(draft)
   )
     return draft;
   if (choice === 'both' && review.both) return review.both;

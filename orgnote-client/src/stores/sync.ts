@@ -11,7 +11,7 @@ import {
   transientSyncFailure,
 } from 'src/infrastructure/sync/sync-cycle';
 import { ref, shallowRef, toRaw, watch } from 'vue';
-import type { SyncPlan, SyncStore, ConflictStore } from 'orgnote-api';
+import type { SyncPlan, SyncStore, ConflictStore, NotificationConfig } from 'orgnote-api';
 import {
   inspectConflict,
   resolveConflict,
@@ -65,16 +65,24 @@ type Binding = ReturnType<typeof bindSyncPlan> & { conflicts?: ConflictStore };
 const isSyncError = (error: Error, name: string): boolean =>
   error.name === name || (error.cause instanceof Error && error.cause.name === name);
 
-const notifyPaths = (id: string, message: string, paths: string[]): void => {
+type PathNotice = Pick<NotificationConfig, 'id' | 'message' | 'onClick' | 'actionCommand'>;
+
+const notifyPaths = (notice: PathNotice, paths: string[]): void => {
   if (!paths.length) return;
   api.core.useNotifications().notify({
-    id,
-    message,
+    ...notice,
     description: paths.join('\n'),
     level: 'warning',
     stored: true,
   });
 };
+
+const conflictNotice = (id: string): PathNotice => ({
+  id,
+  message: i18n.global.t(I18N.SYNC_CONFLICT_REVIEW),
+  actionCommand: I18N.REVIEW_CONFLICTS,
+  onClick: () => void api.core.useCommands().execute(I18N.REVIEW_CONFLICTS),
+});
 
 export const useSyncStore = defineStorageBoundStore<'sync', SyncStore>(
   'sync',
@@ -223,9 +231,11 @@ export const useSyncStore = defineStorageBoundStore<'sync', SyncStore>(
       const conflicts = Object.entries(stateData.value?.files ?? {})
         .filter(([, file]) => hasConflict(file))
         .map(([path, file]) => (file.conflictPath ? `${path} → ${file.conflictPath}` : path));
-      if (conflicts.length)
-        notifyPaths('sync-conflicts', i18n.global.t(I18N.SYNC_CONFLICT_REVIEW), conflicts);
-      notifyPaths('sync-blocked', i18n.global.t(I18N.SYNC_BLOCKED_PATHS), plan.blocked ?? []);
+      notifyPaths(conflictNotice('sync-conflicts'), conflicts);
+      notifyPaths(
+        { id: 'sync-blocked', message: i18n.global.t(I18N.SYNC_BLOCKED_PATHS) },
+        plan.blocked ?? [],
+      );
     };
 
     const requireBinding = (plan: SyncPlan, expected = binding): Binding => {
@@ -261,8 +271,7 @@ export const useSyncStore = defineStorageBoundStore<'sync', SyncStore>(
       requireBinding(plan, active);
       if (result.isOk())
         notifyPaths(
-          'sync-new-snapshots',
-          i18n.global.t(I18N.SYNC_CONFLICT_REVIEW),
+          conflictNotice('sync-new-snapshots'),
           result.value.received.map((ref) => ref.path),
         );
       if (result.isErr() || result.value.failed)

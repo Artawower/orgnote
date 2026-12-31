@@ -16,7 +16,7 @@ import type { CodeMirrorViewState } from 'src/utils/editor-view-state';
 
 const props = defineProps<{
   readonly?: boolean;
-  decorations?: Extension;
+  extensions?: Extension;
   language?: string;
   documentKey?: string;
   viewState?: BufferViewStateHandle<CodeMirrorViewState>;
@@ -55,7 +55,7 @@ const { restoreViewState } = useCodeMirrorViewState({
 const initEditor = () => {
   if (!editorRef.value) return;
   const view = initView(editorRef.value, model.value ?? '', props.documentKey);
-  if (props.decorations) view.dispatch({ effects: StateEffect.appendConfig.of(props.decorations) });
+  if (props.extensions) view.dispatch({ effects: StateEffect.appendConfig.of(props.extensions) });
   restoreViewState(view);
 };
 

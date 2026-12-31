@@ -395,3 +395,46 @@ test('settleIdenticalConflicts does not contact the server for legacy conflicts'
 
   expect(get).not.toHaveBeenCalled();
 });
+
+test('inspectConflict exposes the verified common ancestor of an undecided review', async () => {
+  const { review } = await setup();
+
+  expect(review.base).toEqual(bytes('base\n'));
+});
+
+test('resolveConflict publishes a manual draft for a text file that auto-merge refuses', async () => {
+  const name = '/.orgnote/extensions.toml';
+  const ctx = { ...createContext(), api: axios.create() };
+  ctx.state.pinGeneration('first');
+  await ctx.track('a = 1\n', name);
+  const saved = await ctx.save('a = 2\n', 1, name);
+  const file = { ...(await remoteFile('a = 3\n', saved.contentHash)), path: name };
+  await expect(preserveConflict(file, bytes('a = 3\n'), ctx)).rejects.toThrow(
+    SyncConflictError
+  );
+  const id = (await ctx.conflicts.list())[0]!.id;
+  const head = await response('a = 3\n');
+  vi.spyOn(ctx.api, 'get').mockImplementation(async (url) =>
+    url.endsWith('/decision') ? { status: 204 } : head
+  );
+  vi.spyOn(ctx.api, 'post').mockImplementation(async (_url, _body, config) => ({
+    status: 200,
+    data: {
+      path: name,
+      expected: 2,
+      version: 3,
+      hash: (config?.params as { outcome: string }).outcome,
+    },
+  }));
+
+  const review = await inspectConflict(ctx, id);
+  await resolveConflict(ctx, {
+    id,
+    token: review.token,
+    choice: 'manual',
+    draft: bytes('a = 4\n'),
+  });
+
+  expect(review.text).toBe(true);
+  expect(await ctx.fs.readFile(name)).toBe('a = 4\n');
+});

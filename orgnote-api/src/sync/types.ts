@@ -196,7 +196,7 @@ export interface MergeInputs {
 }
 
 const MERGEABLE_EXTENSIONS = new Set(['.org', '.md']);
-const MAX_MERGEABLE_SIZE_BYTES = 512 * 1024;
+export const MAX_MERGEABLE_SIZE_BYTES = 512 * 1024;
 
 export const isMergeableFile = (path: string, size: number): boolean => {
   if (size > MAX_MERGEABLE_SIZE_BYTES) return false;

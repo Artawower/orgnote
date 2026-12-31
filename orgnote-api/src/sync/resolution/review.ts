@@ -7,7 +7,7 @@ import {
   type ConflictRecord,
 } from '../conflict-store';
 import { SyncReplanError } from '../guard';
-import { canMerge } from '../merge/file-merge';
+import { canMerge, canReviewText } from '../merge/file-merge';
 import { assertCurrent, readLocal } from '../operations/local';
 import { verifiedMergeBase } from '../operations/merge-base';
 import { requireSyncGeneration } from '../position';
@@ -25,6 +25,7 @@ export interface ConflictReview {
   local?: Uint8Array;
   remote?: Uint8Array;
   both?: Uint8Array;
+  base?: Uint8Array;
   text: boolean;
   workingHash?: string;
   remoteHash: string;
@@ -33,10 +34,15 @@ export interface ConflictReview {
   decided: boolean;
 }
 
-const appendBoth = async (ctx: ReviewContext, review: ConflictReview) => {
-  const { path, local, remote, text, replica } = review;
-  if (!text || !local || !remote || replica || !path.endsWith('.org')) return;
-  const base = await verifiedMergeBase(path, ctx);
+const mergeBase = async (ctx: ReviewContext, review: ConflictReview) => {
+  if (!review.text || review.replica) return;
+  const base = await verifiedMergeBase(review.path, ctx);
+  return base && canReviewText(base) ? base : undefined;
+};
+
+const appendBoth = (review: ConflictReview) => {
+  const { path, local, remote, base } = review;
+  if (!local || !remote || !path.endsWith('.org')) return;
   const newline = 10;
   if (!base?.length || base.at(-1) !== newline || local.at(-1) !== newline)
     return;
@@ -163,7 +169,7 @@ const comparison = async (
   const working = await readLocal(m.path, ctx);
   const local = m.replica || offline ? record.local : working;
   const text = Boolean(
-    local && remote && canMerge(m.path, local) && canMerge(m.path, remote)
+    local && remote && canReviewText(local) && canReviewText(remote)
   );
   return {
     id: m.id,
@@ -191,8 +197,10 @@ export const inspectConflict = async (
   const record = await currentRecord(ctx, id);
   const review = await comparison(ctx, record);
   if (refresh) await refreshLaterEdit(ctx, record, review);
-  if (!review.offline && !review.decided)
-    review.both = await appendBoth(ctx, review);
+  if (!review.offline && !review.decided) {
+    review.base = await mergeBase(ctx, review);
+    review.both = appendBoth(review);
+  }
   if (!review.offline) review.token = await reviewToken(review);
   assertCurrent(ctx);
   return review;
