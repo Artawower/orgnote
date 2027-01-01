@@ -4,13 +4,15 @@
     class="context-menu-trigger"
     @contextmenu.stop.prevent="handleContextMenu"
   >
-    <slot />
+    <slot :open="open" :isOpen="isOpen" />
     <q-menu
       v-if="!disabled && !desktopBelow"
       ref="qMenuRef"
       class="context-menu"
       context-menu
-      @hide="close"
+      @before-show="isOpen = true"
+      @before-hide="isOpen = false"
+      @keydown.esc.stop="close"
     >
       <menu-list :actions="actions" :data="data" @close="close" />
     </q-menu>
@@ -26,7 +28,8 @@ import { api } from 'src/boot/api';
 import { vContextHold } from 'src/directives/context-hold';
 
 const props = defineProps<{
-  group: MenuGroup;
+  group?: MenuGroup;
+  actions?: MenuAction[];
   data?: unknown;
   disabled?: boolean;
 }>();
@@ -41,34 +44,34 @@ const contextMenuStore = api.ui.useContextMenu();
 const { desktopBelow } = api.ui.useScreenDetection();
 const modal = api.ui.useModal();
 
-const actions = computed<MenuAction[]>(() => contextMenuStore.getContextMenuActions(props.group));
+const isOpen = ref(false);
+const actions = computed(() =>
+  props.group ? contextMenuStore.getContextMenuActions(props.group) : (props.actions ?? []),
+);
+
+const openMobileMenu = async () => {
+  if (isOpen.value || props.disabled) return;
+  emit('open');
+  isOpen.value = true;
+  await modal.open(MenuList, {
+    mini: true,
+    position: 'bottom',
+    noBodyPadding: true,
+    keepParentMounted: true,
+    modalProps: { actions: actions.value, data: props.data },
+    modalEmits: { close: () => modal.close() },
+  });
+  isOpen.value = false;
+};
 
 const handleContextMenu = () => {
-  if (desktopBelow.value) {
-    openMobileMenu();
-    return;
-  }
+  if (props.disabled) return;
+  if (desktopBelow.value) return openMobileMenu();
   emit('open');
 };
 
-const openMobileMenu = () => {
-  emit('open');
-  modal.open(MenuList, {
-      mini: true,
-      position: 'bottom',
-      noBodyPadding: true,
-      modalProps: {
-        actions: actions.value,
-        data: props.data,
-      },
-      modalEmits: {
-        close: () => modal.close(),
-      },
-    });
-};
-
-const openDesktopMenu = () => {
-  emit('open');
+const open = () => {
+  handleContextMenu();
   qMenuRef.value?.show();
 };
 
@@ -81,10 +84,7 @@ const contextHoldBinding = computed(() => ({
   onHold: openMobileMenu,
 }));
 
-defineExpose({
-  open: openDesktopMenu,
-  close,
-});
+defineExpose({ open, close });
 </script>
 
 <style lang="scss" scoped>

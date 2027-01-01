@@ -9,7 +9,7 @@ const desktopBelow = ref(false);
 
 vi.mock('src/boot/api', async () => {
   const mockUseContextMenu = {
-    getContextMenuActions: vi.fn().mockReturnValue([]),
+    getContextMenuActions: vi.fn(() => []),
   };
 
   const mockUseModal = {
@@ -188,6 +188,22 @@ test('does not open modal on mobile long press when disabled', async () => {
 
   await triggerLongPress(wrapper);
 
+  expect(api.ui.useModal().open).not.toHaveBeenCalled();
+});
+
+test('ContextMenu opens inline actions from its trigger on desktop', async () => {
+  const actions = [{ title: 'Refresh', handler: vi.fn() }];
+  const wrapper = mount(ContextMenu, {
+    props: { actions },
+    slots: { default: '<button @click="params.open">Open</button>' },
+    global: { stubs: { MenuList: true } },
+  });
+
+  const show = vi.spyOn(wrapper.getComponent(QMenu).vm, 'show');
+  await wrapper.get('button').trigger('click');
+
+  expect(show).toHaveBeenCalledOnce();
+  expect(wrapper.getComponent({ name: 'MenuList' }).props('actions')).toEqual(actions);
   expect(api.ui.useModal().open).not.toHaveBeenCalled();
 });
 

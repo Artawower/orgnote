@@ -13,6 +13,7 @@ export interface ModalConfig<T = any> {
   noBodyPadding?: boolean;
   wide?: boolean;
   mini?: boolean;
+  keepParentMounted?: boolean;
   headerTitleComponent?: VueComponent;
 }
 

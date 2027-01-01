@@ -35,5 +35,6 @@ dialog {
 
   &.context-menu {
     @include floating-surface;
+    z-index: calc(var(--modal-z-index) + 1);
   }
 }

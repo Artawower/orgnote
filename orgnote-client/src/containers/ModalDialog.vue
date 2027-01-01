@@ -2,6 +2,7 @@
   <teleport to="body">
     <div
       class="modal-overlay"
+      :inert="inactive"
       :class="{ 'no-backdrop': hideBackdrop }"
       @pointerdown="handleBackdropPointerDown"
       @pointerup="handleBackdropPointerUp"
@@ -89,18 +90,16 @@ import { api } from 'src/boot/api';
 import ActionButton from 'src/components/ActionButton.vue';
 import SafeArea from 'src/components/SafeArea.vue';
 import AppFlex from 'src/components/AppFlex.vue';
-import { computed, onMounted, onBeforeUnmount, ref } from 'vue';
+import { computed, onMounted, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
-import { useScrollLock, useEventListener } from '@vueuse/core';
+import { useEventListener } from '@vueuse/core';
 import { useKeyboardState } from 'src/composables/use-viewport-behavior';
 
-const props = defineProps<{ modalData: Modal }>();
+const props = defineProps<{ modalData: Modal; inactive?: boolean }>();
 
 const modal = api.ui.useModal();
 const panelRef = ref<InstanceType<typeof AppFlex>>();
 const { keyboardHeight: keyboardHeightRef } = useKeyboardState();
-
-
 
 const keyboardHeight = computed(() => keyboardHeightRef.value);
 const hideBackdrop = computed(
@@ -109,9 +108,6 @@ const hideBackdrop = computed(
 
 const getPanelElement = (): HTMLElement | undefined =>
   panelRef.value?.$el as HTMLElement | undefined;
-
-// Replaces native <dialog>'s implicit background inertness (we render via Teleport).
-const bodyScrollLocked = useScrollLock(document.body);
 
 const FOCUSABLE_SELECTOR = [
   'a[href]',
@@ -145,6 +141,7 @@ const trapFocus = (event: KeyboardEvent): void => {
 };
 
 useEventListener(document, 'keydown', (event: KeyboardEvent) => {
+  if (props.inactive) return;
   if (event.key === 'Escape') {
     event.preventDefault();
     modal.close();
@@ -154,16 +151,11 @@ useEventListener(document, 'keydown', (event: KeyboardEvent) => {
 });
 
 onMounted(() => {
-  bodyScrollLocked.value = true;
   requestAnimationFrame(() => {
     const panel = getPanelElement();
     const target = panel?.querySelector<HTMLElement>('[autofocus]') ?? panel;
     target?.focus();
   });
-});
-
-onBeforeUnmount(() => {
-  bodyScrollLocked.value = false;
 });
 
 // Close only when the gesture starts AND ends on the overlay itself, via a

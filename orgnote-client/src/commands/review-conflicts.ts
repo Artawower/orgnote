@@ -13,6 +13,7 @@ const openReview = async (id: string, binding: string) => {
     title: I18N.REVIEW_CONFLICTS,
     closable: true,
     wide: true,
+    noBodyPadding: true,
     modalProps: { review },
   });
 };

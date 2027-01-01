@@ -11,7 +11,7 @@ type ChunkAction = 'accept' | 'reject';
 export interface MergeOptions {
   original: string;
   editable: boolean;
-  labels: Record<ChunkAction, string>;
+  labels: Record<ChunkAction | 'scope', string>;
   locked: () => boolean;
   onChange: (view: EditorView, recount: boolean) => void;
 }
@@ -22,14 +22,23 @@ export const decodeText = (bytes?: Uint8Array) =>
 export const isTextSide = (bytes?: Uint8Array): bytes is Uint8Array =>
   !!bytes && isSyncReviewText(bytes);
 
-const chunkButton = (label: string, action: (event: MouseEvent) => void, locked: () => boolean) => {
+const chunkControl = (
+  type: ChunkAction,
+  action: (event: MouseEvent) => void,
+  { labels, locked }: MergeOptions,
+) => {
   const button = document.createElement('button');
   button.type = 'button';
-  button.textContent = label;
+  button.className = type;
+  button.textContent = labels[type];
+  button.setAttribute('aria-label', `${labels.scope}: ${labels[type]}`);
   button.addEventListener('click', (event) => {
     if (!locked()) action(event);
   });
-  return button;
+  if (type === 'reject') return button;
+  const control = document.createElement('span');
+  control.append(`${labels.scope}:`, button);
+  return control;
 };
 
 const resolvesChunk = (update: ViewUpdate) =>
@@ -46,9 +55,8 @@ const changeTracker = (onChange: MergeOptions['onChange']) => {
 export const mergeExtensions = (options: MergeOptions): Extension => [
   unifiedMergeView({
     original: options.original,
-    mergeControls:
-      options.editable &&
-      ((type, action) => chunkButton(options.labels[type], action, options.locked)),
+    gutter: false,
+    mergeControls: options.editable && ((type, action) => chunkControl(type, action, options)),
     collapseUnchanged: UNCHANGED_CONTEXT,
     diffConfig: DIFF_CONFIG,
   }),

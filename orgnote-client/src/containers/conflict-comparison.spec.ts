@@ -9,7 +9,7 @@ const stateOf = (local: string, remote: string) =>
     extensions: mergeExtensions({
       original: remote,
       editable: false,
-      labels: { accept: 'accept', reject: 'reject' },
+      labels: { scope: 'This block', accept: 'accept', reject: 'reject' },
       locked: () => false,
       onChange: () => undefined,
     }),

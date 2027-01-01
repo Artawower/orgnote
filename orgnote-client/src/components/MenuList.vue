@@ -3,7 +3,10 @@
     <menu-item
       v-for="(item, index) of visibleActions"
       :key="index"
+      :tabindex="isDisabled(item) ? -1 : 0"
       @click="handleAction(item)"
+      @keydown.enter.prevent="handleAction(item)"
+      @keydown.space.prevent="handleAction(item)"
       :icon="getIcon(item)"
       :disabled="isDisabled(item)"
       class="context-menu-item"
@@ -49,7 +52,7 @@ const isHidden = (item: MenuAction): boolean =>
 const visibleActions = computed(() => props.actions.filter((item) => !isHidden(item)));
 
 const isDisabled = (item: MenuAction): boolean =>
-  isCommandAction(item) && (getCommand(item)?.disabled?.(api) ?? false);
+  isCommandAction(item) ? (getCommand(item)?.disabled?.(api) ?? false) : !!item.disabled;
 
 const getIcon = (item: MenuAction): string | undefined => {
   if (isCommandAction(item)) {
@@ -92,6 +95,7 @@ const handleAction = async (item: MenuAction) => {
 
 <style lang="scss" scoped>
 .context-menu-list {
+  overflow-y: auto;
   min-width: 160px;
   width: 100%;
   padding: var(--context-menu-padding);

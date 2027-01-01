@@ -10,6 +10,7 @@ export interface MenuActionBase {
 }
 
 export interface ManualMenuAction<T = unknown> extends MenuActionBase {
+  disabled?: boolean;
   handler: (data: T) => void;
 }
 
