@@ -1,6 +1,7 @@
 import type {
   Completion,
   CompletionSearchResult,
+  MultipleCompletionConfig,
   CompletionInterceptor,
   CompletionCandidate,
   CompletionInterceptorContext,
@@ -13,7 +14,7 @@ import { computed, shallowRef, shallowReactive, ref, markRaw, toValue } from 'vu
 import { watch } from 'vue';
 import { debounce } from 'src/utils/debounce';
 import { DEFAULT_INPUT_DEBOUNCE } from 'src/constants/default-input-debounce';
-import { createPromise } from 'src/utils/create-promise';
+import { createMultipleCompletion } from 'src/stores/multiple-completion';
 import { useConfigStore } from './config';
 import { isNullable, to } from 'orgnote-api/utils';
 import { logger } from 'src/boot/logger';
@@ -105,21 +106,20 @@ export const useCompletionStore = defineStore<'completion-store', CompletionStor
     const openedCompletions = shallowRef<Completion<unknown>[]>([]);
     const interceptors = ref<CompletionInterceptor<unknown>[]>([]);
 
+    const modalOptions = <T>(config: CompletionConfig<T>) => ({
+      noBodyPadding: true,
+      position: 'top' as const,
+      mini: config.type === 'input',
+      modalProps: { placeholder: config.placeholder, searchText: config.searchText },
+    });
+
     const open = async <TItem, TReturn = void>(
       config: CompletionConfig<TItem>,
+      selection?: { multiple: Completion<TItem>['multiple']; values: () => TReturn },
     ): Promise<TReturn> => {
-      const isInputOnly = config.type === 'input';
-      const closed = modal.open<TReturn>(AppCompletion, {
-        noBodyPadding: true,
-        position: 'top',
-        mini: isInputOnly,
-        modalProps: {
-          placeholder: config.placeholder,
-          searchText: config.searchText,
-        },
-      });
+      const closed = modal.open<TReturn>(AppCompletion, modalOptions(config));
 
-      const [result, resolve] = createPromise<TReturn>();
+      const result = selection ? closed.then(selection.values) : closed;
       const completionConfig = {
         ...config,
         type: config.type ?? 'choice',
@@ -127,6 +127,7 @@ export const useCompletionStore = defineStore<'completion-store', CompletionStor
       } as CompletionConfig<unknown>;
       const completion = shallowReactive<Completion<unknown>>({
         ...completionConfig,
+        multiple: selection?.multiple as Completion<unknown>['multiple'],
         searchQuery: completionConfig.searchText ?? '',
         result,
       });
@@ -134,11 +135,17 @@ export const useCompletionStore = defineStore<'completion-store', CompletionStor
       openedCompletions.value = [...openedCompletions.value, completion];
 
       debouncedSearch();
-      const res = await closed;
-      resolve(res);
-
-      lastModalConfig = completionConfig;
+      const res = await result;
+      if (!selection) lastModalConfig = completionConfig;
+      if (selection) {
+        openedCompletions.value = openedCompletions.value.filter((c) => c !== completion);
+      }
       return res;
+    };
+
+    const openMultiple = <T>(config: MultipleCompletionConfig<T>): Promise<T[]> => {
+      const { choice, selection } = createMultipleCompletion(config);
+      return open(choice, selection);
     };
 
     const restore = () => {
@@ -332,8 +339,12 @@ export const useCompletionStore = defineStore<'completion-store', CompletionStor
     watch(
       () => activeCompletion.value?.searchQuery,
       () => {
-        if (activeCompletion.value) {
-          activeCompletion.value.validationError = undefined;
+        const completion = activeCompletion.value;
+        if (!completion) return;
+        completion.validationError = undefined;
+        if (completion.multiple) {
+          completion.candidates = [];
+          completion.total = 0;
         }
         debouncedSearch();
       },
@@ -353,6 +364,7 @@ export const useCompletionStore = defineStore<'completion-store', CompletionStor
       close,
       closeAll,
       open,
+      openMultiple,
       activeCompletion,
       nextCandidate,
       previousCandidate,

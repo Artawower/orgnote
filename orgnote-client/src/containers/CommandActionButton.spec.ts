@@ -87,6 +87,15 @@ beforeEach(() => {
   focusEditorMock.mockClear();
 });
 
+test('CommandActionButton labels a pinned command with its title instead of its identifier', async () => {
+  const command = { command: 'insert tag', title: 'Edit tags', icon: 'sym_o_tag' };
+  getMock.mockReturnValueOnce(command);
+  const wrapper = mountComponent();
+  await wrapper.setProps({ includeText: true });
+  expect(wrapper.get('button').attributes('aria-label')).toBe(command.title);
+  expect(wrapper.text()).toBe(command.title);
+});
+
 test('CommandActionButton executes command on click', async () => {
   const wrapper = mountComponent(false);
 

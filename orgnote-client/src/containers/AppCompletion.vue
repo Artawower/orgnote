@@ -54,8 +54,18 @@
       </div>
     </template>
     <template v-if="!isInputOnly" #footer>
-      <app-flex class="footer" row center align-center>
-        {{ (activeCompletion?.selectedCandidateIndex ?? 0) + 1 }}/{{ activeCompletion?.total }}
+      <app-flex class="footer" row center align-center gap="md">
+        <template v-if="activeCompletion?.multiple">
+          <span aria-live="polite">
+            {{ t(I18N.SELECTED_COUNT, { count: activeCompletion.multiple.count }) }}
+          </span>
+          <action-button auto-width variant="text" @click="completionStore.close()">
+            <template #text>{{ t(I18N.DONE) }}</template>
+          </action-button>
+        </template>
+        <template v-else>
+          {{ (activeCompletion?.selectedCandidateIndex ?? 0) + 1 }}/{{ activeCompletion?.total }}
+        </template>
       </app-flex>
     </template>
   </container-layout>
@@ -72,6 +82,7 @@ import { useI18n } from 'vue-i18n';
 import ContainerLayout from 'src/components/ContainerLayout.vue';
 import AppFlex from 'src/components/AppFlex.vue';
 import ErrorDisplay from 'src/components/ErrorDisplay.vue';
+import ActionButton from 'src/components/ActionButton.vue';
 import { DEFAULT_COMPLETION_ITEM_HEIGHT } from 'src/constants/completion-item';
 
 defineProps<

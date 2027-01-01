@@ -3,6 +3,7 @@ import {
   Completion,
   CompletionConfig,
   CompletionInterceptor,
+  MultipleCompletionConfig,
 } from './completion';
 import { StoreDefinition } from './store';
 
@@ -13,6 +14,7 @@ export interface CompletionStore {
   open: <TItem, TReturn = void>(
     config: CompletionConfig<TItem>,
   ) => Promise<TReturn>;
+  openMultiple: <TItem>(config: MultipleCompletionConfig<TItem>) => Promise<TItem[]>;
   activeCompletion: ComputedRef<Completion | undefined>;
   nextCandidate: () => void;
   previousCandidate: () => void;

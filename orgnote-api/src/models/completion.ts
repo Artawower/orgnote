@@ -16,11 +16,11 @@ export interface CompletionSearchResult<T = unknown> {
   result: CompletionCandidate<T>[];
 }
 
-export type CandidateGetterFn<T = unknown> = (
+export type CandidateGetterFn<T = unknown, TResult = CompletionSearchResult<T>> = (
   filter: string,
   limit?: number,
   offset?: number
-) => CompletionSearchResult<T> | Promise<CompletionSearchResult<T>>;
+) => TResult | Promise<TResult>;
 
 export type CompletionInputValidationResult =
   | { valid: true }
@@ -51,6 +51,19 @@ interface SearchCompletionConfig<T = unknown> extends BaseCompletionConfig<T> {
   itemsGetter: CandidateGetterFn<T>;
 }
 
+export interface MultipleCompletionConfig<T> extends Omit<
+  BaseCompletionConfig<T>,
+  'onClicked' | 'validateInput'
+> {
+  itemsGetter: CandidateGetterFn<T, {
+    total?: number;
+    result: Omit<CompletionCandidate<T>, 'commandHandler'>[];
+  }>;
+  getKey: (item: T) => string | number;
+  initialSelection?: readonly T[];
+  onChange?: (selection: T[]) => void;
+}
+
 export interface CompletionItemRendererProps<T = unknown> {
   candidate: CompletionCandidate<T>;
   index: number;
@@ -74,6 +87,10 @@ export type Completion<T = any, TResult = any> = CompletionConfig<T> & {
   level?: number;
   candidates?: CompletionCandidate<T>[];
   selectedCandidateIndex?: number;
+  multiple?: {
+    readonly count: number;
+    isChecked: (item: T) => boolean;
+  };
   total?: number;
   searchQuery: string;
   validationError?: string;

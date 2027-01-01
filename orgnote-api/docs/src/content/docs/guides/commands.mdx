@@ -34,6 +34,31 @@ const commands = api.core.useCommands();
 await commands.execute('my-ext.toggle-feature');
 ```
 
+## Selecting multiple items
+
+Use `api.core.useCompletion().openMultiple()` for a searchable list that stays
+open on click or Enter. Provide a stable key so selections survive filtering,
+paging, and reloading objects. The picker supplies the row handlers.
+
+```typescript
+const folders = ['inbox', 'projects', 'archive'];
+const selected = await api.core.useCompletion().openMultiple<string>({
+  placeholder: 'Select folders',
+  initialSelection: ['inbox'],
+  getKey: (folder) => folder,
+  itemsGetter: (query) => ({
+    result: folders
+      .filter((folder) => folder.includes(query))
+      .map((folder) => ({ title: folder, data: folder })),
+  }),
+});
+```
+
+Pass `onChange: (items) => ...` for a fresh array on every toggle. Done, Escape,
+and dismissal all return the current selection, including an empty array.
+For async or paginated results, `itemsGetter(query, limit, offset)` can return
+a promise of `{ result, total }`, where `total` counts all matching items.
+
 ## Command groups
 
 Group related commands for better UI organization:

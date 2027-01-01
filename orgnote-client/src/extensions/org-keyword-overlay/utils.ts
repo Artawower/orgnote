@@ -1,4 +1,10 @@
-import type { OrgNode } from 'orgnote-api/parser';
+import { NodeType, type OrgNode } from 'orgnote-api/parser';
+
+export enum OrgKeyword {
+  Title = 'title',
+  Description = 'description',
+  FileTags = 'filetags',
+}
 
 export const getKeywordName = (orgNode: OrgNode): string | null => {
   const prefix = orgNode.children?.[0];
@@ -13,6 +19,11 @@ export const getKeywordName = (orgNode: OrgNode): string | null => {
   return value.slice(2, colonIndex);
 };
 
+export const isKeyword = (name: OrgKeyword) => (node: OrgNode): boolean =>
+  node.is(NodeType.Keyword) && getKeywordName(node) === name;
+
+export const isFileTagsKeyword = isKeyword(OrgKeyword.FileTags);
+
 export const getKeywordMarker = (orgNode: OrgNode): string => {
   const prefix = orgNode.children?.[0];
   if (!prefix?.value) return '';
@@ -21,6 +32,13 @@ export const getKeywordMarker = (orgNode: OrgNode): string => {
   if (colonIndex === -1) return '';
 
   return prefix.value.slice(0, colonIndex + 1);
+};
+
+export const formatTags = (tags: readonly string[]) => `:${tags.join(':')}:`;
+
+export const buildFileTagsKeyword = (tags: readonly string[], existing?: OrgNode): string => {
+  const marker = existing ? getKeywordMarker(existing) : `#+${OrgKeyword.FileTags.toUpperCase()}:`;
+  return `${marker} ${formatTags(tags)}`;
 };
 
 export const getKeywordValue = (orgNode: OrgNode): string => {

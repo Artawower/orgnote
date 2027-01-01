@@ -2,6 +2,7 @@ import type { Command, OrgNoteApi } from 'orgnote-api';
 import {
   DefaultCommands,
   EDITOR_COMMAND_GROUP,
+  I18N,
   KEYBINDING_CONTEXTS,
   getParentDir,
   join,
@@ -19,6 +20,7 @@ import { startKeyboardHideWindow } from 'src/utils/android-keyboard-hide';
 import { isRootPropertySequenceStart } from 'src/extensions/org-property-drawer/property-source';
 import { requestPropertyAddRow } from 'src/extensions/org-property-drawer/property-panel-state';
 import { createAddTitleCommand } from './title-command';
+import { insertTag } from './tag-command';
 
 const isEditorNotActive = (api: OrgNoteApi): boolean => !isEditorActive(api);
 const isKeyboardClosed = (api: OrgNoteApi): boolean =>
@@ -266,50 +268,11 @@ export const getEditorCommands = (): Command[] => {
     },
     {
       command: DefaultCommands.EDITOR_INSERT_TAG,
+      title: I18N.EDIT_TAGS,
       icon: 'sym_o_tag',
       group: EDITOR_COMMAND_GROUP,
       hide: isEditorNotActive,
-      handler: (api) => {
-        const view = getActiveEditorView(api);
-        if (!view) return;
-
-        const editorStore = api.core.useEditor();
-        const orgNode = editorStore.activeContext?.orgNode;
-        if (!orgNode) return;
-
-        const keywords = orgNode.children?.filter((c) => c.type === 'keyword') ?? [];
-        const filetagKeyword = keywords.find(
-          (k) => k.children[0]?.rawValue?.toLowerCase().startsWith('#+filetags:') ?? false,
-        );
-        const titleKeyword = keywords.find(
-          (k) => k.children[0]?.rawValue?.toLowerCase().startsWith('#+title:') ?? false,
-        );
-
-        if (filetagKeyword) {
-          view.dispatch({
-            selection: { anchor: filetagKeyword.end, head: filetagKeyword.end },
-            scrollIntoView: true,
-          });
-          return;
-        }
-
-        if (titleKeyword) {
-          const filetagsTemplate = '\n#+FILETAGS: ::';
-          const cursorPositionInTemplate = filetagsTemplate.length - 1;
-          view.dispatch({
-            changes: {
-              from: titleKeyword.end,
-              to: titleKeyword.end,
-              insert: filetagsTemplate,
-            },
-            selection: {
-              anchor: titleKeyword.end + cursorPositionInTemplate,
-              head: titleKeyword.end + cursorPositionInTemplate,
-            },
-            scrollIntoView: true,
-          });
-        }
-      },
+      handler: (api, params) => insertTag(api, params?.data?.headlineTagPosition),
     },
     {
       command: DefaultCommands.EDITOR_INSERT_DATETIME,

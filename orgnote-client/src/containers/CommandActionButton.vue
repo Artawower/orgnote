@@ -14,7 +14,7 @@
       <component :is="iconComponent" :size="size" />
     </template>
     <template v-if="includeText || text" #text>{{
-      text || camelCaseToWords(command.command)
+      text || commandLabel
     }}</template>
     <q-tooltip v-if="resolvedAriaLabel && !preventFocusLoss" :delay="tooltipDelay">{{
       resolvedAriaLabel
@@ -61,12 +61,10 @@ const isActive = computed(() => command.value?.isActive?.(api) ?? false);
 
 const { iconString, iconComponent } = useResolvedIcon(computed(() => toValue(command.value?.icon)));
 
-const resolvedAriaLabel = computed(() => {
-  if (props.ariaLabel) return props.ariaLabel;
-  if (props.text) return props.text;
-  if (!command.value) return undefined;
-  return camelCaseToWords(command.value.command);
-});
+const commandLabel = computed(() =>
+  toValue(command.value?.title) || camelCaseToWords(command.value?.command),
+);
+const resolvedAriaLabel = computed(() => props.ariaLabel || props.text || commandLabel.value);
 
 const emit = defineEmits<{
   executed: [];

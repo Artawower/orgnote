@@ -12,11 +12,22 @@
     v-else
     class="completion-item"
     :class="{ selected: selected ?? false }"
+    :role="multiple ? 'checkbox' : undefined"
+    :aria-checked="checked"
+    :tabindex="multiple ? 0 : undefined"
+    @keydown.space.self.prevent="multiple && selectCandidate()"
+    @keydown.enter.self.prevent="multiple && selectCandidate()"
     row
     start
     align-center
     @click="selectCandidate"
   >
+    <app-icon
+      v-if="multiple"
+      class="selection-icon"
+      :name="checked ? 'check_box' : 'check_box_outline_blank'"
+      :color="checked ? 'accent' : 'fg-muted'"
+    />
     <component
       :is="itemRenderer"
       :candidate="item"
@@ -34,6 +45,7 @@ import { api } from 'src/boot/api';
 import type { GroupedCompletionCandidate } from 'src/models/grouped-completion-candidate';
 import type { CompletionItemRenderer } from 'orgnote-api';
 import AppFlex from 'src/components/AppFlex.vue';
+import AppIcon from 'src/components/AppIcon.vue';
 import CompletionResultDefaultItem from 'src/containers/CompletionResultDefaultItem.vue';
 
 const props = defineProps<{
@@ -47,6 +59,11 @@ const emit = defineEmits<{
 }>();
 
 const completion = api.core.useCompletion();
+
+const multiple = computed(() => completion.activeCompletion?.multiple);
+const checked = computed(() =>
+  'groupTitle' in props.item ? undefined : multiple.value?.isChecked(props.item.data),
+);
 
 const candidateIndex = computed(() => {
   if ('groupTitle' in props.item) {
@@ -97,6 +114,11 @@ const selectCandidate = () => applyCandidateToInput(candidateIndex.value);
     border-radius: var(--completion-item-radius);
     box-sizing: border-box;
     overflow: hidden;
+  }
+
+  .selection-icon {
+    flex-shrink: 0;
+    margin-inline-start: var(--completion-item-padding);
   }
 
   &.selected {

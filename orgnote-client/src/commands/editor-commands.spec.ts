@@ -337,6 +337,11 @@ test('editor-commands EDITOR_INSERT_IMAGE saves image in active route file direc
   expect(mockInsertImage).toHaveBeenCalledWith('image.png');
 });
 
+test('editor-commands shows Edit tags while keeping the existing command ID', () => {
+  const command = getEditorCommands().find((item) => item.command === DefaultCommands.EDITOR_INSERT_TAG);
+  expect(command?.title).toBe('Edit tags');
+});
+
 test('editor-commands registers add title command', () => {
   const command = findAddTitleCommand();
 
