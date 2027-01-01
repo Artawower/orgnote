@@ -1,6 +1,6 @@
 {
   "name": "orgnote-cli",
-  "version": "0.73.0",
+  "version": "0.74.0",
   "description": "Project for synchronizing org roam notes and Org Note ",
   "type": "module",
   "main": "dist/index.js",
